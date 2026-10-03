@@ -9,6 +9,7 @@ TestCase {
     QtObject {
         id: draft
         property bool dirty: true
+        property bool revisionConflict: false
         property int trimStartMillis: 500; property int trimEndMillis: 3500
         property int fadeInMillis: 100; property int fadeOutMillis: 200
         property int fadeInCurve: 0; property int fadeOutCurve: 0; property int gainCentibels: -600
@@ -51,7 +52,7 @@ TestCase {
     }
     function init() {
         exporter.running=false;dialog.close();tryCompare(dialog,"visible",false);
-        saves=0;saveFails=false;draft.dirty=true;exporter.calls=0;exporter.last=[];exporter.hasResult=false;exporter.errorText="";exporter.outputPath="";
+        saves=0;saveFails=false;draft.dirty=true;draft.revisionConflict=false;exporter.calls=0;exporter.last=[];exporter.hasResult=false;exporter.errorText="";exporter.outputPath="";
         source={id:"synthetic",path:"/synthetic.wav",pathStatus:"available",adjustmentRevision:3};
         dialog.renderedWorkingCopy=null;dialog.present();tryCompare(dialog,"opened",true);
         dialog.destination="file:///synthetic-delivery.wav";
@@ -95,6 +96,12 @@ TestCase {
         dialog.destination="file:///synthetic-delivery.wav";
         source={id:"synthetic",path:"/synthetic.wav",pathStatus:"missing",adjustmentRevision:3};
         dialog.startExport();compare(saves,0);compare(exporter.calls,0);
+    }
+    function test_clean_draft_with_unresolved_revision_never_renders() {
+        draft.dirty=false;draft.revisionConflict=true;
+        dialog.startExport();compare(saves,0);compare(exporter.calls,0);
+        verify(dialog.saveErrorText.length>0);
+        compare(dialog.destination.toString(),"file:///synthetic-delivery.wav");
     }
     function test_clean_or_frozen_copy_export_does_not_publish_an_unrelated_draft() {
         draft.dirty=false;dialog.startExport();compare(saves,0);compare(exporter.calls,1);

@@ -14,6 +14,10 @@ QtObject {
     required property var asset
     property string _loadedAssetKey: ""
     property bool retainHistoryOnSave: false
+    property double baseAdjustmentRevision: 0
+    property bool publishing: false
+    property bool saveConflicted: false
+    readonly property bool revisionConflict: asset !== null && (saveConflicted || Number(asset.adjustmentRevision || 0) !== baseAdjustmentRevision)
     readonly property bool gestureActive: _gestureStart !== null
 
     property int trimStartMillis: 0
@@ -962,6 +966,8 @@ QtObject {
 
     function resetFromAsset(): void {
         _resetting = true;
+        baseAdjustmentRevision = asset ? Number(asset.adjustmentRevision || 0) : 0;
+        saveConflicted = false;
         const persisted = assetSnapshot();
         applySnapshot(persisted);
         _savedSnapshot = copySnapshot(persisted);
@@ -1997,7 +2003,27 @@ QtObject {
     function save(): void {
         if (!asset || !dirty)
             return;
-        saveRequested(trimStartMillis, trimEndMillis, fadeInMillis, fadeOutMillis, fadeInCurve, fadeOutCurve, gainCentibels, lowCutHertz, restorationEnabled, dePlosiveEnabled, dePlosiveFrequencyHertz, dePlosiveSensitivityPercent, dePlosiveReductionCentibels, dePlosiveReleaseMillis, noiseReductionEnabled, noiseReductionCentibels, noiseReductionSensitivityPercent, noiseReductionSmoothingMillis, deEsserEnabled, deEsserFrequencyHertz, deEsserThresholdCentibels, deEsserReductionCentibels, deHumEnabled, deHumFundamentalHertz, deHumHarmonicCount, deHumQualityTenths, deHumDepthCentibels, deClickEnabled, deClickSensitivityPercent, deClickMaximumClickMicroseconds, deClickRepairPercent, channelRepairEnabled, channelRepairInvertLeft, channelRepairInvertRight, channelRepairSwapChannels, channelRepairMonoFoldDown, channelRepairBalancePercent, equalizerEnabled, copyEqualizerBands(equalizerBands), compressorEnabled, compressorThresholdCentibels, compressorRatioTenths, compressorAttackMillis, compressorReleaseMillis, compressorMakeupCentibels, reverbCharacter, reverbEnabled, reverbMixPercent, reverbPreDelayMillis, reverbDecayMillis, reverbSizePercent, reverbDampingPercent, reverbLowCutHertz, reverbHighCutHertz, limiterEnabled, limiterCeilingCentibels, limiterReleaseMillis, copyEffectChain(effectChain), copyEditSegments(editSegments, trimStartMillis, trimEndMillis), copyEffectMasks(effectMasks, effectChain, trimStartMillis, trimEndMillis), copyCreativeVfx(creativeVfx), copySpectralRepair(spectralRepair), copySpace(space));
+        publishing = true;
+        try {
+            saveRequested(trimStartMillis, trimEndMillis, fadeInMillis, fadeOutMillis, fadeInCurve, fadeOutCurve, gainCentibels, lowCutHertz, restorationEnabled, dePlosiveEnabled, dePlosiveFrequencyHertz, dePlosiveSensitivityPercent, dePlosiveReductionCentibels, dePlosiveReleaseMillis, noiseReductionEnabled, noiseReductionCentibels, noiseReductionSensitivityPercent, noiseReductionSmoothingMillis, deEsserEnabled, deEsserFrequencyHertz, deEsserThresholdCentibels, deEsserReductionCentibels, deHumEnabled, deHumFundamentalHertz, deHumHarmonicCount, deHumQualityTenths, deHumDepthCentibels, deClickEnabled, deClickSensitivityPercent, deClickMaximumClickMicroseconds, deClickRepairPercent, channelRepairEnabled, channelRepairInvertLeft, channelRepairInvertRight, channelRepairSwapChannels, channelRepairMonoFoldDown, channelRepairBalancePercent, equalizerEnabled, copyEqualizerBands(equalizerBands), compressorEnabled, compressorThresholdCentibels, compressorRatioTenths, compressorAttackMillis, compressorReleaseMillis, compressorMakeupCentibels, reverbCharacter, reverbEnabled, reverbMixPercent, reverbPreDelayMillis, reverbDecayMillis, reverbSizePercent, reverbDampingPercent, reverbLowCutHertz, reverbHighCutHertz, limiterEnabled, limiterCeilingCentibels, limiterReleaseMillis, copyEffectChain(effectChain), copyEditSegments(editSegments, trimStartMillis, trimEndMillis), copyEffectMasks(effectMasks, effectChain, trimStartMillis, trimEndMillis), copyCreativeVfx(creativeVfx), copySpectralRepair(spectralRepair), copySpace(space));
+        } finally {
+            publishing = false;
+        }
+    }
+
+    function acknowledgeSavedRevision(revision: real): void {
+        if (!publishing) return;
+        baseAdjustmentRevision = revision;
+        saveConflicted = false;
+    }
+
+    function markSourceSaved(): bool {
+        // The native acknowledgement names the revision this window published.
+        // A later Catalog observation must not acknowledge somebody else's graph.
+        if (!publishing || revisionConflict || !sameSnapshot(snapshot(), assetSnapshot()))
+            return false;
+        markSaved();
+        return true;
     }
 
     function markSaved(): void {
@@ -2014,7 +2040,11 @@ QtObject {
         if(key===_loadedAssetKey) return;
         const previous = _loadedAssetKey ? JSON.parse(_loadedAssetKey) : [];
         _loadedAssetKey=key;
-        if (retainHistoryOnSave && asset && previous[0]===asset.id && previous[1]===asset.path && previous[2]===asset.durationMillis && sameSnapshot(snapshot(),assetSnapshot())) {
+        const sameSource = asset && previous[0]===asset.id && previous[1]===asset.path && previous[2]===asset.durationMillis;
+        // A catalog refresh is not an acknowledgement of this window's edits.
+        if (sameSource && (dirty || publishing || saveConflicted)) return;
+        if (sameSource && retainHistoryOnSave && sameSnapshot(snapshot(),assetSnapshot())) {
+            baseAdjustmentRevision=Number(asset.adjustmentRevision || 0);
             _savedSnapshot=copySnapshot(snapshot());
             return;
         }

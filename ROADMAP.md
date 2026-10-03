@@ -257,6 +257,32 @@ Catalog owner 以只读模式附着；缺失、非独立、旧版和未知 schem
 Catalog；读取文件头后、SQLite 附着前拒绝 WAL，调用期间不得替换数据库或切换 journal 模式。
 `apply`、`preview`、`export` 仍待各自生产入口与取消、发布回执合同形成后独立交付。
 
+### 2026-10-03：工具诊断与单音版本前提
+
+本轮没有把可写命令直接接到另一进程的 Catalog。独立窗口目前由 C++ `QLockFile`
+持有会话锁，草稿与撤销由 QML owner 持有；Rust `echo-bridge` 现有边界只提供探测、
+波形、频谱和分析 proxy，正式导出仍由 Qt `RenderExportController` 协调 native renderer、
+Original 检查、候选发布和 provenance。仅开放旧 session 方法或另写 SQLite 入口会丢失
+这些所有权，不能把 MemorySink 或读取数据库后的参数模拟当作正式工具闭环。
+
+先交付两个可用前提：`edit inspect --diagnostics` 在原只读入口上追加已保存的
+trim/fade/gain 摘要、素材文件元数据状态和保守的会话锁观察。它只返回文件名，不读取
+音频字节；相同大小的文件仍标为未验证，锁存在或不存在都不授予写权限，GUI 草稿仍未知。
+单音 GUI 保存使用明确的 expected adjustment revision（0 为未调整 Original），与追加
+revision 处于同一个 Catalog 事务。外部刷新不会替换脏草稿；基准版本不随 undo/redo
+倒退。冲突保留编辑和历史，取消重载无副作用，重载先验证目标再采纳，失败不广播选择刷新。
+Library 编辑投影独立于 Original Tape 的版本 0 试听投影；浏览原件后进入编辑也使用最新
+保存版本。明确重载后才丢弃草稿并以新基准继续保存。
+
+下一条正式可写闭环先只接 `gainCentibels`，保留完整既有处理图，继续复用同一 live editor
+owner 与 native renderer。最小合同必须包含 asset/content identity、saved revision、
+working-draft revision、request key 与规范化 request hash：preview 不改编辑事实并能取消；
+apply 在当前草稿上校验两种基准，形成一个可撤销操作；重复 key 仅在 hash 一致时复用明确
+收据，跨进程重试需要持久收据。export 固定已接受 revision，先验证候选，再在实际发布前
+检查所有 Original 路径及别名，并只创建独立新文件；文件已生成但 provenance 失败必须给出
+可恢复的部分收据。人工接管、失败与重试沿同一 owner，不能静默另开可写会话。
+这些 mutation 能力尚未实现，`capabilities` 继续仅声明 inspect，本轮不引入 IPC 平台。
+
 ### 多轨编辑交互的细化
 
 2026-09-21 的编排编辑里程碑增加暂态多片段选择，保留一个当前片段供精细检查器使用。

@@ -268,7 +268,8 @@ class DesktopBackend : public QObject {
         const QVariantMap& spectralRepair,
         const QVariantMap& space,
         const QVariantMap& projectDocument = {},
-        const QString& projectClipId = {}
+        const QString& projectClipId = {},
+        qint64 expectedAdjustmentRevision = -1
     );
     Q_INVOKABLE QVariantList search(const QString& query) const;
     Q_INVOKABLE QVariantMap analysisStatusForAsset(const QString& id) const;
@@ -371,6 +372,8 @@ class DesktopBackend : public QObject {
     void projectClipSaved(const QVariantMap& revision);
     void projectClipSaveConflicted();
     void adjustmentSaveFailed(const QString& message);
+    void assetAdjustmentSaved(const QString& assetId, qint64 revision);
+    void assetAdjustmentSaveConflicted(const QString& assetId);
     void assetsChanged();
     // Durable asset edits, distinct from a read-only projection refresh.
     void projectContentChanged();

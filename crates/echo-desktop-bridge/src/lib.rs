@@ -895,6 +895,13 @@ mod ffi {
             asset_id: &str,
             adjustment: &AssetAdjustmentWire,
         ) -> Result<()>;
+        /// Appends only when the latest saved single-source revision matches the caller's base.
+        fn session_set_asset_adjustment_if_current(
+            self: &LibrarySession,
+            asset_id: &str,
+            expected_revision: i64,
+            adjustment: &AssetAdjustmentWire,
+        ) -> Result<i64>;
         /// Checks delivery paths against all registered Originals before writing.
         fn session_validate_export_destination(
             self: &LibrarySession,
@@ -1532,6 +1539,16 @@ impl LibrarySession {
         adjustment: &ffi::AssetAdjustmentWire,
     ) -> Result<(), String> {
         self.set_asset_adjustment(asset_id, adjustment)
+            .map_err(|error| error.message)
+    }
+
+    fn session_set_asset_adjustment_if_current(
+        &self,
+        asset_id: &str,
+        expected_revision: i64,
+        adjustment: &ffi::AssetAdjustmentWire,
+    ) -> Result<i64, String> {
+        self.set_asset_adjustment_if_current(asset_id, expected_revision, adjustment)
             .map_err(|error| error.message)
     }
 

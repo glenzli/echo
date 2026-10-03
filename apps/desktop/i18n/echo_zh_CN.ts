@@ -1583,6 +1583,10 @@
     <context>
         <name>DesktopBackend</name>
         <message>
+            <source>This sound changed elsewhere. Your edits are still here; reload the saved sound to continue.</source>
+            <translation>这段声音已在别处修改。当前编辑仍保留在这里；重新载入已保存的声音后可继续。</translation>
+        </message>
+        <message>
             <source>This project changed elsewhere. Your draft is still here; reload the latest version before saving again.</source>
             <translation>此工程已在别处更改。你的草稿仍保留在这里；请重新载入最新版本后再保存。</translation>
         </message>
@@ -5112,6 +5116,30 @@
     </context>
     <context>
         <name>SoundEditingWorkspace</name>
+    <message>
+      <source>This sound changed elsewhere. Your edits are still here; reload the saved sound to continue.</source>
+      <translation>这段声音已在别处更改。你的编辑仍保留在此；请重新载入已保存的声音后继续。</translation>
+    </message>
+        <message>
+            <source>Reload the latest saved sound?</source>
+            <translation>重新载入最新保存的声音？</translation>
+        </message>
+        <message>
+            <source>Reloading discards this sound's unsaved edits and undo history. Cancel keeps your edits here.</source>
+            <translation>重新载入会丢弃这段声音尚未保存的编辑及撤销历史。取消可保留当前编辑。</translation>
+        </message>
+        <message>
+            <source>Discard sound edits and reload</source>
+            <translation>丢弃声音编辑并重新载入</translation>
+        </message>
+        <message>
+            <source>The saved sound is unavailable. Your edits are still here.</source>
+            <translation>已保存的声音不可用。当前编辑仍保留在这里。</translation>
+        </message>
+        <message>
+            <source>Reload saved sound…</source>
+            <translation>重新载入已保存的声音…</translation>
+        </message>
         <message>
             <source>Reload the latest project version?</source>
             <translation>重新载入最新工程版本？</translation>

@@ -32,8 +32,8 @@ ApplicationWindow {
     property string clipId: ""
     property bool multitrack: false
     property bool projectDirty: false
-    readonly property bool draftsRecoverable: !editor.dirty && !assembly.dirty
-    readonly property bool draftConflict: editor.projectRevisionConflict || assembly.revisionConflict
+    readonly property bool draftsRecoverable: !draftConflict && !editor.dirty && !assembly.dirty
+    readonly property bool draftConflict: editor.projectRevisionConflict || editor.sourceRevisionConflict || assembly.revisionConflict
     readonly property string recoveryStatusText: draftConflict
         ? qsTr("Conflicting edits are only in this window. Keep it open until you resolve the conflict.")
         : !draftsRecoverable ? qsTr("Your latest edits have not been saved yet.")
@@ -61,7 +61,7 @@ ApplicationWindow {
     }
     function checkpointDrafts(): bool {
         if (editor.dirty) editor.save();
-        if (editor.dirty) return false;
+        if (editor.dirty || editor.sourceRevisionConflict) return false;
         if (assembly.dirty && !assembly.checkpointRevision()) return false;
         return true;
     }
@@ -207,6 +207,7 @@ ApplicationWindow {
                 projectClipId: window.clipId
                 onDirtyChanged: if (dirty) { window.projectDirty = true; recoveryTimer.restart(); }
                 onReturnToProjectRequested: { if (window.flushDrafts()) { window.clipId = ""; window.multitrack = true; } }
+                onSourceRevisionReloaded: source => { window.selectedAsset = source; }
                 onProjectClipSaved: revision => assembly.acceptClipRevision(revision)
                 onProjectRevisionReloaded: revision => {
                     assembly.loadRevision(revision);

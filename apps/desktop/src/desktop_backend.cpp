@@ -2070,7 +2070,8 @@ bool DesktopBackend::setAssetAdjustment(
     const QVariantMap& spectralRepair,
     const QVariantMap& space,
     const QVariantMap& projectDocument,
-    const QString& projectClipId
+    const QString& projectClipId,
+    qint64 expectedAdjustmentRevision
 ) {
     const int space_mode = space.value(QStringLiteral("mode"), 0).toInt();
     const int convolution_mix = space.value(QStringLiteral("convolutionMixPercent"), 35).toInt();
@@ -2262,6 +2263,13 @@ bool DesktopBackend::setAssetAdjustment(
                 adjustment
             );
             emit projectClipSaved(soundAssemblyRevisionForQml(saved));
+        } else if (expectedAdjustmentRevision >= 0) {
+            const auto revision = session_->session_set_asset_adjustment_if_current(
+                id.toStdString(),
+                expectedAdjustmentRevision,
+                adjustment
+            );
+            emit assetAdjustmentSaved(id, revision);
         } else {
             session_->session_set_asset_adjustment(id.toStdString(), adjustment);
         }
@@ -2275,6 +2283,12 @@ bool DesktopBackend::setAssetAdjustment(
             emit adjustmentSaveFailed(
                 tr("This project changed elsewhere. Your clip edits are still here; reload the "
                    "project to continue.")
+            );
+        } else if (message.startsWith(QStringLiteral("[adjustment_revision_conflict]"))) {
+            emit assetAdjustmentSaveConflicted(id);
+            emit adjustmentSaveFailed(
+                tr("This sound changed elsewhere. Your edits are still here; reload the saved "
+                   "sound to continue.")
             );
         } else {
             emit adjustmentSaveFailed(message);

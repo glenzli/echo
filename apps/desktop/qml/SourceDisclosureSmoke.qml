@@ -26,6 +26,7 @@ Item {
     function tapeStep() {
         switch(stage) {
         case 0: {
+            player.volume = 0;
             const sources=backend.listAssets().filter(a=>!a.assemblyId);
             require(sources.length>=2,"Tape fixture needs two sources");
             generatedSource=sources.find(a=>a.path.indexOf("synthetic")>=0) || sources[0];
@@ -53,6 +54,31 @@ Item {
             require(!player.active,"excluded source kept playing");
             library.setSearchText("");library.includeGeneratedSources=true;library.tapeScope="originals";
             require(!library.filteredAssets.some(a=>a.id===generatedSource.id),"Original Tape included a generated source");
+            const original = library.filteredAssets.find(a=>!a.assemblyId);
+            require(original && original.adjustmentRevision === 0,"Original Tape fixture is not an Original projection");
+            library.selectAssetOnly(original);shell.showSoundEditor();
+            require(!editor.adjustment.retainHistoryOnSave,"Library editing unexpectedly retained independent-mode history");
+            editor.adjustment.setGain(-100);editor.save();
+            require(!editor.dirty && !editor.sourceRevisionConflict,"first Library save used Original browsing as its edit base");
+            const firstSavedRevision = editor.adjustment.baseAdjustmentRevision;
+            require(firstSavedRevision > 0,"Library source did not publish a saved revision");
+            backend.refresh();
+            editor.adjustment.setGain(-200);
+            const editingId = editor.asset.id;
+            library.setSearchText("missing-original-edit-fixture");
+            require(library.selectedAsset === null && shell.workspaceIndex === 1 && editor.asset.id === editingId && editor.dirty,
+                    "browsing filter displaced the Library editing owner");
+            library.setSearchText("");
+            editor.save();
+            require(!editor.dirty && !editor.sourceRevisionConflict && editor.adjustment.baseAdjustmentRevision > firstSavedRevision,
+                    "Library refresh or second save replaced the editing base with Original revision 0");
+            require(library.viewMode === "tape" && library.tapeScope === "originals" && library.selectedAsset.adjustmentRevision === 0,
+                    "editing changed Original browsing semantics");
+            shell.showAudioSpace();shell.showSoundEditor();
+            require(editor.adjustment.gainCentibels === -200 && editor.adjustment.baseAdjustmentRevision > firstSavedRevision,
+                    "reentering editor did not use the latest saved source version");
+            shell.showAudioSpace();
+            facts.originalTapeEditing = {firstSave:true, refreshedSave:true, originalsProjectionPreserved:true, latestOnReentry:true, browserFilterKeepsDraft:true};
             library.tapeScope="materials";library.includeGeneratedSources=false;
             require(!library.filteredAssets.some(a=>a.id===generatedSource.id),"Material Tape exclusion failed");
             library.includeGeneratedSources=true;

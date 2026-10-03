@@ -1,6 +1,7 @@
 //! The long-lived Library session: one catalog attachment for the desktop
 //! process lifetime.
 
+mod adjustment_publication;
 mod memory_info;
 mod processing_recipe;
 mod rendered_spectral_working_copy;
@@ -1764,44 +1765,6 @@ impl LibrarySession {
                 last_listened_at_millis: state.last_listened_at_millis,
                 resume_position_millis: state.resume_position_millis,
             })
-            .map_err(SessionError::from)
-    }
-
-    /// Appends one validated, non-destructive adjustment graph.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`SessionError`] when the asset is unknown, lacks a duration,
-    /// or the authored range, fades, or gain violate the product contract.
-    pub fn set_asset_adjustment(
-        &self,
-        asset_id: &str,
-        adjustment: &crate::ffi::AssetAdjustmentWire,
-    ) -> Result<(), SessionError> {
-        let asset_id = AssetId::from_str(asset_id).map_err(|error| SessionError {
-            message: format!("invalid asset id {asset_id}: {error}"),
-        })?;
-        let duration = self.catalog.with_transaction(|transaction| {
-            match find_by_id(transaction, asset_id) {
-                Ok(AssetLookup::Found(asset)) => {
-                    asset.original.duration_millis.ok_or_else(|| SessionError {
-                        message: "asset duration is not available".to_owned(),
-                    })
-                }
-                Ok(AssetLookup::NotFound) => Err(SessionError {
-                    message: format!("asset {asset_id} not found"),
-                }),
-                Err(error) => Err(SessionError {
-                    message: error.to_string(),
-                }),
-            }
-        })?;
-        let graph = adjustment_graph_from_wire(duration, adjustment)?;
-        self.catalog
-            .with_transaction(|transaction| {
-                echo_catalog::record_adjustment_graph(transaction, asset_id, graph, now_millis())
-            })
-            .map(|_| ())
             .map_err(SessionError::from)
     }
 

@@ -29,3 +29,20 @@ fn edit_inspect_requires_an_explicit_session_and_exposes_only_supported_commands
         assert!(Cli::try_parse_from(["echo-cli", "edit", operation]).is_err());
     }
 }
+
+#[test]
+fn saved_session_diagnostics_require_explicit_inspect_and_session() {
+    assert!(
+        Cli::try_parse_from([
+            "echo-cli",
+            "edit",
+            "inspect",
+            "--diagnostics",
+            "--session",
+            "private-session"
+        ])
+        .is_ok()
+    );
+    assert!(Cli::try_parse_from(["echo-cli", "edit", "inspect", "--diagnostics"]).is_err());
+    assert!(Cli::try_parse_from(["echo-cli", "edit", "capabilities", "--diagnostics"]).is_err());
+}

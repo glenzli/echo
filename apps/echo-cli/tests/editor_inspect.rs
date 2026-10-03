@@ -93,6 +93,62 @@ fn real_cli_inspects_only_explicit_saved_session_and_returns_structured_refusals
         input_hash
     );
 
+    assert!(value.get("diagnostics").is_none());
+    let diagnostic = cli(
+        &cwd,
+        &[
+            "edit",
+            "inspect",
+            "--session",
+            "../private-session",
+            "--diagnostics",
+        ],
+    );
+    assert!(
+        diagnostic.status.success(),
+        "{}",
+        String::from_utf8_lossy(&diagnostic.stderr)
+    );
+    let diagnostic: serde_json::Value = serde_json::from_slice(&diagnostic.stdout).unwrap();
+    assert_eq!(diagnostic["assets"], value["assets"]);
+    assert_eq!(
+        diagnostic["diagnostics"]["sources"][0]["status"],
+        "present_unverified"
+    );
+    assert_eq!(
+        diagnostic["diagnostics"]["sources"][0]["source_name"],
+        "tone.wav"
+    );
+    assert_eq!(
+        diagnostic["diagnostics"]["sources"][0]["saved_adjustment"]["trim_end_ms"],
+        10
+    );
+    assert_eq!(diagnostic["diagnostics"]["write_authority"], false);
+    assert_eq!(diagnostic["diagnostics"]["gui_draft_state"], "unknown");
+    assert_eq!(fs::read(session.join("catalog.sqlite")).unwrap(), before);
+    fs::write(session.join("session.lock"), b"diagnostic synthetic lock").unwrap();
+    fs::remove_file(session.join(&assets[0].original.path)).unwrap();
+    let diagnostic = cli(
+        &cwd,
+        &[
+            "edit",
+            "inspect",
+            "--session",
+            "../private-session",
+            "--diagnostics",
+        ],
+    );
+    assert!(diagnostic.status.success());
+    let diagnostic: serde_json::Value = serde_json::from_slice(&diagnostic.stdout).unwrap();
+    assert_eq!(diagnostic["diagnostics"]["sources"][0]["status"], "missing");
+    assert_eq!(diagnostic["diagnostics"]["session_lock_file"], "present");
+    assert_eq!(diagnostic["diagnostics"]["session_owner_state"], "unknown");
+    assert_eq!(
+        fs::read(session.join("session.lock")).unwrap(),
+        b"diagnostic synthetic lock"
+    );
+    assert!(!session.join(&assets[0].original.path).exists());
+
     let missing = cli(&cwd, &["edit", "inspect", "--session", "../never-created"]);
     assert!(!missing.status.success());
     let refusal: serde_json::Value = serde_json::from_slice(&missing.stdout).unwrap();

@@ -49,9 +49,13 @@ Popup {
             return;
         attempted = false;
         saveErrorText = "";
+        if (draft.revisionConflict) {
+            saveErrorText = qsTr("Your edits could not be saved. They are still here; resolve the save problem and try again.");
+            return;
+        }
         if (!exportRenderedWorkingCopy && draft.dirty) {
             saveRequested();
-            if (draft.dirty) {
+            if (draft.dirty || draft.revisionConflict) {
                 saveErrorText = qsTr("Your edits could not be saved. They are still here; resolve the save problem and try again.");
                 return;
             }

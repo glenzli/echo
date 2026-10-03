@@ -32,6 +32,25 @@ Errors are versioned JSON on stdout with a nonzero CLI exit status. No default
 Library, transcripts, credentials, GUI drafts, audio preparation, or new publication
 is involved; `apply`, `preview`, and `export` are not supported operations.
 
+`inspect --diagnostics` adds saved trim/fade/gain controls and conservative
+file-metadata observations through [`editor_commands/diagnostics.rs`](src/editor_commands/diagnostics.rs).
+Only a source basename is returned; audio bytes are never read, hashed or decoded.
+`present_unverified` means the observed size matches, including the case where
+same-size content changed. Source observations occur after the Catalog snapshot.
+A present `session.lock` is not proof of a live owner; absence grants no write
+permission. GUI drafts and complete processing graphs remain outside this contract.
+
+[`session/adjustment_publication.rs`](src/session/adjustment_publication.rs) owns
+single-source compare-and-append saves. The current revision check and Catalog
+append share one transaction; revision 0 means no saved adjustment. Qt acknowledges
+the returned revision explicitly. Drafts keep their base outside undo snapshots,
+retain edits across unrelated Catalog refreshes, and require explicit discard/reload
+after a conflict. The Library editor keeps its latest-saved source projection
+separate from Original Tape's revision-zero listening projection. Existing internal
+unconditional publication remains a compatibility
+entry, not a new consumer tool. These prerequisites do not advertise CLI preview,
+apply, export, request-key idempotency, or ownership of an existing GUI session.
+
 User-authored album lists and mutations cross the ABI as one explicit contract;
 the Catalog keeps them separate from rebuildable smart-album candidates.
 

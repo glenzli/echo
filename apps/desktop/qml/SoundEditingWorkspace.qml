@@ -17,7 +17,9 @@ Rectangle {
     signal returnToProjectRequested()
     signal projectClipSaved(var revision)
     signal projectRevisionReloaded(var revision)
+    signal sourceRevisionReloaded(var source)
     property bool projectRevisionConflict: false
+    readonly property bool sourceRevisionConflict: !editingProjectClip && adjustmentDraft.revisionConflict
     property alias projectReloadDialog: projectReloadConfirmation
     signal showMaterialRequested(string assetId)
     property string acceptedNarrationId: ""
@@ -471,6 +473,22 @@ Rectangle {
         exportDialog.debugExport(destination, options);
     }
 
+    function reloadSavedSource(): bool {
+        const assetId = workspace.asset ? workspace.asset.id : "";
+        // Read first. Broadcasting assetsChanged here can change selection and
+        // destroy this draft before an unavailable-source failure is discovered.
+        const latest = backend.listAssets().find(value => value.id === assetId);
+        if (!latest || latest.pathStatus === "missing") {
+            workspace.showProcessingRecipeNotice(qsTr("The saved sound is unavailable. Your edits are still here."));
+            return false;
+        }
+        player.stop();
+        workspace.sourceRevisionReloaded(latest);
+        adjustmentDraft.resetFromAsset();
+        processingRecipeNoticePopup.close();
+        return true;
+    }
+
     function synchronizeSource(): void {
         // assetChanged can arrive before the derived hasAsset binding updates.
         // Read the changed value directly, including when filtering clears selection.
@@ -519,6 +537,14 @@ Rectangle {
         function onProjectClipSaveConflicted(): void {
             if (workspace.editingProjectClip) workspace.projectRevisionConflict = true;
         }
+        function onAssetAdjustmentSaved(assetId, revision): void {
+            if (!workspace.editingProjectClip && workspace.hasAsset && workspace.asset.id === assetId && adjustmentDraft.publishing)
+                adjustmentDraft.acknowledgeSavedRevision(revision);
+        }
+        function onAssetAdjustmentSaveConflicted(assetId): void {
+            if (!workspace.editingProjectClip && workspace.hasAsset && workspace.asset.id === assetId)
+                adjustmentDraft.saveConflicted = true;
+        }
         function onAdjustmentSaveFailed(message): void { workspace.showProcessingRecipeNotice(message); }
         function onProcessingRecipesChanged(): void {
             workspace.refreshProcessingRecipes();
@@ -543,8 +569,12 @@ Rectangle {
         asset: workspace.asset
 
         onSaveRequested: function (startMillis, endMillis, fadeIn, fadeOut, fadeInCurve, fadeOutCurve, gain, lowCut, restorationEnabled, dePlosiveEnabled, dePlosiveFrequency, dePlosiveSensitivity, dePlosiveReduction, dePlosiveRelease, noiseEnabled, noiseReduction, noiseSensitivity, noiseSmoothing, deEsserEnabled, deEsserFrequency, deEsserThreshold, deEsserReduction, deHumEnabled, deHumFundamental, deHumHarmonicCount, deHumQuality, deHumDepth, deClickEnabled, deClickSensitivity, deClickMaximumClick, deClickRepair, channelRepairEnabled, channelRepairInvertLeft, channelRepairInvertRight, channelRepairSwapChannels, channelRepairMonoFoldDown, channelRepairBalance, equalizerEnabled, equalizerBands, compressorEnabled, compressorThreshold, compressorRatio, compressorAttack, compressorRelease, compressorMakeup, reverbCharacter, reverbEnabled, reverbMix, reverbPreDelay, reverbDecay, reverbSize, reverbDamping, reverbLowCut, reverbHighCut, limiterEnabled, limiterCeiling, limiterRelease, effectChain, editSegments, effectMasks, creativeVfx, spectralRepair, space) {
-            if (backend.setAssetAdjustment(workspace.asset.id, startMillis, endMillis, fadeIn, fadeOut, fadeInCurve, fadeOutCurve, gain, lowCut, restorationEnabled, dePlosiveEnabled, dePlosiveFrequency, dePlosiveSensitivity, dePlosiveReduction, dePlosiveRelease, noiseEnabled, noiseReduction, noiseSensitivity, noiseSmoothing, deEsserEnabled, deEsserFrequency, deEsserThreshold, deEsserReduction, deHumEnabled, deHumFundamental, deHumHarmonicCount, deHumQuality, deHumDepth, deClickEnabled, deClickSensitivity, deClickMaximumClick, deClickRepair, channelRepairEnabled, channelRepairInvertLeft, channelRepairInvertRight, channelRepairSwapChannels, channelRepairMonoFoldDown, channelRepairBalance, equalizerEnabled, equalizerBands, compressorEnabled, compressorThreshold, compressorRatio, compressorAttack, compressorRelease, compressorMakeup, reverbCharacter, reverbEnabled, reverbMix, reverbPreDelay, reverbDecay, reverbSize, reverbDamping, reverbLowCut, reverbHighCut, limiterEnabled, limiterCeiling, limiterRelease, effectChain, editSegments, effectMasks, creativeVfx, spectralRepair, space, workspace.projectDocument, workspace.projectClipId)) {
-                adjustmentDraft.markSaved();
+            if (backend.setAssetAdjustment(workspace.asset.id, startMillis, endMillis, fadeIn, fadeOut, fadeInCurve, fadeOutCurve, gain, lowCut, restorationEnabled, dePlosiveEnabled, dePlosiveFrequency, dePlosiveSensitivity, dePlosiveReduction, dePlosiveRelease, noiseEnabled, noiseReduction, noiseSensitivity, noiseSmoothing, deEsserEnabled, deEsserFrequency, deEsserThreshold, deEsserReduction, deHumEnabled, deHumFundamental, deHumHarmonicCount, deHumQuality, deHumDepth, deClickEnabled, deClickSensitivity, deClickMaximumClick, deClickRepair, channelRepairEnabled, channelRepairInvertLeft, channelRepairInvertRight, channelRepairSwapChannels, channelRepairMonoFoldDown, channelRepairBalance, equalizerEnabled, equalizerBands, compressorEnabled, compressorThreshold, compressorRatio, compressorAttack, compressorRelease, compressorMakeup, reverbCharacter, reverbEnabled, reverbMix, reverbPreDelay, reverbDecay, reverbSize, reverbDamping, reverbLowCut, reverbHighCut, limiterEnabled, limiterCeiling, limiterRelease, effectChain, editSegments, effectMasks, creativeVfx, spectralRepair, space, workspace.projectDocument, workspace.projectClipId, adjustmentDraft.baseAdjustmentRevision)) {
+                if (workspace.editingProjectClip) adjustmentDraft.markSaved();
+                else if (!adjustmentDraft.markSourceSaved()) {
+                    adjustmentDraft.saveConflicted = true;
+                    workspace.showProcessingRecipeNotice(qsTr("This sound changed elsewhere. Your edits are still here; reload the saved sound to continue."));
+                }
                 workspace.auditionOriginal = false;
                 workspace.loadedBaseAdjustmentKey = "";
                 workspace.loadedAdjustmentKey = "";
@@ -1318,22 +1348,28 @@ Rectangle {
         anchors.centerIn: parent
         width: Math.min(480, parent.width - 32)
         modal: true
-        title: qsTr("Reload the latest project version?")
+        title: workspace.editingProjectClip ? qsTr("Reload the latest project version?") : qsTr("Reload the latest saved sound?")
         standardButtons: Dialog.Cancel
         contentItem: ColumnLayout {
             Text {
                 Layout.fillWidth: true
-                text: qsTr("Reloading discards this clip's unsaved edits and opens the latest project version. Cancel keeps your edits here.")
+                text: workspace.editingProjectClip
+                    ? qsTr("Reloading discards this clip's unsaved edits and opens the latest project version. Cancel keeps your edits here.")
+                    : qsTr("Reloading discards this sound's unsaved edits and undo history. Cancel keeps your edits here.")
                 color: Theme.textPrimary
                 font.pixelSize: Theme.fontBody
                 wrapMode: Text.WordWrap
             }
             EchoButton {
-                text: qsTr("Discard clip edits and reload")
+                text: workspace.editingProjectClip ? qsTr("Discard clip edits and reload") : qsTr("Discard sound edits and reload")
                 onClicked: projectReloadConfirmation.accept()
             }
         }
         onAccepted: {
+            if (!workspace.editingProjectClip) {
+                workspace.reloadSavedSource();
+                return;
+            }
             const latest = backend.soundAssembly(workspace.projectDocument.id);
             if (!latest || latest.error) {
                 workspace.showProcessingRecipeNotice(latest && latest.error ? latest.error : qsTr("The project could not be reloaded. Your edits are still here."));
@@ -1381,8 +1417,8 @@ Rectangle {
             }
 
             EchoButton {
-                visible: workspace.projectRevisionConflict
-                text: qsTr("Reload project…")
+                visible: workspace.projectRevisionConflict || workspace.sourceRevisionConflict
+                text: workspace.editingProjectClip ? qsTr("Reload project…") : qsTr("Reload saved sound…")
                 onClicked: projectReloadConfirmation.open()
             }
             EchoButton {
@@ -1397,7 +1433,7 @@ Rectangle {
     Timer {
         id: processingRecipeNoticeTimer
         interval: workspace.lastProcessingRecipeBatchId.length > 0 ? 6000 : 2600
-        onTriggered: if (!workspace.projectRevisionConflict) processingRecipeNoticePopup.close()
+        onTriggered: if (!workspace.projectRevisionConflict && !workspace.sourceRevisionConflict) processingRecipeNoticePopup.close()
     }
     GeneratedMaterialMenu {
         id: generationMenu

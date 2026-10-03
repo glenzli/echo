@@ -84,6 +84,7 @@ ApplicationWindow {
     property bool jobsWereActive: false
     property string jobSignature: ""
     property int workspaceIndex: 0
+    property var sourceEditAsset: null
     property var projectEditAsset: null
     property string projectClipId: ""
     property bool allowClose: false
@@ -143,9 +144,23 @@ ApplicationWindow {
                 soundAssembly.openAssembly(audioSpace.selectedAsset.assemblyId);
                 return;
             }
+            // Original Tape is a listening projection with revision 0. Editing
+            // owns a latest-saved projection without changing the browsing scope.
+            const latest = backend.listAssets().find(value => value.id === audioSpace.selectedAsset.id);
+            if (!latest) return;
+            sourceEditAsset = latest;
             projectClipId = "";
             soundEditor.projectDocument = ({});
             workspaceIndex = 1;
+        }
+    }
+
+    Connections {
+        target: backend
+        function onAssetsChanged(): void {
+            if (!window.sourceEditAsset) return;
+            const latest = backend.listAssets().find(value => value.id === window.sourceEditAsset.id);
+            if (latest) window.sourceEditAsset = latest;
         }
     }
 
@@ -289,12 +304,13 @@ ApplicationWindow {
 
             Layout.fillWidth: true
             Layout.fillHeight: true
-            asset: window.projectClipId ? window.projectEditAsset : audioSpace.selectedAsset
+            asset: window.projectClipId ? window.projectEditAsset : window.sourceEditAsset
             projectClipId: window.projectClipId
             onReturnToProjectRequested: {
                 if (dirty) save();
                 if (!dirty) window.showSoundAssembly();
             }
+            onSourceRevisionReloaded: source => { window.sourceEditAsset = source; }
             onProjectClipSaved: revision => soundAssembly.acceptClipRevision(revision)
             onProjectRevisionReloaded: revision => {
                 soundAssembly.loadRevision(revision);
@@ -347,15 +363,6 @@ ApplicationWindow {
         }
     }
 
-    Connections {
-        target: audioSpace
-
-        function onSelectedAssetChanged(): void {
-            if (window.workspaceIndex === 1 && !window.projectClipId && audioSpace.selectedAsset === null) {
-                window.showAudioSpace();
-            }
-        }
-    }
 
     Connections {
         target: audioSpace

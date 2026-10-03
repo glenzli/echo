@@ -4,6 +4,9 @@
 //! owners. It does not attach a Library session, observe GUI drafts, prepare
 //! audio, or publish output. Only `inspect` is a supported editor operation.
 
+mod diagnostics;
+pub use diagnostics::{SavedAdjustmentSummary, SessionDiagnostics, SourceDiagnostic, SourceStatus};
+
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::PathBuf,
@@ -54,6 +57,9 @@ impl EditorCapabilities {
             "content_hash_basis": "catalog_import_identity",
             "source_bytes_verified": false,
             "original_adjustment_revision_id": 0,
+            "inspect_options": ["diagnostics"],
+            "gui_draft_scope": "unavailable",
+            "write_operations": [],
         })
     }
 }
@@ -145,19 +151,24 @@ pub struct InspectResponse {
     pub capabilities: EditorCapabilities,
     pub assets: Vec<AssetIdentity>,
     pub assemblies: Vec<AssemblyIdentity>,
+    pub diagnostics: Option<SessionDiagnostics>,
 }
 
 impl InspectResponse {
     /// Versioned JSON used by the real CLI consumer.
     pub fn to_json(&self) -> Value {
-        json!({
+        let mut result = json!({
             "schema_version": SCHEMA_VERSION,
             "ok": true,
             "command": "inspect",
             "capabilities": self.capabilities.to_json(),
             "assets": self.assets.iter().map(AssetIdentity::to_json).collect::<Vec<_>>(),
             "assemblies": self.assemblies.iter().map(AssemblyIdentity::to_json).collect::<Vec<_>>(),
-        })
+        });
+        if let Some(diagnostics) = &self.diagnostics {
+            result["diagnostics"] = diagnostics.to_json();
+        }
+        result
     }
 }
 
@@ -244,6 +255,24 @@ impl From<echo_catalog::ReadOnlyCatalogError> for EditorCommandError {
 /// or migration, and WAL or journal sidecars requiring a writable attachment.
 /// Catalog read failures never fall back to a writable attachment.
 pub fn inspect(request: &InspectRequest) -> Result<InspectResponse, EditorCommandError> {
+    inspect_mode(request, false)
+}
+
+/// Adds conservative file-metadata observations and saved basic controls.
+/// Source audio is never opened, hashed or decoded; GUI drafts remain unknown.
+///
+/// # Errors
+/// Uses the same read-only attachment and refusal contract as [`inspect`].
+pub fn inspect_with_diagnostics(
+    request: &InspectRequest,
+) -> Result<InspectResponse, EditorCommandError> {
+    inspect_mode(request, true)
+}
+
+fn inspect_mode(
+    request: &InspectRequest,
+    diagnose: bool,
+) -> Result<InspectResponse, EditorCommandError> {
     let root_metadata = std::fs::metadata(&request.session_root).map_err(path_error)?;
     let database = request.session_root.join("catalog.sqlite");
     if !root_metadata.is_dir() {
@@ -259,44 +288,66 @@ pub fn inspect(request: &InspectRequest) -> Result<InspectResponse, EditorComman
         ));
     }
     let catalog = echo_catalog::open_catalog_read_only(&database)?;
-    catalog.with_transaction(|transaction| {
-        crate::editor_session::verify_private(transaction).map_err(|message| {
-            EditorCommandError::new(EditorCommandErrorCode::NotIndependentSession, message)
-        })?;
-        let assets = echo_catalog::list_assets(transaction)?
-            .into_iter()
-            .map(|asset| {
-                let adjustment = echo_catalog::latest_adjustment_graph(transaction, asset.id)?;
-                Ok(AssetIdentity {
-                    asset_id: asset.id.to_string(),
-                    content_hash_blake3: asset.original.content_hash.to_string(),
-                    size_bytes: asset.original.size_bytes,
-                    source_duration_millis: asset.original.duration_millis,
-                    adjustment_revision_id: adjustment
-                        .as_ref()
-                        .map_or(0, |value| value.revision_id),
-                    output_duration_millis: adjustment
-                        .as_ref()
-                        .map_or(asset.original.duration_millis, |value| {
-                            Some(value.graph.edit_timeline().output_duration_millis())
-                        }),
+    let mut diagnostic_sources = Vec::new();
+    let mut response = catalog.with_transaction(
+        |transaction| -> Result<InspectResponse, EditorCommandError> {
+            crate::editor_session::verify_private(transaction).map_err(|message| {
+                EditorCommandError::new(EditorCommandErrorCode::NotIndependentSession, message)
+            })?;
+            let assets = echo_catalog::list_assets(transaction)?
+                .into_iter()
+                .map(|asset| {
+                    let adjustment = echo_catalog::latest_adjustment_graph(transaction, asset.id)?;
+                    if diagnose {
+                        diagnostic_sources.push(diagnostics::SourceInput {
+                            asset_id: asset.id.to_string(),
+                            path: asset.original.path.clone(),
+                            expected_size: asset.original.size_bytes,
+                            adjustment: SavedAdjustmentSummary::from_saved(
+                                asset.original.duration_millis,
+                                adjustment.as_ref(),
+                            ),
+                        });
+                    }
+                    Ok(AssetIdentity {
+                        asset_id: asset.id.to_string(),
+                        content_hash_blake3: asset.original.content_hash.to_string(),
+                        size_bytes: asset.original.size_bytes,
+                        source_duration_millis: asset.original.duration_millis,
+                        adjustment_revision_id: adjustment
+                            .as_ref()
+                            .map_or(0, |value| value.revision_id),
+                        output_duration_millis: adjustment
+                            .as_ref()
+                            .map_or(asset.original.duration_millis, |value| {
+                                Some(value.graph.edit_timeline().output_duration_millis())
+                            }),
+                    })
                 })
+                .collect::<Result<Vec<_>, CatalogError>>()?;
+            let hashes = assets
+                .iter()
+                .map(|asset| (asset.asset_id.clone(), asset.content_hash_blake3.clone()))
+                .collect();
+            let assemblies = echo_catalog::list_sound_assemblies(transaction)?
+                .into_iter()
+                .map(|summary| inspect_assembly(transaction, summary, &hashes))
+                .collect::<Result<Vec<_>, _>>()?;
+            Ok(InspectResponse {
+                capabilities: capabilities(),
+                assets,
+                assemblies,
+                diagnostics: None,
             })
-            .collect::<Result<Vec<_>, CatalogError>>()?;
-        let hashes = assets
-            .iter()
-            .map(|asset| (asset.asset_id.clone(), asset.content_hash_blake3.clone()))
-            .collect();
-        let assemblies = echo_catalog::list_sound_assemblies(transaction)?
-            .into_iter()
-            .map(|summary| inspect_assembly(transaction, summary, &hashes))
-            .collect::<Result<Vec<_>, _>>()?;
-        Ok(InspectResponse {
-            capabilities: capabilities(),
-            assets,
-            assemblies,
-        })
-    })
+        },
+    )?;
+    if diagnose {
+        response.diagnostics = Some(diagnostics::observe(
+            &request.session_root,
+            diagnostic_sources,
+        ));
+    }
+    Ok(response)
 }
 
 fn path_error(error: std::io::Error) -> EditorCommandError {

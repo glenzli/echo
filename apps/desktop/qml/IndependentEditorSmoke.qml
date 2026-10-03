@@ -37,6 +37,58 @@ Item {
         }
         return null;
     }
+    function checkSingleSourceConflict() {
+        const draft = editor.adjustment;
+        const savedAsset = Object.assign({}, editor.asset);
+        // A missing Catalog projection must not broadcast a selection refresh.
+        shell.selectedAsset = Object.assign({}, savedAsset, {id:"missing-reload-fixture"});
+        draft.setGain(-850);
+        const unavailableDraft = draft.copySnapshot(draft.snapshot());
+        const unavailableHistory = JSON.stringify(draft._history), unavailableIndex = draft._historyIndex;
+        require(!editor.reloadSavedSource(), "unavailable source unexpectedly reloaded");
+        require(editor.asset.id === "missing-reload-fixture" && draft.sameSnapshot(draft.snapshot(), unavailableDraft)
+                && JSON.stringify(draft._history) === unavailableHistory && draft._historyIndex === unavailableIndex,
+                "failed reload discarded the selected draft or undo history");
+        shell.selectedAsset = savedAsset;
+        const saved = draft.copySnapshot(draft.snapshot()), base = draft.baseAdjustmentRevision;
+        draft.setGain(-900);
+        const pending = draft.copySnapshot(draft.snapshot());
+        const history = draft._history.map(value => draft.copySnapshot(value)), historyIndex = draft._historyIndex;
+        // Publish a competing saved revision through the real UI/native service,
+        // then restore the outstanding local draft and its original version base.
+        draft.setGain(-300); editor.save();
+        require(!editor.dirty && draft.baseAdjustmentRevision > base, "competing source revision did not persist");
+        const winner = draft.baseAdjustmentRevision;
+        // The stale window has not observed assetsChanged from another connection.
+        shell.selectedAsset = savedAsset;
+        draft.applySnapshot(pending); draft._savedSnapshot = saved;
+        draft._history = history; draft._historyIndex = historyIndex; draft.baseAdjustmentRevision = base;
+        require(!editor.sourceRevisionConflict, "stale-projection fixture already knew about the winning revision");
+        editor.save();
+        require(editor.dirty && editor.sourceRevisionConflict && draft.gainCentibels === -900,
+                "stale source save replaced the winner or lost the local draft");
+        require(shell.draftConflict && !shell.draftsRecoverable, "source conflict was advertised as saved");
+        require(!shell.flushDrafts(), "repeated stale save bypassed the version precondition");
+        draft.undo();
+        require(editor.sourceRevisionConflict && !shell.flushDrafts(), "undoing to clean bypassed an unresolved source conflict");
+        draft.redo();
+        const persisted = backend.listAssets().find(asset => asset.id === editor.asset.id);
+        require(persisted.adjustmentRevision === winner && persisted.gainCentibels === -300,
+                "rejected source save changed the Catalog winner");
+        editor.projectReloadDialog.open(); editor.projectReloadDialog.reject();
+        require(draft.sameSnapshot(draft.snapshot(), pending) && JSON.stringify(draft._history) === JSON.stringify(history)
+                && draft._historyIndex === historyIndex, "cancel source reload discarded draft history");
+        editor.projectReloadDialog.open(); editor.projectReloadDialog.accept();
+        require(!editor.dirty && !editor.sourceRevisionConflict && draft.baseAdjustmentRevision === winner && draft.gainCentibels === -300,
+                "confirmed source reload did not adopt the saved revision");
+        require(!editor.canUndo && !editor.canRedo, "source reload retained discarded history");
+        draft.setGain(-600); editor.save();
+        require(!editor.dirty && !editor.sourceRevisionConflict && draft.baseAdjustmentRevision > winner,
+                "new source edit after reload could not save");
+        facts.singleSourceConflict = {expectedBaseRejected:true, repeatedStaleRejected:true, winnerUnchanged:true,
+                                      staleProjectionConflictVisible:true, cleanUndoStillBlocked:true, failedReloadKeepsDraft:true,
+                                      draftRetained:true, cancelKeepsHistory:true, explicitReload:true, freshSave:true};
+    }
     function checkRevisionConflicts() {
         require(assembly.saveRevision(), "revision regression baseline failed");
         const original = assembly.clone(assembly.document);
@@ -276,6 +328,7 @@ Item {
             editor.undo();require(editor.adjustment.gainCentibels===0,"undo after checkpoint failed");
             editor.redo();require(editor.adjustment.gainCentibels===-600,"redo after checkpoint failed");
             require(shell.flushDrafts(),"redo checkpoint failed");
+            checkSingleSourceConflict();
             independentEditor.saveProject('file://'+fixtureRoot+'/single.echo'); ++stage;break;
         case 2:
             if(independentEditor.busy) return;
