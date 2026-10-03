@@ -1361,6 +1361,19 @@ impl AdjustmentGraph {
         )
     }
 
+    /// Changes only the authored output gain, preserving every other graph field.
+    ///
+    /// # Errors
+    /// Returns [`AdjustmentGraphError::GainOutOfRange`] for unsupported gain.
+    pub fn with_gain_centibels(&self, gain: i16) -> Result<Self, AdjustmentGraphError> {
+        if !(MIN_GAIN_CENTIBELS..=MAX_GAIN_CENTIBELS).contains(&gain) {
+            return Err(AdjustmentGraphError::GainOutOfRange);
+        }
+        let mut graph = self.clone();
+        graph.gain_centibels = gain;
+        Ok(graph)
+    }
+
     #[must_use]
     pub const fn trim_start_millis(&self) -> u64 {
         self.trim_start_millis

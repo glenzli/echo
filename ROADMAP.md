@@ -108,6 +108,25 @@ CLAP consumer 固定到 SDK 修复 `129ce3a30518bf85980d89e130420fe8f52530f1`，
 
 ## 3. 技术架构
 
+### 2026-10-03：独立单音工具会话
+
+桌面可执行文件增加 `--editor-stdio`，在 GUI 初始化前进入串行 JSON-lines 服务。
+只从显式音频新建、或恢复带 tool marker 的持久私有会话；工具目录与 GUI 恢复目录为
+兄弟目录，避免被 GUI 正常关闭清理。共用 `session.lock`，拒绝
+附着普通 GUI／Library 会话。首批仅绝对增益：完整 saved graph 与源字节 hash、资产、
+会话和 revision 构成基准；preview 复用原生准备／DSP／编码而不追加 authored revision；
+apply 的精确 CAS、追加与 key/hash 收据同事务。其他 graph 字段保持原值。
+
+导出固定 48 kHz 双声道 PCM24 WAV，只创建新文件。同目录独占候选经实际验证、sync
+和 prepared 收据持久化后以 hard link 发布；无覆盖式 fallback。最终 provenance 与收据
+同事务。存在未决导出时禁止继续修改或导出；重放原请求可恢复，已存在目标必须同时
+具备候选文件身份与字节证据，不能仅凭相同 hash 认领。非 Unix 平台暂不能自动认领
+崩溃前已发布文件，须明确报告未决状态。正常退出保留会话和收据，preview 属可重建 cache。
+恢复要求无 journal/WAL/SHM 的静止 Catalog；事务中强杀留下 hot journal 时返回
+`session_recovery_required`，本切片不自动恢复或移除 sidecar。
+同步渲染仅支持每次请求 1–30000 ms 的截止时间，不宣称实时 cancel／GUI draft／多轨编辑。
+
+
 ### 2026-09-26：本地音效与配乐素材候选
 
 声音编辑器增加显式的短音效／环境底声与配乐生成入口，模型执行由 Infer 独立的音效生成能力负责，

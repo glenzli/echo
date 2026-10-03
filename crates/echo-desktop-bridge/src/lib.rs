@@ -8,6 +8,7 @@ pub mod editor_commands;
 mod editor_project;
 mod editor_recovery;
 mod editor_session;
+mod editor_tools;
 mod generated_audio;
 mod render_exports;
 mod selection_transcription;
@@ -633,6 +634,15 @@ mod ffi {
             assembly: &str,
             global: bool,
         ) -> Result<String>;
+        fn open_editor_tool_session(root: &str, new_id: &str) -> Result<Box<LibrarySession>>;
+        fn editor_tool_request(session: &LibrarySession, input: &str) -> String;
+        fn editor_tool_finish(
+            session: &LibrarySession,
+            job: &str,
+            candidate: &str,
+            evidence: &str,
+            remaining_ms: u32,
+        ) -> String;
         fn open_editor_session(root: &str) -> Result<Box<LibrarySession>>;
         fn editor_recovery_summary(root: &str) -> Result<String>;
         fn editor_import_audio(root: &str, input: &str) -> Result<String>;
@@ -1869,3 +1879,22 @@ fn accept_generated_audio_candidate(
 
 #[cfg(test)]
 mod tests;
+
+/// Opens only a marked private tool session; host must own session.lock.
+/// # Errors
+/// Rejects mismatched schema, ordinary GUI sessions and changed source bytes.
+pub fn open_editor_tool_session(root: &str, new_id: &str) -> Result<Box<LibrarySession>, String> {
+    editor_tools::open(std::path::Path::new(root), new_id)
+}
+fn editor_tool_request(session: &LibrarySession, input: &str) -> String {
+    editor_tools::request(session, input)
+}
+fn editor_tool_finish(
+    session: &LibrarySession,
+    job: &str,
+    candidate: &str,
+    evidence: &str,
+    remaining_ms: u32,
+) -> String {
+    editor_tools::finish(session, job, candidate, evidence, remaining_ms)
+}

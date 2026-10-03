@@ -31,6 +31,14 @@ class DesktopBackend : public QObject {
     bool independentEditing() const {
         return session_->session_is_independent();
     }
+    // Private-session stdio adapter; intentionally not exposed to QML.
+    QByteArray editorToolRequest(const QByteArray& request) const;
+    QByteArray editorToolFinish(
+        const QByteArray& job,
+        const QString& candidate,
+        const QByteArray& evidence,
+        quint32 remainingMs
+    ) const;
     Q_INVOKABLE void refresh();
     Q_INVOKABLE QVariantMap memoryInfo(const QString& id, bool assembly) const;
     Q_INVOKABLE QString setMemoryInfo(

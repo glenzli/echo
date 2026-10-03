@@ -209,7 +209,7 @@ impl LibrarySession {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn verified_render_export_record(
+    pub(crate) fn verified_render_export_record(
         &self,
         asset_id: &str,
         adjustment_revision_id: i64,

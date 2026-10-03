@@ -8,6 +8,7 @@
 #include "click_analysis_controller.hpp"
 #include "creative_vfx_presets.hpp"
 #include "desktop_backend.hpp"
+#include "editor_stdio.hpp"
 #include "generated_audio_controller.hpp"
 #include "impulse_response_controller.hpp"
 #include "independent_editor_controller.hpp"
@@ -49,6 +50,9 @@
 #include "rust/cxx.h"
 
 int main(int argc, char* argv[]) {
+    for (int index = 1; index < argc; ++index)
+        if (std::string_view(argv[index]) == "--editor-stdio")
+            return runEditorStdio(argc, argv);
     QGuiApplication application(argc, argv);
     QGuiApplication::setApplicationName(QStringLiteral("Echo"));
     QGuiApplication::setOrganizationName(QStringLiteral("Echo"));

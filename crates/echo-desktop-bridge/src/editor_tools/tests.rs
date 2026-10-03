@@ -1,0 +1,212 @@
+use super::*;
+use std::fs;
+struct Fixture {
+    directory: PathBuf,
+    root: PathBuf,
+    session: Box<LibrarySession>,
+}
+impl Fixture {
+    fn new() -> Self {
+        let directory = std::env::temp_dir().join(format!("echo-tools-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&directory).unwrap();
+        let input = directory.join("original.wav");
+        fs::write(&input, wav(16, 1)).unwrap();
+        let root = directory.join("session");
+        crate::editor_session::import(&root, &input).unwrap();
+        let session = open(&root, &uuid::Uuid::new_v4().to_string()).unwrap();
+        Self {
+            directory,
+            root,
+            session,
+        }
+    }
+    fn send(&self, value: Value) -> Value {
+        serde_json::from_str(&request(&self.session, &value.to_string())).unwrap()
+    }
+    fn snapshot(&self) -> Value {
+        self.send(json!({"command":"snapshot"}))
+    }
+}
+impl Drop for Fixture {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.directory);
+    }
+}
+fn wav(bits: u16, channels: u16) -> Vec<u8> {
+    let bytes = 4800 * u32::from(bits / 8) * u32::from(channels);
+    let mut data = Vec::new();
+    data.extend(b"RIFF");
+    data.extend((36 + bytes).to_le_bytes());
+    data.extend(b"WAVEfmt ");
+    data.extend(16_u32.to_le_bytes());
+    data.extend(1_u16.to_le_bytes());
+    data.extend(channels.to_le_bytes());
+    data.extend(48000_u32.to_le_bytes());
+    data.extend((48000 * u32::from(channels) * u32::from(bits / 8)).to_le_bytes());
+    data.extend((channels * (bits / 8)).to_le_bytes());
+    data.extend(bits.to_le_bytes());
+    data.extend(b"data");
+    data.extend(bytes.to_le_bytes());
+    data.resize(44 + bytes as usize, 0);
+    data
+}
+#[test]
+fn exact_base_apply_receipts_survive_restart_and_old_replay() {
+    let f = Fixture::new();
+    let first = f.snapshot();
+    assert_eq!(first["ok"], true);
+    let apply =
+        json!({"command":"apply","request_key":"a","base":first["base"],"gain_centibels":-600});
+    let receipt = f.send(apply.clone());
+    assert_eq!(receipt["ok"], true, "{receipt}");
+    let changed = f.send(
+        json!({"command":"apply","request_key":"b","base":receipt["base"],"gain_centibels":-300}),
+    );
+    assert_eq!(changed["ok"], true);
+    assert_eq!(f.send(apply.clone()), receipt);
+    let reopened = open(&f.root, "").unwrap();
+    assert_eq!(
+        serde_json::from_str::<Value>(&request(&reopened, &apply.to_string())).unwrap(),
+        receipt
+    );
+    assert_eq!(
+        f.send(
+            json!({"command":"apply","request_key":"a","base":first["base"],"gain_centibels":-601})
+        )["error"]["code"],
+        "request_key_conflict"
+    );
+    assert_eq!(
+        f.send(
+            json!({"command":"apply","request_key":"stale","base":first["base"],"gain_centibels":0})
+        )["error"]["code"],
+        "base_conflict"
+    );
+    assert_eq!(f.snapshot()["base"], changed["base"]);
+}
+#[test]
+fn forged_base_unknown_fields_and_modified_media_fail_closed() {
+    let f = Fixture::new();
+    let snapshot = f.snapshot();
+    let mut base = snapshot["base"].clone();
+    base["graph_hash_blake3"] = json!("a".repeat(64));
+    assert_eq!(
+        f.send(json!({"command":"preview","base":base,"gain_centibels":0}))["error"]["code"],
+        "base_conflict"
+    );
+    assert_eq!(
+        f.send(json!({"command":"snapshot","extra":true}))["ok"],
+        false
+    );
+    assert!(serde_json::from_str::<Request>(r#"{"command":"apply","request_key":"x","request_key":"y","base":{},"gain_centibels":0}"#).is_err());
+    let path = verified_snapshot(&f.session).unwrap().path;
+    let mut bytes = fs::read(&path).unwrap();
+    bytes[50] = 1;
+    fs::write(path, bytes).unwrap();
+    assert_eq!(f.snapshot()["ok"], false);
+    assert!(open(&f.root, "").is_err());
+}
+#[test]
+fn apply_rolls_back_if_receipt_cannot_commit() {
+    let f = Fixture::new();
+    let before = f.snapshot();
+    f.session.catalog().with_transaction(|tx| {
+        tx.execute_batch("CREATE TRIGGER reject_receipt BEFORE INSERT ON catalog_meta WHEN NEW.key LIKE 'editor_tool_v1/request/%' BEGIN SELECT RAISE(ABORT,'injected receipt failure'); END;")?; Ok::<_,CatalogError>(())
+    }).unwrap();
+    let response=f.send(json!({"command":"apply","request_key":"rollback","base":before["base"],"gain_centibels":-600}));
+    assert_eq!(response["ok"], false);
+    assert_eq!(f.snapshot()["base"], before["base"]);
+}
+#[test]
+fn published_but_unrecorded_file_recovers_with_identity_and_atomic_receipt() {
+    let f = Fixture::new();
+    let base = f.snapshot()["base"].clone();
+    let destination = f.directory.join("output.wav");
+    let export =
+        json!({"command":"export","request_key":"export1","base":base,"destination":destination});
+    let job = f.send(export.clone())["internal_render_job"].clone();
+    assert!(job.is_object());
+    let candidate = f.directory.join(".echo-tool-fixture");
+    let bytes = wav(24, 2);
+    fs::write(&candidate, &bytes).unwrap();
+    let evidence = json!({"sample_rate":48000,"channel_count":2,"bit_depth":24,"frame_count":4800,"size_bytes":bytes.len(),"integrated_lufs":-70.0,"true_peak_dbtp":-70.0,"source_disclosure_comment":job["source_disclosure_comment"]});
+    f.session.catalog().with_transaction(|tx|{tx.execute_batch("CREATE TRIGGER reject_export BEFORE INSERT ON render_exports BEGIN SELECT RAISE(ABORT,'injected publication failure'); END;")?;Ok::<_,CatalogError>(())}).unwrap();
+    let partial = publication::finish(
+        &f.session,
+        &job.to_string(),
+        candidate.to_str().unwrap(),
+        &evidence.to_string(),
+        30000,
+    )
+    .unwrap();
+    assert_eq!(partial["status"], "published_unrecorded", "{partial}");
+    assert_eq!(fs::read(&destination).unwrap(), bytes);
+    assert!(candidate.exists());
+    assert_eq!(
+        f.send(
+            json!({"command":"apply","request_key":"blocked","base":base,"gain_centibels":-300})
+        )["error"]["code"],
+        "pending_export"
+    );
+    f.session
+        .catalog()
+        .with_transaction(|tx| {
+            tx.execute_batch("DROP TRIGGER reject_export; CREATE TRIGGER reject_final_receipt BEFORE UPDATE ON catalog_meta WHEN NEW.key LIKE 'editor_tool_v1/request/%' BEGIN SELECT RAISE(ABORT,'injected final receipt failure'); END;")?;
+            Ok::<_, CatalogError>(())
+        })
+        .unwrap();
+    let failed_final = f.send(export.clone());
+    assert_eq!(failed_final["status"], "published_unrecorded");
+    assert!(candidate.exists());
+    f.session
+        .catalog()
+        .with_transaction(|tx| {
+            // Provenance was inserted before the final receipt UPDATE failed; the
+            // shared transaction must roll it back and keep recovery authority.
+            assert_eq!(
+                tx.query_row("SELECT count(*) FROM render_exports", [], |row| row
+                    .get::<_, i64>(0))?,
+                0
+            );
+            assert_eq!(
+                echo_catalog::editor_tool_pending_export(tx)?.as_deref(),
+                Some("export1")
+            );
+            tx.execute_batch("DROP TRIGGER reject_final_receipt")?;
+            Ok::<_, CatalogError>(())
+        })
+        .unwrap();
+    let reopened = open(&f.root, "").unwrap();
+    let recovered: Value = serde_json::from_str(&request(&reopened, &export.to_string())).unwrap();
+    assert_eq!(recovered["ok"], true, "{recovered}");
+    assert!(recovered["export_id"].as_i64().unwrap() > 0);
+    assert!(!candidate.exists());
+    assert_eq!(
+        serde_json::from_str::<Value>(&request(&reopened, &export.to_string())).unwrap(),
+        recovered
+    );
+}
+#[test]
+fn same_bytes_without_candidate_inode_do_not_claim_a_foreign_file() {
+    let f = Fixture::new();
+    let destination = f.directory.join("foreign.wav");
+    let export = json!({"command":"export","request_key":"race","base":f.snapshot()["base"],"destination":destination});
+    let job = f.send(export.clone())["internal_render_job"].clone();
+    let candidate = f.directory.join(".echo-tool-race");
+    let bytes = wav(24, 2);
+    fs::write(&candidate, &bytes).unwrap();
+    fs::write(&destination, &bytes).unwrap();
+    let evidence = json!({"sample_rate":48000,"channel_count":2,"bit_depth":24,"frame_count":4800,"size_bytes":bytes.len(),"integrated_lufs":-70.0,"true_peak_dbtp":-70.0,"source_disclosure_comment":job["source_disclosure_comment"]});
+    let response = publication::finish(
+        &f.session,
+        &job.to_string(),
+        candidate.to_str().unwrap(),
+        &evidence.to_string(),
+        30000,
+    )
+    .unwrap();
+    assert_eq!(response["status"], "prepared_unresolved");
+    assert_eq!(f.send(export.clone())["status"], "prepared_unresolved");
+    assert_eq!(fs::read(&destination).unwrap(), bytes);
+    fs::remove_file(&destination).unwrap();
+    assert_eq!(f.send(export)["ok"], true);
+}

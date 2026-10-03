@@ -1,0 +1,341 @@
+//! Exclusive saved-state tool sessions. Typed requests share the existing
+//! private-session, AdjustmentGraph and Catalog owners, never GUI draft state.
+mod protocol;
+mod publication;
+use crate::session::{LibrarySession, SessionError, now_millis};
+use echo_catalog::{CatalogError, CatalogErrorKind, EditorToolReceipt};
+use echo_domain::{AdjustmentGraph, AudioAsset};
+use protocol::{Base, RenderJob, Request, error};
+use rusqlite::Transaction;
+use serde_json::{Value, json};
+use std::path::{Path, PathBuf};
+
+type Result<T> = std::result::Result<T, SessionError>;
+fn failure(message: impl std::fmt::Display) -> SessionError {
+    SessionError {
+        message: message.to_string(),
+    }
+}
+fn constraint(message: impl Into<String>) -> CatalogError {
+    CatalogError::new(CatalogErrorKind::Constraint, message)
+}
+fn digest(value: &impl serde::Serialize) -> Result<String> {
+    Ok(blake3::hash(&serde_json::to_vec(value).map_err(failure)?)
+        .to_hex()
+        .to_string())
+}
+
+// The host must hold session.lock before this call. A new session is already
+// imported through editor_session; resume checks schema + marker read-only first.
+pub(crate) fn open(root: &Path, new_id: &str) -> std::result::Result<Box<LibrarySession>, String> {
+    {
+        let catalog = echo_catalog::open_catalog_read_only(&root.join("catalog.sqlite")).map_err(
+            |e| match e {
+                echo_catalog::ReadOnlyCatalogError::UnsupportedStorage(message) => {
+                    format!("[session_recovery_required] {message}")
+                }
+                error => error.to_string(),
+            },
+        )?;
+        catalog
+            .with_transaction(|tx| {
+                crate::editor_session::verify_private(tx).map_err(constraint)?;
+                let identity = echo_catalog::editor_tool_identity(tx)?;
+                if new_id.is_empty() && identity.is_none() {
+                    return Err(constraint(
+                        "not a tool-owned session; GUI sessions cannot be attached",
+                    ));
+                }
+                if !new_id.is_empty() && identity.is_some() {
+                    return Err(constraint("tool session already exists"));
+                }
+                Ok(())
+            })
+            .map_err(|e| e.to_string())?;
+    }
+    let session = crate::editor_session::open(root)?;
+    if !new_id.is_empty() {
+        session
+            .catalog()
+            .with_transaction(|tx| echo_catalog::initialize_editor_tool_identity(tx, new_id))
+            .map_err(|e| e.to_string())?;
+    }
+    verified_snapshot(&session).map_err(|e| e.message)?;
+    Ok(Box::new(session))
+}
+
+struct Snapshot {
+    base: Base,
+    graph: AdjustmentGraph,
+    asset: AudioAsset,
+    path: PathBuf,
+}
+fn stored_snapshot(tx: &Transaction<'_>, root: &Path) -> Result<Snapshot> {
+    let identity = echo_catalog::editor_tool_identity(tx)?
+        .ok_or_else(|| failure("not a tool-owned session"))?;
+    let mut assets = echo_catalog::list_assets(tx)?;
+    if assets.len() != 1 {
+        return Err(failure("tool session requires exactly one source"));
+    }
+    let asset = assets.remove(0);
+    if asset.original.path.is_absolute()
+        || asset
+            .original
+            .path
+            .components()
+            .any(|p| matches!(p, std::path::Component::ParentDir))
+    {
+        return Err(failure("tool source must be owned by its private session"));
+    }
+    let saved = echo_catalog::latest_adjustment_graph(tx, asset.id)?;
+    let revision = saved.as_ref().map_or(0, |s| s.revision_id);
+    let graph = match saved {
+        Some(s) => s.graph,
+        None => AdjustmentGraph::identity(
+            asset
+                .original
+                .duration_millis
+                .ok_or_else(|| failure("source duration unavailable"))?,
+        )
+        .map_err(failure)?,
+    };
+    let base = Base {
+        session_id: identity,
+        asset_id: asset.id.to_string(),
+        content_hash_blake3: asset.original.content_hash.to_string(),
+        adjustment_revision: revision,
+        graph_hash_blake3: digest(&graph)?,
+    };
+    Ok(Snapshot {
+        base,
+        graph,
+        path: root.join(&asset.original.path),
+        asset,
+    })
+}
+fn root(session: &LibrarySession) -> Result<&Path> {
+    session
+        .catalog_path()
+        .parent()
+        .ok_or_else(|| failure("session root unavailable"))
+}
+fn verify_source(snapshot: &Snapshot, root: &Path) -> Result<()> {
+    let path = snapshot.path.canonicalize().map_err(failure)?;
+    if !path.starts_with(root.canonicalize().map_err(failure)?) || !path.is_file() {
+        return Err(failure("source escaped private session"));
+    }
+    if echo_core::hash_file(&path).map_err(failure)?.to_string()
+        != snapshot.base.content_hash_blake3
+    {
+        return Err(failure(
+            "source bytes no longer match the imported Original",
+        ));
+    }
+    Ok(())
+}
+fn verified_snapshot(session: &LibrarySession) -> Result<Snapshot> {
+    let root = root(session)?;
+    let snapshot = session
+        .catalog()
+        .with_transaction(|tx| stored_snapshot(tx, root))?;
+    verify_source(&snapshot, root)?;
+    Ok(snapshot)
+}
+fn check_base(actual: &Base, expected: &Base) -> Result<()> {
+    if actual != expected {
+        return Err(failure(
+            "[base_conflict] saved source or adjustment changed",
+        ));
+    }
+    Ok(())
+}
+fn receipt(tx: &Transaction<'_>, key: &str, hash: &str) -> Result<Option<Value>> {
+    echo_catalog::editor_tool_receipt(tx, key)?
+        .map(|r| {
+            if r.request_hash != hash {
+                return Err(failure(
+                    "[request_key_conflict] key belongs to a different request",
+                ));
+            }
+            serde_json::from_str(&r.payload_json).map_err(failure)
+        })
+        .transpose()
+}
+fn store(tx: &Transaction<'_>, key: &str, hash: &str, payload: &Value) -> Result<()> {
+    echo_catalog::store_editor_tool_receipt(
+        tx,
+        key,
+        &EditorToolReceipt {
+            request_hash: hash.into(),
+            payload_json: payload.to_string(),
+        },
+    )?;
+    Ok(())
+}
+fn no_pending(tx: &Transaction<'_>) -> Result<()> {
+    if let Some(key) = echo_catalog::editor_tool_pending_export(tx)? {
+        return Err(failure(format!(
+            "[pending_export] retry export request {key} before editing or exporting again"
+        )));
+    }
+    Ok(())
+}
+fn snapshot_response(session: &LibrarySession) -> Result<Value> {
+    let snapshot = verified_snapshot(session)?;
+    let probe = echo_bridge::probe(&snapshot.path).map_err(|e| failure(e.message))?;
+    let pending = session
+        .catalog()
+        .with_transaction(echo_catalog::editor_tool_pending_export)?;
+    Ok(
+        json!({"schema_version":1,"ok":true,"command":"snapshot","base":snapshot.base,"source_bytes_verified":true,"source_sample_rate":probe.sample_rate,"source_channels":probe.channel_count,"source_duration_millis":snapshot.asset.original.duration_millis,"saved_graph":snapshot.graph,"pending_export_request_key":pending,"state_scope":"saved_private_session","session_root":root(session)?}),
+    )
+}
+fn dispatch(session: &LibrarySession, request: Request) -> Result<Value> {
+    let hash = digest(&request)?;
+    match request {
+        Request::Capabilities {} => Ok(protocol::capabilities()),
+        Request::Quit {} => Ok(json!({"schema_version":1,"ok":true,"command":"quit"})),
+        Request::Snapshot {} => snapshot_response(session),
+        Request::Apply {
+            request_key,
+            base,
+            gain_centibels,
+        } => {
+            if let Some(value) = session
+                .catalog()
+                .with_transaction(|tx| receipt(tx, &request_key, &hash))?
+            {
+                return Ok(value);
+            }
+            let snapshot = verified_snapshot(session)?;
+            check_base(&snapshot.base, &base)?;
+            let graph = snapshot
+                .graph
+                .with_gain_centibels(gain_centibels)
+                .map_err(failure)?;
+            session.catalog().with_transaction(|tx| {
+                if let Some(value)=receipt(tx,&request_key,&hash)? { return Ok(value); }
+                no_pending(tx)?;
+                check_base(&stored_snapshot(tx,root(session)?)?.base,&base)?;
+                let revision=echo_catalog::record_adjustment_graph(tx,snapshot.asset.id,graph.clone(),now_millis())?.revision_id;
+                let new_base=Base{adjustment_revision:revision,graph_hash_blake3:digest(&graph)?,..base};
+                let value=json!({"schema_version":1,"ok":true,"command":"apply","request_key":request_key,"request_hash":hash,"base":new_base});
+                store(tx,&request_key,&hash,&value)?;
+                Ok(value)
+            })
+        }
+        Request::Preview {
+            base,
+            gain_centibels,
+            timeout_ms,
+        } => render_job(
+            session,
+            base,
+            gain_centibels,
+            timeout_ms,
+            None,
+            String::new(),
+            hash,
+        ),
+        Request::Export {
+            request_key,
+            base,
+            destination,
+            timeout_ms,
+        } => {
+            if let Some(value) = session
+                .catalog()
+                .with_transaction(|tx| receipt(tx, &request_key, &hash))?
+            {
+                if value.get("status").and_then(Value::as_str) == Some("prepared") {
+                    return publication::recover(session, value);
+                }
+                return Ok(value);
+            }
+            let snapshot = verified_snapshot(session)?;
+            render_job(
+                session,
+                base,
+                snapshot.graph.gain_centibels(),
+                timeout_ms,
+                Some(request_key),
+                destination,
+                hash,
+            )
+        }
+    }
+}
+#[allow(clippy::too_many_arguments)]
+fn render_job(
+    session: &LibrarySession,
+    base: Base,
+    gain: i16,
+    timeout: u32,
+    key: Option<String>,
+    destination: String,
+    hash: String,
+) -> Result<Value> {
+    if !(1..=30000).contains(&timeout) {
+        return Err(failure("timeout_ms must be between 1 and 30000"));
+    }
+    let snapshot = verified_snapshot(session)?;
+    check_base(&snapshot.base, &base)?;
+    snapshot.graph.with_gain_centibels(gain).map_err(failure)?;
+    session.catalog().with_transaction(no_pending)?;
+    let destination = if key.is_some() {
+        publication::new_destination(session, &destination)?
+    } else {
+        let directory = root(session)?.join("cache/tool-previews");
+        std::fs::create_dir_all(&directory).map_err(failure)?;
+        directory
+            .join(format!("{}.wav", uuid::Uuid::new_v4()))
+            .to_string_lossy()
+            .into_owned()
+    };
+    let job = RenderJob {
+        source_disclosure_comment: session.export_source_disclosure(&base.asset_id, 0)?,
+        base,
+        source_path: snapshot.path.to_string_lossy().into_owned(),
+        destination,
+        gain_centibels: gain,
+        timeout_ms: timeout,
+        request_key: key,
+        request_hash: hash,
+    };
+    Ok(json!({"internal_render_job":job}))
+}
+pub(crate) fn request(session: &LibrarySession, input: &str) -> String {
+    let value = serde_json::from_str::<Request>(input)
+        .map_err(failure)
+        .and_then(|r| dispatch(session, r));
+    value
+        .unwrap_or_else(|e| {
+            error(
+                if e.message.contains("[base_conflict]") {
+                    "base_conflict"
+                } else if e.message.contains("[request_key_conflict]") {
+                    "request_key_conflict"
+                } else if e.message.contains("[pending_export]") {
+                    "pending_export"
+                } else {
+                    "request_rejected"
+                },
+                e.message,
+            )
+        })
+        .to_string()
+}
+pub(crate) fn finish(
+    session: &LibrarySession,
+    job: &str,
+    candidate: &str,
+    evidence: &str,
+    remaining_ms: u32,
+) -> String {
+    publication::finish(session, job, candidate, evidence, remaining_ms)
+        .unwrap_or_else(|e| error("render_rejected", e.message))
+        .to_string()
+}
+
+#[cfg(test)]
+mod tests;

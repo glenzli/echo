@@ -10,6 +10,8 @@
 //! revisions, [`processing_recipe`] for reusable processing definitions and
 //! explicit batch receipts, [`user_albums`] for durable user-authored
 //! collections, [`sound_library`] for memory/material membership and accepted mixes, and [`scan_root`] for the directories Echo watches.
+//! [`editor_tool_receipts`] owns namespaced private-tool identity and retry receipts
+//! in Catalog metadata; callers commit them with their authored mutation.
 //! [`memory_info`] owns append-only personal context for originals and assemblies.
 //! [`delivery_formats`] owns the transactional export-format schema expansion, preserving export IDs and references.
 
@@ -25,6 +27,7 @@ mod catalog;
 mod contextual_facets;
 mod delivery_formats;
 mod derived_artifact;
+mod editor_tool_receipts;
 mod error;
 mod generated_audio;
 mod impulse_response;
@@ -50,6 +53,11 @@ mod sound_library;
 mod source_disclosure;
 mod source_metadata;
 mod user_albums;
+
+pub use editor_tool_receipts::{
+    EditorToolReceipt, editor_tool_identity, editor_tool_pending_export, editor_tool_receipt,
+    initialize_editor_tool_identity, set_editor_tool_pending_export, store_editor_tool_receipt,
+};
 
 pub use adjustment_graph::{
     AssetAdjustmentRevision, adjustment_graph_at_revision, latest_adjustment_graph,

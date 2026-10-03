@@ -79,3 +79,15 @@ Independent projects keep the same declarations in their portable catalog withou
 union in the publication transaction. `RenderExportWire` carries the exact encoded comment;
 `render_exports.rs` and the assembly session reject missing or changed declarations. Imported
 file comments are projected by Catalog, while explicit user corrections remain append-only.
+
+`editor_tools.rs` owns the separate saved-state-only `Echo --editor-stdio`
+consumer. `editor_tools/protocol.rs` defines strict version-1 requests;
+`editor_tools/publication.rs` owns verified candidates, no-clobber publication
+and unresolved export recovery. It reuses private session intake, full
+AdjustmentGraph projection, native AudioExporter, source-disclosure verification
+and Catalog provenance. `echo-catalog::editor_tool_receipts` stores bounded,
+namespaced tool identity, key/hash receipts and one pending export pointer; the
+caller includes authored changes or final export provenance in the same
+transaction. This is a persistent tool-owned one-source session, never a live
+GUI attachment. [The desktop contract](../../apps/desktop/README.md#private-single-source-stdio-tool)
+describes operations, units, deadlines, resume and recovery limitations.

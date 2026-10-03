@@ -103,6 +103,12 @@ fn graph_preserves_authored_millisecond_and_centibel_units() {
         }),
     )
     .expect("valid graph builds");
+    let changed = graph.with_gain_centibels(-600).expect("gain within range");
+    let mut expected = serde_json::to_value(&graph).unwrap();
+    expected["gain_centibels"] = serde_json::json!(-600);
+    assert_eq!(serde_json::to_value(changed).unwrap(), expected);
+    assert!(graph.with_gain_centibels(1201).is_err());
+    assert!(graph.with_gain_centibels(-2401).is_err());
     assert_eq!(graph.trim_start_millis(), 1_000);
     assert_eq!(graph.trim_end_millis(), 9_000);
     assert_eq!(graph.fade_in_millis(), 250);

@@ -112,6 +112,11 @@ qt_add_executable(
     echo-desktop
     MACOSX_BUNDLE
     src/main.cpp
+    src/editor_stdio.cpp
+    src/editor_stdio.hpp
+    src/editor_tool_render.cpp
+    src/editor_tool_render.hpp
+    src/desktop_editor_tools.cpp
     src/independent_editor_controller.cpp
     src/independent_editor_controller.hpp
     src/editor_recovery.cpp

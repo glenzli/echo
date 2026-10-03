@@ -1,0 +1,102 @@
+//! Real native prepare/DSP/encode into a private sibling candidate. Rust owns
+//! validation, no-clobber publication, provenance and durable retry receipts.
+#include "editor_tool_render.hpp"
+#include "desktop_backend.hpp"
+#include "echo/audio/audio_export.hpp"
+#include "playback_adjustment_projection.hpp"
+#include "qt_render_byte_sink.hpp"
+#include <QDir>
+#include <QElapsedTimer>
+#include <QFileInfo>
+#include <QJsonDocument>
+#include <QTemporaryFile>
+#include <stdexcept>
+
+QJsonObject renderEditorToolJob(DesktopBackend& backend, const QJsonObject& job) {
+    try {
+        QElapsedTimer elapsed;
+        elapsed.start();
+        const auto base = job.value("base").toObject();
+        const auto id = base.value("asset_id").toString();
+        QVariantMap asset;
+        for (const auto& value : backend.listAssets()) {
+            const auto map = value.toMap();
+            if (map.value("id").toString() == id) {
+                asset = map;
+                break;
+            }
+        }
+        if (asset.isEmpty()
+            || asset.value("adjustmentRevision").toLongLong()
+                   != base.value("adjustment_revision").toInteger())
+            throw std::runtime_error("saved adjustment projection changed");
+        asset.insert("gainCentibels", job.value("gain_centibels").toInt());
+        const auto adjustment = PlaybackAdjustmentProjection::fromAssetMap(asset);
+        if (!adjustment)
+            throw std::runtime_error("native adjustment projection unavailable");
+        const auto directory = QFileInfo(job.value("destination").toString()).absolutePath();
+        QTemporaryFile candidate(QDir(directory).filePath(QStringLiteral(".echo-tool-XXXXXX")));
+        if (!candidate.open())
+            throw std::runtime_error(candidate.errorString().toStdString());
+        QtRenderByteSink sink(candidate);
+        echo::audio::OfflineRenderCallbacks callbacks;
+        const auto timeout = job.value("timeout_ms").toInt();
+        callbacks.cancelled = [&] { return elapsed.elapsed() >= timeout; };
+        const auto comment = job.value("source_disclosure_comment").toString();
+        const auto result = echo::audio::AudioExporter::render(
+            job.value("source_path").toString().toStdString(),
+            *adjustment,
+            sink,
+            echo::audio::AudioExportProfile{},
+            callbacks,
+            comment.toStdString()
+        );
+        if (!candidate.flush())
+            throw std::runtime_error(candidate.errorString().toStdString());
+        candidate.close();
+        if (callbacks.cancelled())
+            throw echo::audio::OfflineRenderCancelled();
+        QJsonObject evidence{
+            {"sample_rate", static_cast<qint64>(result.sample_rate)},
+            {"channel_count", static_cast<qint64>(result.channel_count)},
+            {"bit_depth", result.bit_depth},
+            {"frame_count", static_cast<qint64>(result.frame_count)},
+            {"size_bytes", static_cast<qint64>(result.size_bytes)},
+            {"integrated_lufs", result.integrated_lufs},
+            {"true_peak_dbtp", result.true_peak_dbtp},
+            {"source_disclosure_comment", comment}
+        };
+        // If the process fails during the Catalog/publication handoff, the
+        // prepared receipt must still have its candidate as recovery evidence.
+        candidate.setAutoRemove(false);
+        const auto response =
+            QJsonDocument::fromJson(
+                backend.editorToolFinish(
+                    QJsonDocument(job).toJson(QJsonDocument::Compact),
+                    candidate.fileName(),
+                    QJsonDocument(evidence).toJson(QJsonDocument::Compact),
+                    static_cast<quint32>(std::max<qint64>(0, timeout - elapsed.elapsed()))
+                )
+            )
+                .object();
+        candidate.setAutoRemove(!response.value("retain_candidate").toBool());
+        return response;
+    } catch (const echo::audio::OfflineRenderCancelled&) {
+        return {
+            {"schema_version", 1},
+            {"ok", false},
+            {"error",
+             QJsonObject{
+                 {"code", "render_cancelled"},
+                 {"message", "render deadline elapsed; no file published"}
+             }}
+        };
+    } catch (const std::exception& error) {
+        return {
+            {"schema_version", 1},
+            {"ok", false},
+            {"error",
+             QJsonObject{{"code", "render_failed"}, {"message", QString::fromUtf8(error.what())}}}
+        };
+    }
+}

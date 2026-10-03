@@ -520,3 +520,75 @@ replaceable. `render_exports/tests.rs` covers path identity without writing audi
 `SourceDisclosureSmoke.qml` exercises the packaged working-copy rejection and retry path.
 This preflight is not a cross-process file-system transaction; cooperating writers still
 need a shared ownership protocol to eliminate a concurrent path/import race.
+
+## Private single-source stdio tool
+
+The production desktop executable also supports a headless, ordered JSON-lines
+entry before GUI/preferences/background-worker initialization:
+
+```sh
+Echo --editor-stdio --input /absolute/path/source.wav
+Echo --editor-stdio --resume-tool /absolute/path/IndependentEditor-Tools/SESSION_UUID
+```
+
+It emits one `ready` object with a typed `snapshot`, then one JSON response per
+line. `capabilities`, `snapshot`, and `quit` take only `command`. `preview` takes
+`base`, `gain_centibels` and optional `timeout_ms`; `apply` takes `request_key`,
+`base` and `gain_centibels`; `export` takes `request_key`, `base`, absolute
+`destination` ending in `.wav`, and optional `timeout_ms`. Copy the complete
+snapshot `base`: session ID, asset ID, source BLAKE3, adjustment revision and full
+graph BLAKE3. Gain is absolute, -2400 through 1200 centibels. Unknown/duplicate
+fields and requests over 16384 bytes are rejected. The default deadline is
+30000 ms, valid range 1–30000. Rendering is synchronous; there is no live cancel
+command. A deadline is checked cooperatively during rendering and before file
+publication, not a hard process-wide wall-clock budget for source hashing.
+
+A new tool session imports exactly the explicit file, hashes the private Original,
+and runs no Library scans or inference. Resume only accepts a tool-marked child
+of the dedicated `IndependentEditor-Tools` home at the current Catalog schema and takes
+`session.lock` before writing. It never attaches an existing ordinary GUI session
+or observes GUI drafts. Each snapshot/new mutation checks the actual private
+source bytes; render completion checks again. The tool home is a sibling of GUI recovery storage, so GUI clean-close cannot
+delete its receipts. Normal exit keeps the session and
+receipts. This first slice supports saved single-source absolute gain only.
+
+Preview creates a real native 48 kHz stereo PCM24 WAV in the rebuildable session
+cache, with no authored revision. Apply preserves every other graph field and
+commits its CAS, append and receipt together. Matching request-key/hash retries
+return the original receipt before checking today's base, even after later
+revisions; a key with different canonical request content is rejected. Request
+keys are 1–96 ASCII letters, digits, hyphens or underscores.
+
+Export uses the same native engine/projection as desktop rendering. A verified,
+synced sibling candidate and durable prepared receipt precede an atomic hard-link
+publication; an existing file/symlink is never replaced and there is no overwrite
+fallback. Success includes an actual export ID, byte hash and audio evidence.
+Final provenance and the final receipt commit together. After a publication
+failure the response distinguishes `published_unrecorded` from
+`prepared_unresolved`, retains the candidate, and blocks later edits/exports.
+Retry the **same export request** to recover. An existing target is recognized
+only when it still shares the candidate's file identity and expected bytes;
+same bytes alone are insufficient. If proof is missing or a foreign target
+occupies the name, the tool preserves both files and reports the unresolved
+state. Non-Unix recovery of an already-published pending file fails closed until
+a portable file-identity implementation is available. Resume requires a quiescent rollback-journal Catalog. A hot rollback journal or
+WAL/SHM sidecar returns `session_recovery_required` without automatic SQLite
+recovery; arbitrary termination inside a database transaction is not covered by
+the prepared-export retry contract. Power-loss durability and
+uncooperative external changes to the private Catalog are not certified.
+
+`editor_stdio.cpp` owns transport, private root and lock; `editor_tool_render.cpp`
+uses the existing `AudioExporter`, `PlaybackAdjustmentProjection` and Qt byte
+sink. `desktop_editor_tools.cpp` is the thin bridge adapter. This does not extend
+`echo-cli edit inspect` into a renderer or expose the private session service as
+an unrestricted public API.
+
+The actual executable contract can be reproduced with synthetic audio only:
+
+```sh
+python3 scripts/test_editor_stdio.py --app /path/to/Echo.app/Contents/MacOS/Echo --output /new/empty/evidence-directory
+```
+
+The script preserves JSON transcripts, artifact identity and timing samples. It
+injects a named SQLite failure trigger only in its own synthetic Catalog to
+exercise a real published-file/provenance failure and new-process recovery.
