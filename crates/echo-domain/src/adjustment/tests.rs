@@ -109,6 +109,17 @@ fn graph_preserves_authored_millisecond_and_centibel_units() {
     assert_eq!(serde_json::to_value(changed).unwrap(), expected);
     assert!(graph.with_gain_centibels(1201).is_err());
     assert!(graph.with_gain_centibels(-2401).is_err());
+    let window = graph
+        .with_trim_and_fades(10_000, 2_000, 8_000, 100, 200)
+        .unwrap();
+    let mut expected_window = serde_json::to_value(&graph).unwrap();
+    expected_window["trim_start_millis"] = serde_json::json!(2_000);
+    expected_window["trim_end_millis"] = serde_json::json!(8_000);
+    expected_window["fade_in_millis"] = serde_json::json!(100);
+    expected_window["fade_out_millis"] = serde_json::json!(200);
+    expected_window["edit_timeline"] =
+        serde_json::to_value(EditTimeline::identity(2_000, 8_000).unwrap()).unwrap();
+    assert_eq!(serde_json::to_value(window).unwrap(), expected_window);
     assert_eq!(graph.trim_start_millis(), 1_000);
     assert_eq!(graph.trim_end_millis(), 9_000);
     assert_eq!(graph.fade_in_millis(), 250);
@@ -797,4 +808,66 @@ fn local_de_click_mask_survives_graph_roundtrip() {
         serde_json::from_str(&serde_json::to_string(&graph).expect("encode")).expect("decode");
     assert_eq!(decoded.effect_masks(), &[mask]);
     assert_eq!(decoded, graph);
+}
+
+#[test]
+fn trim_and_fades_never_discard_authored_segments_or_invalid_boundaries() {
+    let graph = AdjustmentGraph::new(
+        1000,
+        0,
+        1000,
+        0,
+        0,
+        AdjustmentEffects::default().with_edit_timeline(
+            EditTimeline::new(
+                0,
+                1000,
+                vec![
+                    EditSegment::new(
+                        0,
+                        500,
+                        EditSegmentState::Muted,
+                        0,
+                        0,
+                        0,
+                        FadeCurves::linear(),
+                        0,
+                    )
+                    .unwrap(),
+                    EditSegment::new(
+                        500,
+                        1000,
+                        EditSegmentState::Audible,
+                        -100,
+                        0,
+                        0,
+                        FadeCurves::linear(),
+                        0,
+                    )
+                    .unwrap(),
+                ],
+            )
+            .unwrap(),
+        ),
+    )
+    .unwrap();
+    assert_eq!(
+        graph.with_trim_and_fades(1000, 100, 900, 0, 0),
+        Err(AdjustmentGraphError::InvalidEditTimeline)
+    );
+    let faded = graph.with_trim_and_fades(1000, 0, 1000, 100, 100).unwrap();
+    assert_eq!(faded.edit_timeline(), graph.edit_timeline());
+    assert_eq!(faded.fade_in_millis(), 100);
+    for (start, end, fade_in, fade_out) in [
+        (0, 1001, 0, 0),
+        (500, 500, 0, 0),
+        (0, 1000, 600, 600),
+        (0, 1000, u64::MAX, 1),
+    ] {
+        assert!(
+            graph
+                .with_trim_and_fades(1000, start, end, fade_in, fade_out)
+                .is_err()
+        );
+    }
 }

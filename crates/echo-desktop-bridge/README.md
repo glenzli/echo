@@ -89,5 +89,7 @@ and Catalog provenance. `echo-catalog::editor_tool_receipts` stores bounded,
 namespaced tool identity, key/hash receipts and one pending export pointer; the
 caller includes authored changes or final export provenance in the same
 transaction. This is a persistent tool-owned one-source session, never a live
-GUI attachment. [The desktop contract](../../apps/desktop/README.md#private-single-source-stdio-tool)
+GUI attachment. Optional trim/fades compose through the complete domain validator,
+retain omitted controls and preserve legacy gain-only request hashes.
+[The desktop contract](../../apps/desktop/README.md#private-single-source-stdio-tool)
 describes operations, units, deadlines, resume and recovery limitations.

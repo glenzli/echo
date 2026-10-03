@@ -100,6 +100,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--app", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--skip-performance", action="store_true", help="Run correctness without the coordinated 60-second performance sample.")
     args = parser.parse_args()
     app = args.app.resolve(strict=True)
     root = args.output.resolve()
@@ -245,23 +246,24 @@ sys.stdin.read()
         assert sha(journal) == journal_before and sha(crashed_database) == crashed_before
         records.append({"test": "real_hot_journal_refused_without_mutation", "status": "pass", "recovery": "explicitly_unsupported"})
 
-        large = root / "synthetic-60s.wav"
-        synth(large, 60)
-        perf = Client(app, root, "performance", source=large)
-        clients.append(perf)
-        assert perf.ready["ok"]
-        perfbase = perf.ready["snapshot"]["base"]
-        cancel = perf.send({"command": "preview", "base": perfbase, "gain_centibels": 0, "timeout_ms": 1})
-        assert cancel["ok"] is False, cancel
-        assert not list((Path(perf.ready["snapshot"]["session_root"]) / "cache/tool-previews").glob("*"))
-        samples = []
-        for gain in (0, -600, -600):
-            result = perf.send({"command": "preview", "base": perfbase, "gain_centibels": gain})
-            assert result["ok"] and result["audio"]["frame_count"] == 2880000, result
-            samples.append({"gain_centibels": gain, "elapsed_ms": perf.transcript[-1]["elapsed_ms"], "output_bytes": result["audio"]["size_bytes"]})
-        assert perf.send({"command": "snapshot"})["base"] == perfbase
-        records.append({"test": "deadline_cleanup_retry_and_60s_native_render_baseline", "status": "pass", "cancel_code": cancel["error"]["code"], "samples": samples})
-        perf.close()
+        if not args.skip_performance:
+            large = root / "synthetic-60s.wav"
+            synth(large, 60)
+            perf = Client(app, root, "performance", source=large)
+            clients.append(perf)
+            assert perf.ready["ok"]
+            perfbase = perf.ready["snapshot"]["base"]
+            cancel = perf.send({"command": "preview", "base": perfbase, "gain_centibels": 0, "timeout_ms": 1})
+            assert cancel["ok"] is False, cancel
+            assert not list((Path(perf.ready["snapshot"]["session_root"]) / "cache/tool-previews").glob("*"))
+            samples = []
+            for gain in (0, -600, -600):
+                result = perf.send({"command": "preview", "base": perfbase, "gain_centibels": gain})
+                assert result["ok"] and result["audio"]["frame_count"] == 2880000, result
+                samples.append({"gain_centibels": gain, "elapsed_ms": perf.transcript[-1]["elapsed_ms"], "output_bytes": result["audio"]["size_bytes"]})
+            assert perf.send({"command": "snapshot"})["base"] == perfbase
+            records.append({"test": "deadline_cleanup_retry_and_60s_native_render_baseline", "status": "pass", "cancel_code": cancel["error"]["code"], "samples": samples})
+            perf.close()
         report["status"] = "passed"
     except BaseException as error:
         report["status"] = "failed"

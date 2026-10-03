@@ -533,8 +533,8 @@ Echo --editor-stdio --resume-tool /absolute/path/IndependentEditor-Tools/SESSION
 
 It emits one `ready` object with a typed `snapshot`, then one JSON response per
 line. `capabilities`, `snapshot`, and `quit` take only `command`. `preview` takes
-`base`, `gain_centibels` and optional `timeout_ms`; `apply` takes `request_key`,
-`base` and `gain_centibels`; `export` takes `request_key`, `base`, absolute
+`base`, `gain_centibels`, optional `trim`/`fades` and optional `timeout_ms`; `apply`
+takes `request_key`, `base`, `gain_centibels` and optional `trim`/`fades`; `export` takes `request_key`, `base`, absolute
 `destination` ending in `.wav`, and optional `timeout_ms`. Copy the complete
 snapshot `base`: session ID, asset ID, source BLAKE3, adjustment revision and full
 graph BLAKE3. Gain is absolute, -2400 through 1200 centibels. Unknown/duplicate
@@ -550,7 +550,25 @@ of the dedicated `IndependentEditor-Tools` home at the current Catalog schema an
 or observes GUI drafts. Each snapshot/new mutation checks the actual private
 source bytes; render completion checks again. The tool home is a sibling of GUI recovery storage, so GUI clean-close cannot
 delete its receipts. Normal exit keeps the session and
-receipts. This first slice supports saved single-source absolute gain only.
+receipts. The saved single-source contract supports absolute gain with optional source trim and edge fades.
+
+`trim` is `{"start_millis":600,"end_millis":3400}` in absolute **Original**
+coordinates, independent of the current trim and the source sample rate. `fades`
+is `{"in_millis":250,"out_millis":400}` at the retained source window boundaries; existing
+fade curves are preserved. Omitted trim/fades keep their saved values. Submit a
+shorter trim and shorter fades together when the old fades would not fit.
+An empty/out-of-source trim or overlapping fades rejects the complete request
+without changing its revision. Trim changes to an authored segmented timeline
+are rejected instead of deleting segment edits, masks, or freeze anchors.
+
+A `base_conflict` response includes a newly byte-verified `current_base` when
+available and a recovery hint. Read the current snapshot, preview against it,
+and use a new request key for a new edit; the service never rebases automatically.
+Old gain-only canonical request bytes and receipts remain compatible.
+Independent PCM24 renders use the production encoder's triangular dither, so
+identical processing can differ at quantization bits; do not interpret different
+file hashes alone as a different edit. A matching export request-key retry returns
+the same durable receipt and original artifact identity without re-rendering.
 
 Preview creates a real native 48 kHz stereo PCM24 WAV in the rebuildable session
 cache, with no authored revision. Apply preserves every other graph field and

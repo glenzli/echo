@@ -31,6 +31,17 @@ QJsonObject renderEditorToolJob(DesktopBackend& backend, const QJsonObject& job)
                    != base.value("adjustment_revision").toInteger())
             throw std::runtime_error("saved adjustment projection changed");
         asset.insert("gainCentibels", job.value("gain_centibels").toInt());
+        if (job.value("controls").isObject()) {
+            const auto controls = job.value("controls").toObject();
+            asset.insert("trimStartMillis", controls.value("trim_start_millis").toInteger());
+            asset.insert("trimEndMillis", controls.value("trim_end_millis").toInteger());
+            asset.insert("fadeInMillis", controls.value("fade_in_millis").toInteger());
+            asset.insert("fadeOutMillis", controls.value("fade_out_millis").toInteger());
+            // Rust validated that the proposed timeline is still identity. The
+            // existing projection creates exactly that single source segment.
+            if (controls.value("identity_timeline").toBool())
+                asset.insert("editSegments", QVariantList{});
+        }
         const auto adjustment = PlaybackAdjustmentProjection::fromAssetMap(asset);
         if (!adjustment)
             throw std::runtime_error("native adjustment projection unavailable");

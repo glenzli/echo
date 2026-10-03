@@ -123,7 +123,10 @@ fn published_but_unrecorded_file_recovers_with_identity_and_atomic_receipt() {
     let destination = f.directory.join("output.wav");
     let export =
         json!({"command":"export","request_key":"export1","base":base,"destination":destination});
-    let job = f.send(export.clone())["internal_render_job"].clone();
+    let mut job = f.send(export.clone())["internal_render_job"].clone();
+    // The first shipped binary persisted no controls field. Its pending
+    // gain-only exports must still recover in a newer tool process.
+    job.as_object_mut().unwrap().remove("controls");
     assert!(job.is_object());
     let candidate = f.directory.join(".echo-tool-fixture");
     let bytes = wav(24, 2);
@@ -209,4 +212,58 @@ fn same_bytes_without_candidate_inode_do_not_claim_a_foreign_file() {
     assert_eq!(fs::read(&destination).unwrap(), bytes);
     fs::remove_file(&destination).unwrap();
     assert_eq!(f.send(export)["ok"], true);
+}
+
+#[test]
+fn legacy_request_hash_bytes_are_stable_when_optional_controls_are_absent() {
+    let base = r#"{"session_id":"session","asset_id":"asset","content_hash_blake3":"source","adjustment_revision":0,"graph_hash_blake3":"graph"}"#;
+    for old in [
+        format!(
+            r#"{{"command":"apply","request_key":"first","base":{base},"gain_centibels":-600}}"#
+        ),
+        format!(
+            r#"{{"command":"preview","base":{base},"gain_centibels":-600,"timeout_ms":30000}}"#
+        ),
+    ] {
+        let parsed: Request = serde_json::from_str(&old).unwrap();
+        assert_eq!(serde_json::to_string(&parsed).unwrap(), old);
+        assert_eq!(
+            digest(&parsed).unwrap(),
+            blake3::hash(old.as_bytes()).to_hex().as_str()
+        );
+    }
+}
+
+#[test]
+fn combined_controls_validate_atomically_and_omission_preserves_saved_values() {
+    let f = Fixture::new();
+    let initial = f.snapshot();
+    let edit = json!({"command":"apply","request_key":"composed","base":initial["base"],"gain_centibels":-600,"trim":{"start_millis":10,"end_millis":90},"fades":{"in_millis":10,"out_millis":20}});
+    let saved = f.send(edit.clone());
+    assert_eq!(saved["ok"], true, "{saved}");
+    let snapshot = f.snapshot();
+    assert_eq!(snapshot["saved_graph"]["trim_start_millis"], 10);
+    assert_eq!(snapshot["saved_graph"]["trim_end_millis"], 90);
+    assert_eq!(snapshot["saved_graph"]["fade_out_millis"], 20);
+    let invalid = f.send(json!({"command":"apply","request_key":"too-short","base":saved["base"],"gain_centibels":-300,"trim":{"start_millis":0,"end_millis":10}}));
+    assert_eq!(invalid["ok"], false);
+    assert_eq!(f.snapshot()["base"], saved["base"]);
+    let gain_only = f.send(json!({"command":"apply","request_key":"gain-only","base":saved["base"],"gain_centibels":-300}));
+    assert_eq!(gain_only["ok"], true);
+    let graph = f.snapshot()["saved_graph"].clone();
+    assert_eq!(graph["trim_start_millis"], 10);
+    assert_eq!(graph["fade_out_millis"], 20);
+    assert_eq!(f.send(edit), saved);
+    let changed_together = f.send(json!({"command":"apply","request_key":"short-valid","base":gain_only["base"],"gain_centibels":-300,"trim":{"start_millis":0,"end_millis":10},"fades":{"in_millis":0,"out_millis":0}}));
+    assert_eq!(changed_together["ok"], true, "{changed_together}");
+    let preview = f.send(json!({"command":"preview","base":changed_together["base"],"gain_centibels":-100,"trim":{"start_millis":20,"end_millis":80},"fades":{"in_millis":5,"out_millis":6}}));
+    assert_eq!(
+        preview["internal_render_job"]["controls"]["trim_start_millis"],
+        20
+    );
+    assert_eq!(
+        preview["internal_render_job"]["controls"]["identity_timeline"],
+        true
+    );
+    assert_eq!(f.snapshot()["base"], changed_together["base"]);
 }

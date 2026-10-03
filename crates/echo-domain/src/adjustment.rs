@@ -1374,6 +1374,56 @@ impl AdjustmentGraph {
         Ok(graph)
     }
 
+    /// Changes a source window and its edge fades while retaining all effects.
+    /// A changed trim may replace only an identity timeline; authored segments
+    /// and masks are never discarded to make the new range fit.
+    ///
+    /// # Errors
+    /// Returns the ordinary complete graph validation error for an invalid
+    /// range, overlapping fades, incompatible segments, masks or freeze anchor.
+    pub fn with_trim_and_fades(
+        &self,
+        source_duration_millis: u64,
+        trim_start_millis: u64,
+        trim_end_millis: u64,
+        fade_in_millis: u64,
+        fade_out_millis: u64,
+    ) -> Result<Self, AdjustmentGraphError> {
+        let identity = EditTimeline::identity(self.trim_start_millis, self.trim_end_millis)
+            .map_err(|_| AdjustmentGraphError::InvalidEditTimeline)?;
+        let timeline = if self.edit_timeline == identity {
+            None
+        } else {
+            Some(self.edit_timeline.clone())
+        };
+        Self::new(
+            source_duration_millis,
+            trim_start_millis,
+            trim_end_millis,
+            fade_in_millis,
+            fade_out_millis,
+            AdjustmentEffects::new(
+                FadeCurves::new(self.fade_in_curve, self.fade_out_curve),
+                self.gain_centibels,
+                self.low_cut_hertz,
+            )
+            .with_restoration(self.restoration)
+            .with_de_hum(self.de_hum)
+            .with_de_click(self.de_click)
+            .with_channel_repair(self.channel_repair)
+            .with_equalizer(self.equalizer)
+            .with_compressor(self.compressor)
+            .with_reverb(self.reverb)
+            .with_space(self.space.clone())
+            .with_creative_vfx(self.creative_vfx)
+            .with_spectral_repair(self.spectral_repair.clone())
+            .with_limiter(self.limiter)
+            .with_effect_chain(self.effect_chain.clone())
+            .with_optional_edit_timeline(timeline)
+            .with_effect_masks(self.effect_masks.clone()),
+        )
+    }
+
     #[must_use]
     pub const fn trim_start_millis(&self) -> u64 {
         self.trim_start_millis

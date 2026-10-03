@@ -247,7 +247,7 @@ pub(super) fn finish(
     } else {
         fs::hard_link(candidate, &job.destination).map_err(failure)?;
         Ok(
-            json!({"schema_version":1,"ok":true,"command":"preview","base":job.base,"gain_centibels":job.gain_centibels,"output_path":job.destination,"output_hash_blake3":hash,"audio":evidence,"authored_revision_appended":false,"artifact_scope":"rebuildable_session_cache"}),
+            json!({"schema_version":1,"ok":true,"command":"preview","base":job.base,"gain_centibels":job.gain_centibels,"controls":job.controls,"output_path":job.destination,"output_hash_blake3":hash,"audio":evidence,"authored_revision_appended":false,"artifact_scope":"rebuildable_session_cache"}),
         )
     }
 }

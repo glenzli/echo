@@ -22,11 +22,19 @@ pub(super) enum Request {
         gain_centibels: i16,
         #[serde(default = "default_timeout")]
         timeout_ms: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        trim: Option<Trim>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        fades: Option<Fades>,
     },
     Apply {
         request_key: String,
         base: Base,
         gain_centibels: i16,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        trim: Option<Trim>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        fades: Option<Fades>,
     },
     Export {
         request_key: String,
@@ -37,12 +45,33 @@ pub(super) enum Request {
     },
     Quit {},
 }
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Trim {
+    pub start_millis: u64,
+    pub end_millis: u64,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Fades {
+    pub in_millis: u64,
+    pub out_millis: u64,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct RenderControls {
+    pub trim_start_millis: u64,
+    pub trim_end_millis: u64,
+    pub fade_in_millis: u64,
+    pub fade_out_millis: u64,
+    pub identity_timeline: bool,
+}
 pub(super) const fn default_timeout() -> u32 {
     30000
 }
 pub(super) fn capabilities() -> Value {
     json!({"schema_version":1,"ok":true,"command":"capabilities","operations":["snapshot","preview","apply","export","quit"],
-        "operation_scope":"single_source_absolute_gain","gain_unit":"centibels","gain_range":[-2400,1200],
+        "operation_scope":"single_source_gain_trim_fades","optional_edit_fields":["trim","fades"],"trim_coordinates":"absolute_original_milliseconds","fade_unit":"milliseconds","fade_curves":"preserve_saved","trim_timeline_scope":"identity_only","gain_unit":"centibels","gain_range":[-2400,1200],
         "session_owner":"exclusive_tool_process","state_scope":"saved_private_session","gui_drafts":"unavailable","resume_storage":"quiescent_rollback_journal","hot_journal_recovery":"unsupported",
         "idempotency":"durable_request_key_and_canonical_request_hash","export_policy":"new_file_only",
         "render_spec":{"format":"wav_pcm24","sample_rate":48000,"channels":2},
@@ -70,6 +99,8 @@ pub(super) struct RenderJob {
     pub request_key: Option<String>,
     pub request_hash: String,
     pub source_disclosure_comment: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub controls: Option<RenderControls>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(super) struct PendingExport {

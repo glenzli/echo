@@ -5,7 +5,7 @@ mod publication;
 use crate::session::{LibrarySession, SessionError, now_millis};
 use echo_catalog::{CatalogError, CatalogErrorKind, EditorToolReceipt};
 use echo_domain::{AdjustmentGraph, AudioAsset};
-use protocol::{Base, RenderJob, Request, error};
+use protocol::{Base, Fades, RenderControls, RenderJob, Request, Trim, error};
 use rusqlite::Transaction;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
@@ -190,6 +190,30 @@ fn snapshot_response(session: &LibrarySession) -> Result<Value> {
         json!({"schema_version":1,"ok":true,"command":"snapshot","base":snapshot.base,"source_bytes_verified":true,"source_sample_rate":probe.sample_rate,"source_channels":probe.channel_count,"source_duration_millis":snapshot.asset.original.duration_millis,"saved_graph":snapshot.graph,"pending_export_request_key":pending,"state_scope":"saved_private_session","session_root":root(session)?}),
     )
 }
+fn adjusted_graph(
+    snapshot: &Snapshot,
+    gain: i16,
+    trim: Option<&Trim>,
+    fades: Option<&Fades>,
+) -> Result<AdjustmentGraph> {
+    let graph = snapshot.graph.with_gain_centibels(gain).map_err(failure)?;
+    if trim.is_none() && fades.is_none() {
+        return Ok(graph);
+    }
+    graph
+        .with_trim_and_fades(
+            snapshot
+                .asset
+                .original
+                .duration_millis
+                .ok_or_else(|| failure("source duration unavailable"))?,
+            trim.map_or(graph.trim_start_millis(), |v| v.start_millis),
+            trim.map_or(graph.trim_end_millis(), |v| v.end_millis),
+            fades.map_or(graph.fade_in_millis(), |v| v.in_millis),
+            fades.map_or(graph.fade_out_millis(), |v| v.out_millis),
+        )
+        .map_err(failure)
+}
 fn dispatch(session: &LibrarySession, request: Request) -> Result<Value> {
     let hash = digest(&request)?;
     match request {
@@ -200,6 +224,8 @@ fn dispatch(session: &LibrarySession, request: Request) -> Result<Value> {
             request_key,
             base,
             gain_centibels,
+            trim,
+            fades,
         } => {
             if let Some(value) = session
                 .catalog()
@@ -209,10 +235,7 @@ fn dispatch(session: &LibrarySession, request: Request) -> Result<Value> {
             }
             let snapshot = verified_snapshot(session)?;
             check_base(&snapshot.base, &base)?;
-            let graph = snapshot
-                .graph
-                .with_gain_centibels(gain_centibels)
-                .map_err(failure)?;
+            let graph = adjusted_graph(&snapshot, gain_centibels, trim.as_ref(), fades.as_ref())?;
             session.catalog().with_transaction(|tx| {
                 if let Some(value)=receipt(tx,&request_key,&hash)? { return Ok(value); }
                 no_pending(tx)?;
@@ -228,10 +251,14 @@ fn dispatch(session: &LibrarySession, request: Request) -> Result<Value> {
             base,
             gain_centibels,
             timeout_ms,
+            trim,
+            fades,
         } => render_job(
             session,
             base,
             gain_centibels,
+            trim.as_ref(),
+            fades.as_ref(),
             timeout_ms,
             None,
             String::new(),
@@ -257,6 +284,8 @@ fn dispatch(session: &LibrarySession, request: Request) -> Result<Value> {
                 session,
                 base,
                 snapshot.graph.gain_centibels(),
+                None,
+                None,
                 timeout_ms,
                 Some(request_key),
                 destination,
@@ -270,6 +299,8 @@ fn render_job(
     session: &LibrarySession,
     base: Base,
     gain: i16,
+    trim: Option<&Trim>,
+    fades: Option<&Fades>,
     timeout: u32,
     key: Option<String>,
     destination: String,
@@ -280,7 +311,7 @@ fn render_job(
     }
     let snapshot = verified_snapshot(session)?;
     check_base(&snapshot.base, &base)?;
-    snapshot.graph.with_gain_centibels(gain).map_err(failure)?;
+    let graph = adjusted_graph(&snapshot, gain, trim, fades)?;
     session.catalog().with_transaction(no_pending)?;
     let destination = if key.is_some() {
         publication::new_destination(session, &destination)?
@@ -301,6 +332,17 @@ fn render_job(
         timeout_ms: timeout,
         request_key: key,
         request_hash: hash,
+        controls: Some(RenderControls {
+            trim_start_millis: graph.trim_start_millis(),
+            trim_end_millis: graph.trim_end_millis(),
+            fade_in_millis: graph.fade_in_millis(),
+            fade_out_millis: graph.fade_out_millis(),
+            identity_timeline: echo_domain::EditTimeline::identity(
+                graph.trim_start_millis(),
+                graph.trim_end_millis(),
+            )
+            .is_ok_and(|identity| &identity == graph.edit_timeline()),
+        }),
     };
     Ok(json!({"internal_render_job":job}))
 }
@@ -310,18 +352,23 @@ pub(crate) fn request(session: &LibrarySession, input: &str) -> String {
         .and_then(|r| dispatch(session, r));
     value
         .unwrap_or_else(|e| {
-            error(
-                if e.message.contains("[base_conflict]") {
-                    "base_conflict"
-                } else if e.message.contains("[request_key_conflict]") {
-                    "request_key_conflict"
-                } else if e.message.contains("[pending_export]") {
-                    "pending_export"
-                } else {
-                    "request_rejected"
-                },
-                e.message,
-            )
+            let code = if e.message.contains("[base_conflict]") {
+                "base_conflict"
+            } else if e.message.contains("[request_key_conflict]") {
+                "request_key_conflict"
+            } else if e.message.contains("[pending_export]") {
+                "pending_export"
+            } else {
+                "request_rejected"
+            };
+            let mut response = error(code, e.message);
+            if code == "base_conflict" {
+                if let Ok(current) = verified_snapshot(session) {
+                    response["current_base"] = json!(current.base);
+                    response["recovery"] = json!("snapshot_then_preview_with_new_request_key");
+                }
+            }
+            response
         })
         .to_string()
 }
