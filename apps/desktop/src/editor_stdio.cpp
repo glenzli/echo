@@ -52,12 +52,16 @@ int runEditorStdio(int argc, char* argv[]) {
     QCoreApplication::setOrganizationName(QStringLiteral("Echo"));
     try {
         const auto args = application.arguments();
-        if (args.size() != 4 || args[1] != "--editor-stdio"
-            || (args[2] != "--input" && args[2] != "--resume-tool"))
+        const bool projectInput =
+            args.size() == 6 && args[2] == "--project" && args[4] == "--project-hash";
+        if (args.size() < 4 || args[1] != "--editor-stdio"
+            || (!projectInput
+                && (args.size() != 4 || (args[2] != "--input" && args[2] != "--resume-tool"))))
             throw std::runtime_error(
-                "usage: Echo --editor-stdio (--input AUDIO | --resume-tool SESSION)"
+                "usage: Echo --editor-stdio (--input AUDIO | --resume-tool SESSION | --project "
+                "PROJECT --project-hash BLAKE3)"
             );
-        const bool fresh = args[2] == "--input";
+        const bool fresh = args[2] != "--resume-tool";
         const auto explicitPath = QFileInfo(args[3]).canonicalFilePath();
         if (explicitPath.isEmpty())
             throw std::runtime_error("explicit input or session does not exist");
@@ -80,10 +84,17 @@ int runEditorStdio(int argc, char* argv[]) {
             throw std::runtime_error("session is already owned by another process");
         if (!QDir::setCurrent(root))
             throw std::runtime_error("cannot enter private tool session");
-        if (fresh)
+        if (fresh && !projectInput)
             echo::desktop::editor_import_audio(root.toStdString(), explicitPath.toStdString());
         DesktopBackend backend(
-            echo::desktop::open_editor_tool_session(root.toStdString(), id.toStdString())
+            projectInput
+                ? echo::desktop::open_editor_tool_project(
+                      root.toStdString(),
+                      explicitPath.toStdString(),
+                      args[5].toStdString(),
+                      id.toStdString()
+                  )
+                : echo::desktop::open_editor_tool_session(root.toStdString(), id.toStdString())
         );
         const auto snapshot =
             QJsonDocument::fromJson(backend.editorToolRequest(R"({"command":"snapshot"})"))
@@ -123,6 +134,11 @@ int runEditorStdio(int argc, char* argv[]) {
         emitResponse(errorResponse(
             message.contains(QStringLiteral("[session_recovery_required]"))
                 ? "session_recovery_required"
+            : message.contains(QStringLiteral("[project_hash_conflict]")) ? "project_hash_conflict"
+            : message.contains(QStringLiteral("[project_recovery_required]"))
+                ? "project_recovery_required"
+            : message.contains(QStringLiteral("[unsupported_project_scope]"))
+                ? "unsupported_project_scope"
                 : "startup_failed",
             message
         ));

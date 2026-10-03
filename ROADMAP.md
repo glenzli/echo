@@ -108,6 +108,24 @@ CLAP consumer 固定到 SDK 修复 `129ce3a30518bf85980d89e130420fe8f52530f1`，
 
 ## 3. 技术架构
 
+### 2026-10-03：素材编辑阶段的固定工程回传
+
+Shape 等消费者可以将 Echo 作为素材编辑阶段：固定输入 revision/字节，调用现有工具编辑，
+必要时交给人工保存 `.echo`，再把确认的保存版本交回无界面执行。新增
+`--editor-stdio --project PATH --project-hash BLAKE3`，先流式复制到新锁定工具 root 内的
+私有候选，校验实际复制字节，再复用 portable-project 解包；GUI 的并发原子保存不会改变
+这次选定输入。只支持当前 schema、无恢复 sidecar、恰好一份 source 且无任何编排历史的
+保存工程，拒绝继承整个 tool namespace。新 session identity 与 input project hash 同事务，
+完整 graph/来源声明/资源保留；原工程与 GUI 工作目录不附着、不改写。关闭重开使用原
+tool root，输入工程被移动后仍保留来源关联和收据；再次导入是新的独立会话。
+
+Echo 导出仍是候选结果。消费者固定素材 head 和操作 draft，验证输出字节/音频契约，
+显式接纳时做 CAS 后才推进下游；重复返回复用已登记的工具 key/hash 收据，取消不接纳。
+本轮 Echo 不获得 Shape 数据库权限，也不实现 Shape 的候选持久化/下游接受事务。
+人工未保存草稿不可回传；保存完成不是自动接受。PCM24 WAV 与只支持 PCM16 的消费者
+必须有显式格式支持或转换契约，不能仅改标签。本片未增加实时 cancel，原有 render deadline、
+prepared 收据恢复和 Original 不覆盖规则继续适用。
+
 ### 2026-10-03：工具保存状态的人工接力副本
 
 `handoff` 只生成新的独立 `.echo` 工程副本，不把工具 root 交给 GUI，也不代表共享草稿。

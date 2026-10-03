@@ -529,6 +529,7 @@ entry before GUI/preferences/background-worker initialization:
 ```sh
 Echo --editor-stdio --input /absolute/path/source.wav
 Echo --editor-stdio --resume-tool /absolute/path/IndependentEditor-Tools/SESSION_UUID
+Echo --editor-stdio --project /absolute/path/human-saved.echo --project-hash EXACT_BLAKE3
 ```
 
 It emits one `ready` object with a typed `snapshot`, then one JSON response per
@@ -629,3 +630,74 @@ python3 scripts/test_editor_stdio_handoff.py --app /path/to/Echo.app/Contents/Ma
 The script preserves JSON transcripts, artifact identity and timing samples. It
 injects a named SQLite failure trigger only in its own synthetic Catalog to
 exercise a real published-file/provenance failure and new-process recovery.
+
+
+### Audio material editing stage
+
+The `--project ... --project-hash ...` startup imports one explicitly selected,
+saved `.echo` version into a **new tool-owned session**. The BLAKE3 is over exact
+project file bytes. Copying and hashing happen through one file handle into a
+private staging file; extraction only consumes that verified copy. A concurrent
+GUI atomic Save cannot mix versions. A hash mismatch returns
+`project_hash_conflict`; it never silently selects the newer file. Current Catalog
+schema and quiescent storage are required. Journal/WAL/SHM state returns
+`project_recovery_required` untouched. Exactly one source and no assembly history
+(including archived assemblies) are supported. Any private tool metadata in the
+package is rejected with `unsupported_project_scope`, rather than inheriting old
+retry authority. Complete saved graph, history, media and disclosures are retained.
+
+`ready.snapshot.input_project_hash_blake3` and later snapshots carry the durable
+input identity; audio-file intake returns null. The new session ID and input hash
+commit together. Save the returned `session_root` before issuing mutations, then
+use `--resume-tool` after closing or losing the process. Moving the input `.echo`
+after successful intake does not affect that session. Repeating `--project`
+creates another session; startup is not a cross-session idempotency operation.
+An interrupted startup can leave an incomplete private root; automatic orphan
+cleanup and power-loss certification are outside this contract.
+
+A consumer such as Shape owns the creative-stage binding and acceptance:
+
+1. Pin its input Artifact revision, exact audio content hash, operator draft and
+   adapter capability/version. Materialize only the selected audio into `--input`.
+2. AI or deterministic controls call `preview`/`apply` with Echo's complete base.
+   For human continuation, `handoff` publishes a `.echo` copy, then the normal
+   `Echo --project` window edits it. The human explicitly saves a selected file.
+3. Pin that saved file's BLAKE3 and start the new `--project` tool session. Verify
+   its `input_project_hash_blake3`, source content identity and expected scope.
+   The original tool session's base is not valid in this new session.
+4. Export with a new request key and destination. Keep the exact request, complete
+   receipt, output bytes/digest/audio evidence and the consumer's input/draft
+   binding. On retry, resume the same tool root and replay the same request.
+   A matching receipt can describe an earlier base after later Echo edits.
+5. Present a Candidate. Only explicit consumer acceptance advances its accepted
+   revision and downstream inputs, with both input-head and operator-draft CAS.
+   If either changed, preserve the Candidate for review and reject stale acceptance.
+   Repeated returns must refer to the same recorded Candidate/acceptance, not
+   silently create another accepted version.
+
+Closing Echo, saving a project or finishing a render does not itself accept the
+Candidate. Cancelling the consumer stage leaves its accepted head/downstream
+unchanged and stops further requests. If a synchronous export has already been
+sent, drain and retain its durable outcome; do not treat a late success as acceptance.
+Render deadlines support bounded cooperative cancellation. Process killing during
+a Catalog transaction can leave unsupported recovery sidecars; it is not the
+normal cancel mechanism. Reopen a saved `.echo` for human work, or the recorded
+tool root for receipt recovery. An unsaved GUI draft cannot be imported.
+
+The current output contract is 48 kHz stereo PCM24 WAV. Consumers supporting only
+PCM16 need explicit format support or a separately evidenced conversion; relabeling
+PCM24 as PCM16 is invalid. Echo does not implement the consumer's Candidate store,
+acceptance ledger, downstream invalidation or a return event from the GUI.
+
+Focused real-process validation, with optional isolated offscreen GUI continuation:
+
+```sh
+python3 -B scripts/test_editor_stdio_project_input.py --app /path/to/Echo --output /empty/evidence
+python3 -B scripts/test_editor_stdio_project_input.py --app /path/to/Echo --output /another/empty/evidence --gui --blake3-command /path/to/b3sum
+```
+
+The script uses only synthetic audio and production services. It checks project
+hash conflicts, new identity, exclusive ownership, stale bases, render cancellation,
+close/reopen after moving the input project, repeated return after later edits,
+Original protection and rendered PCM against the saved GUI/native result. Shape
+acceptance is a separate consumer validation, not implied by this Echo test.

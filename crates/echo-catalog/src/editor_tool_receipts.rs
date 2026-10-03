@@ -58,6 +58,63 @@ pub fn initialize_editor_tool_identity(tx: &Transaction<'_>, id: &str) -> Result
     )?;
     Ok(())
 }
+/// Starts a fresh tool identity tied to an exact saved-project input.
+/// Old tool metadata is never adopted from a portable project.
+/// # Errors
+/// Rejects invalid digests, inherited tool metadata and Catalog failures.
+pub fn initialize_editor_tool_project(
+    tx: &Transaction<'_>,
+    id: &str,
+    project_hash: &str,
+) -> Result<(), CatalogError> {
+    if project_hash.len() != 64
+        || !project_hash
+            .bytes()
+            .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
+    {
+        return Err(invalid("invalid project content hash"));
+    }
+    let supported: bool = tx.query_row(
+        "SELECT (SELECT count(*) FROM assets)=1 AND NOT EXISTS(SELECT 1 FROM sound_assemblies) AND NOT EXISTS(SELECT 1 FROM sound_assembly_revisions)",
+        [], |r| r.get(0),
+    )?;
+    if !supported {
+        return Err(invalid(
+            "[unsupported_project_scope] tool project requires exactly one source and no assembly history",
+        ));
+    }
+    let inherited: bool = tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM catalog_meta WHERE key GLOB 'editor_tool_v1/*')",
+        [],
+        |r| r.get(0),
+    )?;
+    if inherited {
+        return Err(invalid(
+            "[unsupported_project_scope] saved project contains private tool metadata",
+        ));
+    }
+    initialize_editor_tool_identity(tx, id)?;
+    tx.execute(
+        "INSERT INTO catalog_meta(key,value) VALUES('editor_tool_v1/input_project_hash_blake3',?1)",
+        [project_hash],
+    )?;
+    Ok(())
+}
+/// Returns the fixed saved-project input, absent for audio-file intake.
+/// # Errors
+/// Returns a Catalog read failure.
+pub fn editor_tool_input_project_hash(
+    tx: &Transaction<'_>,
+) -> Result<Option<String>, CatalogError> {
+    tx.query_row(
+        "SELECT value FROM catalog_meta WHERE key='editor_tool_v1/input_project_hash_blake3'",
+        [],
+        |r| r.get(0),
+    )
+    .optional()
+    .map_err(Into::into)
+}
+
 /// Reads an immutable request identity and its latest publication state.
 /// # Errors
 /// Rejects invalid keys or corrupt persisted receipts.

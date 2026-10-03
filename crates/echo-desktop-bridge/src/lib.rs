@@ -635,6 +635,12 @@ mod ffi {
             global: bool,
         ) -> Result<String>;
         fn open_editor_tool_session(root: &str, new_id: &str) -> Result<Box<LibrarySession>>;
+        fn open_editor_tool_project(
+            root: &str,
+            project: &str,
+            project_hash: &str,
+            new_id: &str,
+        ) -> Result<Box<LibrarySession>>;
         fn editor_tool_request(session: &LibrarySession, input: &str) -> String;
         fn editor_tool_finish(
             session: &LibrarySession,
@@ -1885,6 +1891,17 @@ mod tests;
 /// Rejects mismatched schema, ordinary GUI sessions and changed source bytes.
 pub fn open_editor_tool_session(root: &str, new_id: &str) -> Result<Box<LibrarySession>, String> {
     editor_tools::open(std::path::Path::new(root), new_id)
+}
+/// Imports one exact saved project into a fresh root while the host owns session.lock.
+/// # Errors
+/// Rejects changed inputs, unsupported project scope and incomplete storage.
+pub fn open_editor_tool_project(
+    root: &str,
+    project: &str,
+    project_hash: &str,
+    new_id: &str,
+) -> Result<Box<LibrarySession>, String> {
+    editor_tools::project_input::open(Path::new(root), Path::new(project), project_hash, new_id)
 }
 fn editor_tool_request(session: &LibrarySession, input: &str) -> String {
     editor_tools::request(session, input)

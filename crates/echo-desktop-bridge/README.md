@@ -101,3 +101,13 @@ its database, exclude exactly the preview cache subtree, and preserve normal
 project resources. The GUI still opens a portable project in its own root;
 ordinary GUI saves retain their existing replacement policy. The live tool
 Catalog and receipts never transfer to the human editor.
+
+
+`editor_tools/project_input.rs` owns exact saved-project intake into a fresh locked
+tool root. It freezes and hashes an explicit package before reusing `editor_project`
+extraction, rejects inherited tool authority and assembly history, validates the
+complete saved source, then installs resources before the resumable Catalog.
+`editor_tool_receipts` initializes the new identity and input-project digest in
+one transaction. The final session reopens at its permanent root, and snapshots
+preserve the input digest across process restarts. Existing GUI drafts remain
+private; a consumer must explicitly select a saved project version for return.

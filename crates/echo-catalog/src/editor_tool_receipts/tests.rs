@@ -110,3 +110,50 @@ fn handoff_pointer_rolls_back_and_scrub_is_exactly_namespaced() {
     drop(catalog);
     std::fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn project_input_identity_is_atomic_immutable_and_scrubbed_with_tool_authority() {
+    let root = std::env::temp_dir().join(format!("echo-tool-origin-{}", uuid::Uuid::now_v7()));
+    let catalog = crate::open_catalog(&root.join("catalog.sqlite")).unwrap();
+    catalog
+        .with_transaction(|tx| {
+            crate::register_asset(
+                tx,
+                &crate::AssetRegistrationInput {
+                    content_hash: echo_domain::ContentHash::new([1; 32]),
+                    path: std::path::Path::new("media/a.wav"),
+                    size_bytes: 1,
+                    codec: None,
+                    duration_millis: Some(100),
+                    recorded_at_millis: None,
+                    imported_at_millis: 1,
+                },
+            )?;
+            Ok::<_, CatalogError>(())
+        })
+        .unwrap();
+    let id = uuid::Uuid::now_v7().to_string();
+    let hash = "a".repeat(64);
+    let result = catalog.with_transaction(|tx| {
+        initialize_editor_tool_project(tx, &id, &hash)?;
+        Err::<(), _>(invalid("injected rollback"))
+    });
+    assert!(result.is_err());
+    catalog
+        .with_transaction(|tx| {
+            assert!(editor_tool_identity(tx)?.is_none());
+            assert!(editor_tool_input_project_hash(tx)?.is_none());
+            assert!(initialize_editor_tool_project(tx, &id, "invalid").is_err());
+            initialize_editor_tool_project(tx, &id, &hash)?;
+            assert_eq!(editor_tool_identity(tx)?, Some(id.clone()));
+            assert_eq!(editor_tool_input_project_hash(tx)?, Some(hash.clone()));
+            assert!(initialize_editor_tool_project(tx, &id, &"b".repeat(64)).is_err());
+            assert_eq!(editor_tool_input_project_hash(tx)?, Some(hash.clone()));
+            clear_editor_tool_metadata(tx)?;
+            assert!(editor_tool_input_project_hash(tx)?.is_none());
+            Ok::<_, CatalogError>(())
+        })
+        .unwrap();
+    drop(catalog);
+    std::fs::remove_dir_all(root).unwrap();
+}

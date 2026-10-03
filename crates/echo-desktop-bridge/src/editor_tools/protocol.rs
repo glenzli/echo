@@ -77,7 +77,7 @@ pub(super) const fn default_timeout() -> u32 {
 pub(super) fn capabilities() -> Value {
     json!({"schema_version":1,"ok":true,"command":"capabilities","operations":["snapshot","preview","apply","export","handoff","quit"],
         "operation_scope":"single_source_gain_trim_fades","optional_edit_fields":["trim","fades"],"trim_coordinates":"absolute_original_milliseconds","fade_unit":"milliseconds","fade_curves":"preserve_saved","trim_timeline_scope":"identity_only","gain_unit":"centibels","gain_range":[-2400,1200],
-        "session_owner":"exclusive_tool_process","state_scope":"saved_private_session","gui_drafts":"unavailable","resume_storage":"quiescent_rollback_journal","hot_journal_recovery":"unsupported",
+        "session_owner":"exclusive_tool_process","project_input":"pinned_saved_single_source_project","project_input_identity":"blake3_exact_file_bytes","project_input_adoption":"new_tool_session","state_scope":"saved_private_session","gui_drafts":"unavailable","resume_storage":"quiescent_rollback_journal","hot_journal_recovery":"unsupported",
         "idempotency":"durable_request_key_and_canonical_request_hash","export_policy":"new_file_only","handoff_policy":"independent_saved_project_copy_new_file_only","handoff_cancellation":"not_supported",
         "render_spec":{"format":"wav_pcm24","sample_rate":48000,"channels":2},
         "cancellation":"per_render_deadline","timeout_ms_range":[1,30000],"transport":"ordered_json_lines","max_request_bytes":16384})

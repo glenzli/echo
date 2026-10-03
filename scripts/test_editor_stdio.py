@@ -57,10 +57,13 @@ def rms(data):
 
 
 class Client:
-    def __init__(self, app, root, label, source=None, resume=None):
+    def __init__(self, app, root, label, source=None, resume=None, project=None, project_hash=None):
         self.log = (root / (label + "-stderr.log")).open("wb")
-        env = dict(os.environ, ECHO_DEBUG_EDITOR_SESSION_HOME=str(root / "sessions"))
-        self.proc = subprocess.Popen([str(app), "--editor-stdio", "--input" if source else "--resume-tool", str(source or resume)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.log, env=env, bufsize=0)
+        env = {key:value for key,value in os.environ.items() if not key.startswith("ECHO_DEBUG_")}
+        env.update(ECHO_DEBUG_EDITOR_SESSION_HOME=str(root / "sessions"), ECHO_INFER_ENDPOINT="http://127.0.0.1:1")
+        arguments = (["--project", str(project), "--project-hash", project_hash] if project is not None
+                     else ["--input" if source else "--resume-tool", str(source or resume)])
+        self.proc = subprocess.Popen([str(app), "--editor-stdio", *arguments], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.log, env=env, bufsize=0)
         self.selector = selectors.DefaultSelector()
         self.selector.register(self.proc.stdout, selectors.EVENT_READ)
         self.ready = self.read()

@@ -1,6 +1,7 @@
 //! Exclusive saved-state tool sessions. Typed requests share the existing
 //! private-session, AdjustmentGraph and Catalog owners, never GUI draft state.
 mod handoff;
+pub(crate) mod project_input;
 mod protocol;
 mod publication;
 use crate::session::{LibrarySession, SessionError, now_millis};
@@ -29,6 +30,13 @@ fn digest(value: &impl serde::Serialize) -> Result<String> {
 // The host must hold session.lock before this call. A new session is already
 // imported through editor_session; resume checks schema + marker read-only first.
 pub(crate) fn open(root: &Path, new_id: &str) -> std::result::Result<Box<LibrarySession>, String> {
+    open_with_input(root, new_id, None)
+}
+fn open_with_input(
+    root: &Path,
+    new_id: &str,
+    project_hash: Option<&str>,
+) -> std::result::Result<Box<LibrarySession>, String> {
     {
         let catalog = echo_catalog::open_catalog_read_only(&root.join("catalog.sqlite")).map_err(
             |e| match e {
@@ -48,7 +56,11 @@ pub(crate) fn open(root: &Path, new_id: &str) -> std::result::Result<Box<Library
                     ));
                 }
                 if !new_id.is_empty() && identity.is_some() {
-                    return Err(constraint("tool session already exists"));
+                    return Err(constraint(if project_hash.is_some() {
+                        "[unsupported_project_scope] saved project contains private tool metadata"
+                    } else {
+                        "tool session already exists"
+                    }));
                 }
                 Ok(())
             })
@@ -58,7 +70,10 @@ pub(crate) fn open(root: &Path, new_id: &str) -> std::result::Result<Box<Library
     if !new_id.is_empty() {
         session
             .catalog()
-            .with_transaction(|tx| echo_catalog::initialize_editor_tool_identity(tx, new_id))
+            .with_transaction(|tx| match project_hash {
+                Some(hash) => echo_catalog::initialize_editor_tool_project(tx, new_id, hash),
+                None => echo_catalog::initialize_editor_tool_identity(tx, new_id),
+            })
             .map_err(|e| e.to_string())?;
     }
     verified_snapshot(&session).map_err(|e| e.message)?;
@@ -192,11 +207,14 @@ fn snapshot_response(session: &LibrarySession) -> Result<Value> {
     let pending = session
         .catalog()
         .with_transaction(echo_catalog::editor_tool_pending_export)?;
+    let input_project_hash = session
+        .catalog()
+        .with_transaction(echo_catalog::editor_tool_input_project_hash)?;
     let pending_handoff = session
         .catalog()
         .with_transaction(echo_catalog::editor_tool_pending_handoff)?;
     Ok(
-        json!({"schema_version":1,"ok":true,"command":"snapshot","base":snapshot.base,"source_bytes_verified":true,"source_sample_rate":probe.sample_rate,"source_channels":probe.channel_count,"source_duration_millis":snapshot.asset.original.duration_millis,"saved_graph":snapshot.graph,"pending_export_request_key":pending,"pending_handoff_request_key":pending_handoff,"state_scope":"saved_private_session","session_root":root(session)?}),
+        json!({"schema_version":1,"ok":true,"command":"snapshot","base":snapshot.base,"source_bytes_verified":true,"source_sample_rate":probe.sample_rate,"source_channels":probe.channel_count,"source_duration_millis":snapshot.asset.original.duration_millis,"saved_graph":snapshot.graph,"pending_export_request_key":pending,"pending_handoff_request_key":pending_handoff,"state_scope":"saved_private_session","session_root":root(session)?,"input_project_hash_blake3":input_project_hash}),
     )
 }
 fn adjusted_graph(
