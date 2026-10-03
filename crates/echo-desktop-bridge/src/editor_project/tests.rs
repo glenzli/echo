@@ -155,3 +155,138 @@ fn selected_stream_project_round_trips_complete_container() {
     );
     fs::remove_dir_all(base).unwrap();
 }
+
+#[test]
+fn handoff_copy_scrubs_tool_pages_and_previews_without_changing_the_source() {
+    let base = fixture();
+    let root = base.join("source");
+    let session = crate::editor_session::open(&root).unwrap();
+    let secret = format!("private-receipt-sentinel-{}", uuid::Uuid::new_v4());
+    session
+        .catalog()
+        .with_transaction(|tx| {
+            echo_catalog::initialize_editor_tool_identity(tx, &uuid::Uuid::new_v4().to_string())?;
+            echo_catalog::store_editor_tool_receipt(
+                tx,
+                "private",
+                &echo_catalog::EditorToolReceipt {
+                    request_hash: "a".repeat(64),
+                    payload_json: serde_json::json!({"path":secret}).to_string(),
+                },
+            )?;
+            Ok::<_, echo_catalog::CatalogError>(())
+        })
+        .unwrap();
+    for path in [
+        "media/original.wav",
+        "cache/retained.pcm",
+        "cache/tool-previews-keep/retained",
+        "impulse-responses/room.wav",
+        "cache/tool-previews/private.wav",
+    ] {
+        let target = root.join(path);
+        fs::create_dir_all(target.parent().unwrap()).unwrap();
+        fs::write(target, path).unwrap();
+    }
+    let before = fs::read(root.join("catalog.sqlite")).unwrap();
+    let copy = base.join("handoff.echo");
+    save_handoff_candidate(&root, &copy).unwrap();
+    assert_eq!(fs::read(root.join("catalog.sqlite")).unwrap(), before);
+    assert!(root.join("cache/tool-previews/private.wav").is_file());
+    let bytes = fs::read(&copy).unwrap();
+    assert!(
+        !bytes
+            .windows(secret.len())
+            .any(|window| window == secret.as_bytes())
+    );
+    let db = readonly(&copy).unwrap();
+    assert_eq!(
+        db.query_row(
+            "SELECT count(*) FROM catalog_meta WHERE key GLOB 'editor_tool_v1/*'",
+            [],
+            |r| r.get::<_, i64>(0)
+        )
+        .unwrap(),
+        0
+    );
+    drop(db);
+    let reopened = base.join("gui-copy");
+    open(&copy, &reopened).unwrap();
+    assert!(!reopened.join("cache/tool-previews").exists());
+    for path in [
+        "media/original.wav",
+        "cache/retained.pcm",
+        "cache/tool-previews-keep/retained",
+        "impulse-responses/room.wav",
+    ] {
+        assert_eq!(fs::read(reopened.join(path)).unwrap(), path.as_bytes());
+    }
+    let first_hash = echo_core::hash_file(&copy).unwrap();
+    assert!(save_handoff_candidate(&root, &copy).is_err());
+    assert_eq!(echo_core::hash_file(&copy).unwrap(), first_hash);
+    let normal = base.join("normal.echo");
+    save(&root, &normal).unwrap();
+    let normal_copy = base.join("normal-copy");
+    open(&normal, &normal_copy).unwrap();
+    assert!(
+        normal_copy
+            .join("cache/tool-previews/private.wav")
+            .is_file()
+    );
+    assert!(
+        fs::read(normal)
+            .unwrap()
+            .windows(secret.len())
+            .any(|window| window == secret.as_bytes())
+    );
+    drop(session);
+    fs::remove_dir_all(base).unwrap();
+}
+
+thread_local! {
+    static CRASH_AFTER_BACKUP: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static CRASH_BACKUP_PATH: std::cell::RefCell<Option<std::path::PathBuf>> = const { std::cell::RefCell::new(None) };
+}
+pub(super) fn after_catalog_backup(path: &Path) {
+    if CRASH_AFTER_BACKUP.with(|flag| flag.replace(false)) {
+        CRASH_BACKUP_PATH.with(|value| *value.borrow_mut() = Some(path.to_path_buf()));
+        panic!("injected crash before tool metadata scrub");
+    }
+}
+
+#[test]
+fn interrupted_unscrubbed_backup_never_reaches_the_handoff_destination_directory() {
+    let base = fixture();
+    let root = base.join("private-session");
+    let session = crate::editor_session::open(&root).unwrap();
+    session
+        .catalog()
+        .with_transaction(|tx| {
+            echo_catalog::initialize_editor_tool_identity(tx, &uuid::Uuid::new_v4().to_string())
+        })
+        .unwrap();
+    let shared = base.join("shared-destination");
+    fs::create_dir_all(&shared).unwrap();
+    CRASH_AFTER_BACKUP.with(|flag| flag.set(true));
+    let result =
+        std::panic::catch_unwind(|| save_handoff_candidate(&root, &shared.join("candidate.echo")));
+    assert!(result.is_err());
+    let stranded = CRASH_BACKUP_PATH
+        .with(|value| value.borrow_mut().take())
+        .unwrap();
+    assert_eq!(stranded.parent().unwrap(), root.canonicalize().unwrap());
+    let db = readonly(&stranded).unwrap();
+    assert_eq!(
+        db.query_row(
+            "SELECT count(*) FROM catalog_meta WHERE key='editor_tool_v1/session_id'",
+            [],
+            |r| r.get::<_, i64>(0)
+        )
+        .unwrap(),
+        1
+    );
+    assert_eq!(fs::read_dir(&shared).unwrap().count(), 0);
+    drop(db);
+    drop(session);
+    fs::remove_dir_all(base).unwrap();
+}

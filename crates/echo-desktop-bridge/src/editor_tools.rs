@@ -1,5 +1,6 @@
 //! Exclusive saved-state tool sessions. Typed requests share the existing
 //! private-session, AdjustmentGraph and Catalog owners, never GUI draft state.
+mod handoff;
 mod protocol;
 mod publication;
 use crate::session::{LibrarySession, SessionError, now_millis};
@@ -178,6 +179,11 @@ fn no_pending(tx: &Transaction<'_>) -> Result<()> {
             "[pending_export] retry export request {key} before editing or exporting again"
         )));
     }
+    if let Some(key) = echo_catalog::editor_tool_pending_handoff(tx)? {
+        return Err(failure(format!(
+            "[pending_handoff] retry handoff request {key} before editing or publishing again"
+        )));
+    }
     Ok(())
 }
 fn snapshot_response(session: &LibrarySession) -> Result<Value> {
@@ -186,8 +192,11 @@ fn snapshot_response(session: &LibrarySession) -> Result<Value> {
     let pending = session
         .catalog()
         .with_transaction(echo_catalog::editor_tool_pending_export)?;
+    let pending_handoff = session
+        .catalog()
+        .with_transaction(echo_catalog::editor_tool_pending_handoff)?;
     Ok(
-        json!({"schema_version":1,"ok":true,"command":"snapshot","base":snapshot.base,"source_bytes_verified":true,"source_sample_rate":probe.sample_rate,"source_channels":probe.channel_count,"source_duration_millis":snapshot.asset.original.duration_millis,"saved_graph":snapshot.graph,"pending_export_request_key":pending,"state_scope":"saved_private_session","session_root":root(session)?}),
+        json!({"schema_version":1,"ok":true,"command":"snapshot","base":snapshot.base,"source_bytes_verified":true,"source_sample_rate":probe.sample_rate,"source_channels":probe.channel_count,"source_duration_millis":snapshot.asset.original.duration_millis,"saved_graph":snapshot.graph,"pending_export_request_key":pending,"pending_handoff_request_key":pending_handoff,"state_scope":"saved_private_session","session_root":root(session)?}),
     )
 }
 fn adjusted_graph(
@@ -220,6 +229,11 @@ fn dispatch(session: &LibrarySession, request: Request) -> Result<Value> {
         Request::Capabilities {} => Ok(protocol::capabilities()),
         Request::Quit {} => Ok(json!({"schema_version":1,"ok":true,"command":"quit"})),
         Request::Snapshot {} => snapshot_response(session),
+        Request::Handoff {
+            request_key,
+            base,
+            destination,
+        } => handoff::request(session, &request_key, &hash, &base, &destination),
         Request::Apply {
             request_key,
             base,
@@ -314,7 +328,7 @@ fn render_job(
     let graph = adjusted_graph(&snapshot, gain, trim, fades)?;
     session.catalog().with_transaction(no_pending)?;
     let destination = if key.is_some() {
-        publication::new_destination(session, &destination)?
+        publication::new_destination(session, &destination, "wav")?
     } else {
         let directory = root(session)?.join("cache/tool-previews");
         std::fs::create_dir_all(&directory).map_err(failure)?;
@@ -356,6 +370,8 @@ pub(crate) fn request(session: &LibrarySession, input: &str) -> String {
                 "base_conflict"
             } else if e.message.contains("[request_key_conflict]") {
                 "request_key_conflict"
+            } else if e.message.contains("[pending_handoff]") {
+                "pending_handoff"
             } else if e.message.contains("[pending_export]") {
                 "pending_export"
             } else {

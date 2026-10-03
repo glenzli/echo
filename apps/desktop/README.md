@@ -601,10 +601,29 @@ sink. `desktop_editor_tools.cpp` is the thin bridge adapter. This does not exten
 `echo-cli edit inspect` into a renderer or expose the private session service as
 an unrestricted public API.
 
+`handoff` takes `request_key`, the exact saved `base`, and an absolute new
+`.echo` `destination` outside the tool session. It creates an **independent
+saved project copy** for `Echo --project /path/copy.echo`; it does not open a GUI
+or transfer the live tool root. The copy preserves Original media, adjustment
+history and source declarations. Its tool identity, receipts and pending markers
+are removed and the candidate database is compacted; `cache/tool-previews` is
+excluded while other project resources are retained. The source media, graph and existing receipts stay intact; only the handoff
+receipt is added. The tool session can continue independently afterward. Human edits do not
+flow back automatically.
+
+The unsanitized backup stays in the private tool root through metadata removal
+and compaction; only sanitized bytes enter the destination directory.
+Handoff uses durable request receipts and candidate file-identity recovery with
+the same no-clobber policy as audio delivery. A pending handoff blocks further
+edits/exports; retry the same handoff request to finish registration. Packaging
+is a synchronous streaming file operation with no asynchronous cancel command.
+The existing quiescent-Catalog and Unix pending-file recovery limits still apply.
+
 The actual executable contract can be reproduced with synthetic audio only:
 
 ```sh
 python3 scripts/test_editor_stdio.py --app /path/to/Echo.app/Contents/MacOS/Echo --output /new/empty/evidence-directory
+python3 scripts/test_editor_stdio_handoff.py --app /path/to/Echo.app/Contents/MacOS/Echo --output /another/empty/evidence-directory --gui
 ```
 
 The script preserves JSON transcripts, artifact identity and timing samples. It

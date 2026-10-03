@@ -53,6 +53,20 @@ fn verify_source_identity(connection: &Connection) -> Result<(), String> {
 }
 
 pub(crate) fn save(root: &Path, destination: &Path) -> Result<(), String> {
+    save_with_policy(root, destination, false)
+}
+
+/// Produces a tool-free private candidate for the tool's no-clobber publisher.
+/// Standard GUI project replacement semantics remain in `save`.
+pub(crate) fn save_handoff_candidate(root: &Path, destination: &Path) -> Result<(), String> {
+    save_with_policy(root, destination, true)
+}
+
+pub(crate) fn verify_saved_project(path: &Path) -> Result<(), String> {
+    verify(&readonly(path)?)
+}
+
+fn save_with_policy(root: &Path, destination: &Path, tool_handoff: bool) -> Result<(), String> {
     let root = root.canonicalize().map_err(|e| e.to_string())?;
     let parent = destination
         .parent()
@@ -62,16 +76,24 @@ pub(crate) fn save(root: &Path, destination: &Path) -> Result<(), String> {
     if parent.starts_with(&root) {
         return Err("save the project outside its working directory".into());
     }
+    if tool_handoff && fs::symlink_metadata(destination).is_ok() {
+        return Err("handoff candidate already exists".into());
+    }
     if destination.exists() {
         verify(&readonly(destination)?)?;
     }
-    let staging = parent.join(format!(".echo-project-{}.partial", uuid::Uuid::new_v4()));
+    // A handoff may target a shared or synchronized folder. Never put the
+    // un-scrubbed Catalog there, even under a temporary name or after a crash.
+    let staging_parent = if tool_handoff { &root } else { &parent };
+    let staging = staging_parent.join(format!(".echo-project-{}.partial", uuid::Uuid::new_v4()));
     let result = (|| -> Result<(), String> {
         let input = readonly(&root.join("catalog.sqlite"))?;
         crate::editor_session::verify_private(&input)?;
         input
             .backup(rusqlite::MAIN_DB, &staging, None)
             .map_err(|e| e.to_string())?;
+        #[cfg(test)]
+        tests::after_catalog_backup(&staging);
         let mut output = Connection::open(&staging).map_err(|e| e.to_string())?;
         let tx = output.transaction().map_err(|e| e.to_string())?;
         tx.execute_batch("CREATE TABLE editor_project_files(path TEXT PRIMARY KEY, size INTEGER NOT NULL, digest TEXT NOT NULL); CREATE TABLE editor_project_chunks(path TEXT NOT NULL, ordinal INTEGER NOT NULL, data BLOB NOT NULL, PRIMARY KEY(path, ordinal));").map_err(|e| e.to_string())?;
@@ -80,11 +102,15 @@ pub(crate) fn save(root: &Path, destination: &Path) -> Result<(), String> {
             [FORMAT],
         )
         .map_err(|e| e.to_string())?;
+        if tool_handoff {
+            echo_catalog::clear_editor_tool_metadata(&tx).map_err(|e| e.to_string())?;
+        }
+        let excluded = tool_handoff.then(|| root.join("cache/tool-previews"));
         let mut files = Vec::new();
         for name in ["media", "cache", "impulse-responses"] {
             let directory = root.join(name);
             if directory.exists() {
-                collect(&directory, &mut files)?;
+                collect(&directory, &mut files, excluded.as_deref())?;
             }
         }
         for file in files {
@@ -133,11 +159,37 @@ pub(crate) fn save(root: &Path, destination: &Path) -> Result<(), String> {
         }
         verify_source_identity(&tx)?;
         tx.commit().map_err(|e| e.to_string())?;
+        if tool_handoff {
+            // DELETE alone can leave receipt paths/identity in free pages.
+            output.execute_batch("VACUUM").map_err(|e| e.to_string())?;
+        }
         drop(output);
         fs::File::open(&staging)
             .and_then(|f| f.sync_all())
             .map_err(|e| e.to_string())?;
-        fs::rename(&staging, destination).map_err(|e| e.to_string())?;
+        if tool_handoff {
+            // The private staging file is now scrubbed and compacted. Stream
+            // only these bytes to the publisher's new, same-directory candidate;
+            // unlike a hard link, this also supports cross-volume handoffs.
+            let mut target = fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(destination)
+                .map_err(|e| e.to_string())?;
+            let copied = (|| -> std::io::Result<()> {
+                let mut input = fs::File::open(&staging)?;
+                std::io::copy(&mut input, &mut target)?;
+                target.sync_all()
+            })();
+            drop(target);
+            if let Err(error) = copied {
+                let _ = fs::remove_file(destination);
+                return Err(error.to_string());
+            }
+            let _ = fs::remove_file(&staging);
+        } else {
+            fs::rename(&staging, destination).map_err(|e| e.to_string())?;
+        }
         Ok(())
     })();
     if result.is_err() {
@@ -146,15 +198,22 @@ pub(crate) fn save(root: &Path, destination: &Path) -> Result<(), String> {
     result
 }
 
-fn collect(directory: &Path, files: &mut Vec<std::path::PathBuf>) -> Result<(), String> {
+fn collect(
+    directory: &Path,
+    files: &mut Vec<std::path::PathBuf>,
+    excluded: Option<&Path>,
+) -> Result<(), String> {
     for entry in fs::read_dir(directory).map_err(|e| e.to_string())? {
         let entry = entry.map_err(|e| e.to_string())?;
+        if excluded.is_some_and(|path| entry.path() == path) {
+            continue;
+        }
         let kind = entry.file_type().map_err(|e| e.to_string())?;
         if kind.is_symlink() {
             return Err("project resources cannot be symbolic links".into());
         }
         if kind.is_dir() {
-            collect(&entry.path(), files)?;
+            collect(&entry.path(), files, excluded)?;
         } else if kind.is_file() && !entry.file_name().to_string_lossy().ends_with(".part") {
             files.push(entry.path());
         }

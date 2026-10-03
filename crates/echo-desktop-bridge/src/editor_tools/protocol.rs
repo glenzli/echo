@@ -43,6 +43,11 @@ pub(super) enum Request {
         #[serde(default = "default_timeout")]
         timeout_ms: u32,
     },
+    Handoff {
+        request_key: String,
+        base: Base,
+        destination: String,
+    },
     Quit {},
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -70,10 +75,10 @@ pub(super) const fn default_timeout() -> u32 {
     30000
 }
 pub(super) fn capabilities() -> Value {
-    json!({"schema_version":1,"ok":true,"command":"capabilities","operations":["snapshot","preview","apply","export","quit"],
+    json!({"schema_version":1,"ok":true,"command":"capabilities","operations":["snapshot","preview","apply","export","handoff","quit"],
         "operation_scope":"single_source_gain_trim_fades","optional_edit_fields":["trim","fades"],"trim_coordinates":"absolute_original_milliseconds","fade_unit":"milliseconds","fade_curves":"preserve_saved","trim_timeline_scope":"identity_only","gain_unit":"centibels","gain_range":[-2400,1200],
         "session_owner":"exclusive_tool_process","state_scope":"saved_private_session","gui_drafts":"unavailable","resume_storage":"quiescent_rollback_journal","hot_journal_recovery":"unsupported",
-        "idempotency":"durable_request_key_and_canonical_request_hash","export_policy":"new_file_only",
+        "idempotency":"durable_request_key_and_canonical_request_hash","export_policy":"new_file_only","handoff_policy":"independent_saved_project_copy_new_file_only","handoff_cancellation":"not_supported",
         "render_spec":{"format":"wav_pcm24","sample_rate":48000,"channels":2},
         "cancellation":"per_render_deadline","timeout_ms_range":[1,30000],"transport":"ordered_json_lines","max_request_bytes":16384})
 }

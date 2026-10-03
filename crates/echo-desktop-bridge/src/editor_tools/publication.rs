@@ -6,15 +6,21 @@ use std::{
     time::{Duration, Instant},
 };
 
-pub(super) fn new_destination(session: &LibrarySession, destination: &str) -> Result<String> {
+pub(super) fn new_destination(
+    session: &LibrarySession,
+    destination: &str,
+    extension: &str,
+) -> Result<String> {
     let path = Path::new(destination);
     if !path.is_absolute()
         || path
             .extension()
             .and_then(|s| s.to_str())
-            .is_none_or(|s| !s.eq_ignore_ascii_case("wav"))
+            .is_none_or(|s| !s.eq_ignore_ascii_case(extension))
     {
-        return Err(failure("destination must be an absolute new .wav path"));
+        return Err(failure(format!(
+            "destination must be an absolute new .{extension} path"
+        )));
     }
     session.validate_export_destination(destination)?;
     if fs::symlink_metadata(path).is_ok() {
@@ -76,7 +82,7 @@ fn validate_job(session: &LibrarySession, job: &RenderJob) -> Result<()> {
     Ok(())
 }
 // Hash equality alone cannot establish ownership of a pre-existing target.
-fn same_file_identity(candidate: &Path, destination: &Path) -> bool {
+pub(super) fn same_file_identity(candidate: &Path, destination: &Path) -> bool {
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;

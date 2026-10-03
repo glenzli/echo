@@ -282,6 +282,10 @@ int main(int argc, char* argv[]) {
             qEnvironmentVariableIsSet("ECHO_DEBUG_INDEPENDENT_REOPEN")
         );
         engine.rootContext()->setContextProperty(
+            QStringLiteral("independentHandoffValidation"),
+            qEnvironmentVariableIsSet("ECHO_DEBUG_TOOL_HANDOFF")
+        );
+        engine.rootContext()->setContextProperty(
             QStringLiteral("independentAiValidation"),
             qEnvironmentVariableIsSet("ECHO_DEBUG_EDITOR_AI")
         );

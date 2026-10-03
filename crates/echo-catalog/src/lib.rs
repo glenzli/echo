@@ -55,8 +55,10 @@ mod source_metadata;
 mod user_albums;
 
 pub use editor_tool_receipts::{
-    EditorToolReceipt, editor_tool_identity, editor_tool_pending_export, editor_tool_receipt,
-    initialize_editor_tool_identity, set_editor_tool_pending_export, store_editor_tool_receipt,
+    EditorToolReceipt, clear_editor_tool_metadata, editor_tool_identity,
+    editor_tool_pending_export, editor_tool_pending_handoff, editor_tool_receipt,
+    initialize_editor_tool_identity, set_editor_tool_pending_export,
+    set_editor_tool_pending_handoff, store_editor_tool_receipt,
 };
 
 pub use adjustment_graph::{

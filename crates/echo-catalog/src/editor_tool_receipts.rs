@@ -136,5 +136,48 @@ pub fn set_editor_tool_pending_export(
     Ok(())
 }
 
+/// Returns the prepared portable handoff that must be resolved before editing.
+/// # Errors
+/// Returns a Catalog read failure.
+pub fn editor_tool_pending_handoff(tx: &Transaction<'_>) -> Result<Option<String>, CatalogError> {
+    tx.query_row(
+        "SELECT value FROM catalog_meta WHERE key='editor_tool_v1/pending_handoff'",
+        [],
+        |r| r.get(0),
+    )
+    .optional()
+    .map_err(Into::into)
+}
+/// Sets or clears the portable handoff pointer in its receipt transaction.
+/// # Errors
+/// Rejects invalid keys and Catalog write failures.
+pub fn set_editor_tool_pending_handoff(
+    tx: &Transaction<'_>,
+    key: Option<&str>,
+) -> Result<(), CatalogError> {
+    if let Some(key) = key {
+        receipt_key(key)?;
+        tx.execute("INSERT INTO catalog_meta(key,value) VALUES('editor_tool_v1/pending_handoff',?1) ON CONFLICT(key) DO UPDATE SET value=excluded.value", [key])?;
+    } else {
+        tx.execute(
+            "DELETE FROM catalog_meta WHERE key='editor_tool_v1/pending_handoff'",
+            [],
+        )?;
+    }
+    Ok(())
+}
+/// Removes private tool identity and receipts from a portable candidate copy.
+/// Call only on the copy; the live tool Catalog retains its retry authority.
+/// The packaging owner must compact the copy to remove deleted-page remnants.
+/// # Errors
+/// Returns a Catalog write failure.
+pub fn clear_editor_tool_metadata(tx: &Transaction<'_>) -> Result<(), CatalogError> {
+    tx.execute(
+        "DELETE FROM catalog_meta WHERE key GLOB 'editor_tool_v1/*'",
+        [],
+    )?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests;

@@ -216,6 +216,7 @@ qt_add_qml_module(
         qml/IndependentEditorHome.qml
         qml/IndependentAiSmoke.qml
         qml/IndependentEditorSmoke.qml
+        qml/IndependentHandoffSmoke.qml
         qml/Main.qml
         qml/AudioMetadataBar.qml
         qml/AudioLibraryWorkspace.qml

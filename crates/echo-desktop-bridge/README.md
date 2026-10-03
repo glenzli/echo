@@ -93,3 +93,11 @@ GUI attachment. Optional trim/fades compose through the complete domain validato
 retain omitted controls and preserve legacy gain-only request hashes.
 [The desktop contract](../../apps/desktop/README.md#private-single-source-stdio-tool)
 describes operations, units, deadlines, resume and recovery limitations.
+
+`editor_tools/handoff.rs` owns the durable publication of an independent saved
+project copy for human continuation. It uses `editor_project`'s tool-only
+candidate policy: clear only the tool metadata namespace in the copy, compact
+its database, exclude exactly the preview cache subtree, and preserve normal
+project resources. The GUI still opens a portable project in its own root;
+ordinary GUI saves retain their existing replacement policy. The live tool
+Catalog and receipts never transfer to the human editor.
