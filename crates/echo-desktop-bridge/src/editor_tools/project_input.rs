@@ -21,7 +21,7 @@ pub(crate) fn open(
     // Refuse an existing workspace before making any owned staging directory.
     for entry in fs::read_dir(root).map_err(|e| e.to_string())? {
         let entry = entry.map_err(|e| e.to_string())?;
-        if entry.file_name() != "session.lock"
+        if (entry.file_name() != "session.lock" && entry.file_name() != ".editor-host.lock")
             || !entry.file_type().map_err(|e| e.to_string())?.is_file()
         {
             return Err("project intake requires a fresh locked tool directory".into());

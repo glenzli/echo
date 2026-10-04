@@ -12,6 +12,12 @@
 /// engine headers.
 namespace echo::bridge {
 
+[[nodiscard]] FfiRenderEvidence render_audio_bridge(
+    rust::Str source,
+    const FfiRenderControls& controls,
+    RenderSink& sink,
+    rust::Str comment
+);
 [[nodiscard]] FfiAudioProbe probe_audio(rust::Str path);
 [[nodiscard]] FfiWaveform build_waveform_bridge(rust::Str path, uint32_t max_levels);
 [[nodiscard]] FfiSpectrogram build_spectrogram_overview_bridge(

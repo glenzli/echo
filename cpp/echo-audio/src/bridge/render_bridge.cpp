@@ -1,0 +1,64 @@
+//! Portable host adapter; preparation, DSP and encoding remain in AudioExporter.
+#include "cxx_bridge.hpp"
+#include "echo/audio/audio_export.hpp"
+#include <stdexcept>
+
+namespace echo::bridge {
+namespace {
+class HostSink final : public audio::RenderByteSink {
+  public:
+    explicit HostSink(RenderSink& sink) : sink_(sink) {}
+    void write(std::span<const std::byte> bytes) override {
+        sink_.write({reinterpret_cast<const std::uint8_t*>(bytes.data()), bytes.size()});
+    }
+    void seek(std::uint64_t offset) override {
+        sink_.seek(offset);
+    }
+
+  private:
+    RenderSink& sink_;
+};
+} // namespace
+
+FfiRenderEvidence render_audio_bridge(
+    rust::Str source,
+    const FfiRenderControls& controls,
+    RenderSink& sink,
+    rust::Str comment
+) {
+    // The Rust service admits only the complete default graph plus these
+    // controls. Advanced saved graphs are rejected before reaching this shim.
+    audio::PlaybackAdjustment adjustment;
+    adjustment.trim_start_millis = controls.trim_start_millis;
+    adjustment.trim_end_millis = controls.trim_end_millis;
+    adjustment.fade_in_millis = controls.fade_in_millis;
+    adjustment.fade_out_millis = controls.fade_out_millis;
+    adjustment.gain_centibels = controls.gain_centibels;
+    HostSink destination(sink);
+    audio::OfflineRenderCallbacks callbacks;
+    callbacks.cancelled = [&] { return sink.expired(); };
+    try {
+        if (sink.expired())
+            throw audio::OfflineRenderCancelled();
+        const auto result = audio::AudioExporter::render(
+            std::string(source),
+            adjustment,
+            destination,
+            {},
+            callbacks,
+            std::string(comment)
+        );
+        return FfiRenderEvidence{
+            .frame_count = result.frame_count,
+            .size_bytes = result.size_bytes,
+            .sample_rate = result.sample_rate,
+            .channel_count = result.channel_count,
+            .bit_depth = result.bit_depth,
+            .integrated_lufs = result.integrated_lufs,
+            .true_peak_dbtp = result.true_peak_dbtp,
+        };
+    } catch (const audio::OfflineRenderCancelled&) {
+        throw std::runtime_error("[render_cancelled] cooperative render deadline elapsed");
+    }
+}
+} // namespace echo::bridge

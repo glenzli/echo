@@ -10,6 +10,7 @@ mod editor_recovery;
 mod editor_session;
 mod editor_tools;
 mod generated_audio;
+pub mod headless_editor;
 mod render_exports;
 mod selection_transcription;
 use generated_audio::GeneratedAudioCandidate;
@@ -636,6 +637,11 @@ mod ffi {
         ) -> Result<String>;
         fn editor_tool_capabilities() -> String;
         fn open_editor_tool_session(root: &str, new_id: &str) -> Result<Box<LibrarySession>>;
+        fn create_editor_tool_session(
+            root: &str,
+            input: &str,
+            new_id: &str,
+        ) -> Result<Box<LibrarySession>>;
         fn open_editor_tool_project(
             root: &str,
             project: &str,
@@ -1887,11 +1893,21 @@ fn accept_generated_audio_candidate(
 #[cfg(test)]
 mod tests;
 
-/// Opens only a marked private tool session; host must own session.lock.
+/// Opens only a private tool session while retaining the shared host lock.
 /// # Errors
 /// Rejects mismatched schema, ordinary GUI sessions and changed source bytes.
 pub fn open_editor_tool_session(root: &str, new_id: &str) -> Result<Box<LibrarySession>, String> {
-    editor_tools::open(std::path::Path::new(root), new_id)
+    headless_editor::open_saved(Path::new(root), new_id)
+}
+/// Imports a source only after locking a fresh tool directory.
+/// # Errors
+/// Rejects occupied directories, invalid inputs and concurrent hosts.
+pub fn create_editor_tool_session(
+    root: &str,
+    input: &str,
+    new_id: &str,
+) -> Result<Box<LibrarySession>, String> {
+    headless_editor::create_audio(Path::new(root), Path::new(input), new_id)
 }
 /// Imports one exact saved project into a fresh root while the host owns session.lock.
 /// # Errors
@@ -1902,7 +1918,7 @@ pub fn open_editor_tool_project(
     project_hash: &str,
     new_id: &str,
 ) -> Result<Box<LibrarySession>, String> {
-    editor_tools::project_input::open(Path::new(root), Path::new(project), project_hash, new_id)
+    headless_editor::open_project(Path::new(root), Path::new(project), project_hash, new_id)
 }
 fn editor_tool_capabilities() -> String {
     editor_tools::capabilities()

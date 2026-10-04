@@ -3,8 +3,8 @@
 use clap::{Parser, Subcommand};
 
 use super::{
-    catalog, credentials, edit, import, library, list, models, probe, search, semantic_search,
-    transcribe, waveform,
+    capabilities, catalog, credentials, edit, import, library, list, models, probe, search,
+    semantic_search, transcribe, waveform,
 };
 
 #[derive(Debug, Parser)]
@@ -16,7 +16,15 @@ pub(crate) struct Cli {
 
 #[derive(Debug, Subcommand)]
 pub(crate) enum Command {
-    /// Inspect saved independent editing sessions through the versioned JSON contract.
+    /// Reports actual CLI coverage; optional read-only Infer Core compatibility check.
+    Capabilities {
+        #[arg(long)]
+        check_infer: bool,
+        /// Explicit development endpoint override; never submitted as an inference job.
+        #[arg(long, requires = "check_infer")]
+        endpoint: Option<String>,
+    },
+    /// Inspect or edit independent saved-state sessions through versioned JSON.
     Edit {
         #[command(subcommand)]
         command: edit::EditCommand,
@@ -133,6 +141,10 @@ pub(crate) enum Command {
 pub(crate) fn run(arguments: impl Iterator<Item = String>) -> anyhow::Result<()> {
     let cli = Cli::parse_from(std::iter::once("echo-cli".to_owned()).chain(arguments));
     match cli.command {
+        Command::Capabilities {
+            check_infer,
+            endpoint,
+        } => capabilities::run(check_infer, endpoint),
         Command::Edit { command } => edit::run(command),
         Command::Init { catalog } => catalog::run_init(&catalog),
         Command::Import { catalog, source } => import::run_import(&catalog, &source),

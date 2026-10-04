@@ -1141,6 +1141,8 @@ pub struct LibrarySession {
     cache_root: PathBuf,
     ir_source_root: PathBuf,
     workers: std::sync::Mutex<Option<echo_core::WorkerPool>>,
+    // Last field: keep the OS lock until the Catalog and workers are dropped.
+    pub(crate) editor_host_lock: Option<std::fs::File>,
 }
 
 /// Error vocabulary for session operations.
@@ -1184,6 +1186,7 @@ pub fn open_session(path: &str, cache_root: &str) -> Result<LibrarySession, Sess
         cache_root: PathBuf::from(cache_root),
         ir_source_root,
         workers: std::sync::Mutex::new(None),
+        editor_host_lock: None,
     })
 }
 

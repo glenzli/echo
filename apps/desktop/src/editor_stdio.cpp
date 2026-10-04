@@ -95,17 +95,19 @@ int runEditorStdio(int argc, char* argv[]) {
             throw std::runtime_error("session is already owned by another process");
         if (!QDir::setCurrent(root))
             throw std::runtime_error("cannot enter private tool session");
-        if (fresh && !projectInput)
-            echo::desktop::editor_import_audio(root.toStdString(), explicitPath.toStdString());
         DesktopBackend backend(
-            projectInput
-                ? echo::desktop::open_editor_tool_project(
-                      root.toStdString(),
-                      explicitPath.toStdString(),
-                      args[5].toStdString(),
-                      id.toStdString()
-                  )
-                : echo::desktop::open_editor_tool_session(root.toStdString(), id.toStdString())
+            projectInput ? echo::desktop::open_editor_tool_project(
+                               root.toStdString(),
+                               explicitPath.toStdString(),
+                               args[5].toStdString(),
+                               id.toStdString()
+                           )
+            : fresh      ? echo::desktop::create_editor_tool_session(
+                               root.toStdString(),
+                               explicitPath.toStdString(),
+                               id.toStdString()
+                           )
+                    : echo::desktop::open_editor_tool_session(root.toStdString(), id.toStdString())
         );
         const auto snapshot =
             QJsonDocument::fromJson(backend.editorToolRequest(R"({"command":"snapshot"})"))
@@ -143,7 +145,8 @@ int runEditorStdio(int argc, char* argv[]) {
     } catch (const std::exception& error) {
         const auto message = QString::fromUtf8(error.what());
         emitResponse(errorResponse(
-            message.contains(QStringLiteral("[session_recovery_required]"))
+            message.contains(QStringLiteral("[session_locked]")) ? "session_locked"
+            : message.contains(QStringLiteral("[session_recovery_required]"))
                 ? "session_recovery_required"
             : message.contains(QStringLiteral("[project_hash_conflict]")) ? "project_hash_conflict"
             : message.contains(QStringLiteral("[project_recovery_required]"))

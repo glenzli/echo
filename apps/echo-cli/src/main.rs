@@ -3,10 +3,12 @@
 //! [`commands`] owns argument routing; each child module owns one durable
 //! command family, including saved independent-editor inspection in [`edit`].
 
+mod capabilities;
 mod catalog;
 mod commands;
 mod credentials;
 mod edit;
+mod headless;
 mod import;
 mod library;
 mod list;

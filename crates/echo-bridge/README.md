@@ -11,7 +11,11 @@ points:
 
 - [`src/waveform.rs`](src/waveform.rs) owns waveform pyramid extraction over
   the canonical mono mixdown;
-- `probe` (in the facade) owns container/stream metadata inspection.
+- `probe` (in the facade) owns container/stream metadata inspection;
+- [`src/render.rs`](src/render.rs) owns an exclusive candidate sink and cooperative
+  deadline for the existing `AudioExporter` through `render_bridge.cpp`. Its first
+  control projection is gain/trim/linear-fades over the default graph. The caller
+  owns complete-graph admission, Catalog semantics and no-clobber publication.
 
 On the native side, the public shim lives in
 [`cxx_bridge.hpp`](../../cpp/echo-audio/src/bridge/cxx_bridge.hpp) and its

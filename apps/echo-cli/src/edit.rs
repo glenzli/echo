@@ -9,6 +9,8 @@ use echo_desktop_bridge::editor_commands::{self, InspectRequest};
 pub(crate) enum EditCommand {
     /// Reports the versioned contract and currently supported editor operations.
     Capabilities,
+    /// Runs ordered JSON-lines editing without Qt or an inference runtime.
+    Run(super::headless::RunArgs),
     /// Emits saved identities and timing from one existing independent session.
     Inspect {
         /// Explicit session directory containing catalog.sqlite; never created or migrated.
@@ -22,8 +24,11 @@ pub(crate) enum EditCommand {
 
 pub(crate) fn run(command: EditCommand) -> anyhow::Result<()> {
     match command {
+        EditCommand::Run(arguments) => super::headless::run(arguments),
         EditCommand::Capabilities => {
-            println!("{}", editor_commands::capabilities().to_json());
+            let mut contract = editor_commands::capabilities().to_json();
+            contract["headless"] = echo_desktop_bridge::headless_editor::capabilities();
+            println!("{contract}");
             Ok(())
         }
         EditCommand::Inspect {

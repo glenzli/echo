@@ -12,6 +12,7 @@ use std::{
 
 const ENGINE_SOURCES: &[&str] = &[
     "src/bridge/cxx_bridge.cpp",
+    "src/bridge/render_bridge.cpp",
     "src/adaptive_noise_reducer.cpp",
     "src/auto_wah_vfx_processor.cpp",
     "src/beat_repeat_vfx_processor.cpp",

@@ -448,3 +448,38 @@ fn validation_exposes_pending_recovery_instead_of_planning_through_it() {
     assert_eq!(snapshot["pending_handoff_request_key"], "recover-first");
     assert_eq!(snapshot["base"], original["base"]);
 }
+
+#[test]
+fn unpublished_candidate_deadline_has_the_cancelled_classification() {
+    let fixture = Fixture::new();
+    let snapshot = fixture.snapshot();
+    let destination = fixture.directory.join("deadline.wav");
+    let job = fixture.send(json!({"command":"export","base":snapshot["base"],
+        "request_key":"deadline","destination":destination}))["internal_render_job"]
+        .clone();
+    let candidate = fixture.directory.join(".echo-tool-deadline");
+    let bytes = wav(24, 2);
+    fs::write(&candidate, &bytes).unwrap();
+    let evidence = json!({"sample_rate":48000,"channel_count":2,"bit_depth":24,
+        "frame_count":4800,"size_bytes":bytes.len(),"integrated_lufs":-70.0,
+        "true_peak_dbtp":-70.0,"source_disclosure_comment":job["source_disclosure_comment"]});
+    let error = publication::finish(
+        &fixture.session,
+        &job.to_string(),
+        candidate.to_str().unwrap(),
+        &evidence.to_string(),
+        0,
+    )
+    .unwrap_err();
+    assert!(
+        error.message.contains("[render_cancelled]"),
+        "{}",
+        error.message
+    );
+    assert!(!destination.exists());
+    assert_eq!(fixture.snapshot()["base"], snapshot["base"]);
+    assert_eq!(
+        fixture.snapshot()["pending_export_request_key"],
+        Value::Null
+    );
+}

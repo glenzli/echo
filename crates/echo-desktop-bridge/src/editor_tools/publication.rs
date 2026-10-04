@@ -253,7 +253,9 @@ pub(super) fn finish(
     }
     let hash = check_audio(candidate, &evidence)?;
     if Instant::now() >= deadline {
-        return Err(failure("render deadline elapsed before publication"));
+        return Err(failure(
+            "[render_cancelled] render deadline elapsed before publication",
+        ));
     }
     if let Some(key) = &job.request_key {
         let pending = PendingExport {

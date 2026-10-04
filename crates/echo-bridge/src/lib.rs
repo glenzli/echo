@@ -8,9 +8,11 @@
 //! narrow boundary so that no AI work ever crosses an audio callback.
 
 mod error;
+pub mod render;
 pub mod spectrogram;
 pub mod waveform;
 
+use render::RenderSink;
 use std::path::Path;
 
 pub use error::{BridgeError, BridgeErrorKind};
@@ -71,9 +73,40 @@ mod ffi {
         size_bytes: u64,
     }
 
+    struct FfiRenderControls {
+        trim_start_millis: u64,
+        trim_end_millis: u64,
+        fade_in_millis: u64,
+        fade_out_millis: u64,
+        gain_centibels: i16,
+    }
+
+    struct FfiRenderEvidence {
+        frame_count: u64,
+        size_bytes: u64,
+        sample_rate: u32,
+        channel_count: u32,
+        bit_depth: u16,
+        integrated_lufs: f32,
+        true_peak_dbtp: f32,
+    }
+
+    extern "Rust" {
+        type RenderSink;
+        fn write(self: &mut RenderSink, bytes: &[u8]) -> Result<()>;
+        fn seek(self: &mut RenderSink, offset: u64) -> Result<()>;
+        fn expired(self: &RenderSink) -> bool;
+    }
+
     unsafe extern "C++" {
         include!("src/bridge/cxx_bridge.hpp");
 
+        fn render_audio_bridge(
+            source: &str,
+            controls: &FfiRenderControls,
+            sink: &mut RenderSink,
+            comment: &str,
+        ) -> Result<FfiRenderEvidence>;
         fn probe_audio(path: &str) -> Result<FfiAudioProbe>;
         fn build_waveform_bridge(path: &str, max_levels: u32) -> Result<FfiWaveform>;
         fn build_spectrogram_overview_bridge(

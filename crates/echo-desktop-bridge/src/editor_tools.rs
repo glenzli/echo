@@ -1,6 +1,7 @@
 //! Exclusive saved-state tool sessions. Typed requests share the existing
 //! private-session, AdjustmentGraph and Catalog owners, never GUI draft state.
 mod handoff;
+pub(crate) mod headless;
 pub(crate) mod project_input;
 mod protocol;
 mod publication;
@@ -27,45 +28,50 @@ fn digest(value: &impl serde::Serialize) -> Result<String> {
         .to_string())
 }
 
-// The host must hold session.lock before this call. A new session is already
-// imported through editor_session; resume checks schema + marker read-only first.
+// Real hosts retain .editor-host.lock before any bootstrap or writable open.
+// Internal owners remain private; callers cannot attach a GUI working store.
 pub(crate) fn open(root: &Path, new_id: &str) -> std::result::Result<Box<LibrarySession>, String> {
     open_with_input(root, new_id, None)
+}
+pub(crate) fn preflight(
+    root: &Path,
+    new_id: &str,
+    project_hash: Option<&str>,
+) -> std::result::Result<(), String> {
+    let catalog = echo_catalog::open_catalog_read_only(&root.join("catalog.sqlite")).map_err(
+        |e| match e {
+            echo_catalog::ReadOnlyCatalogError::UnsupportedStorage(message) => {
+                format!("[session_recovery_required] {message}")
+            }
+            error => error.to_string(),
+        },
+    )?;
+    catalog
+        .with_transaction(|tx| {
+            crate::editor_session::verify_private(tx).map_err(constraint)?;
+            let identity = echo_catalog::editor_tool_identity(tx)?;
+            if new_id.is_empty() && identity.is_none() {
+                return Err(constraint(
+                    "not a tool-owned session; GUI sessions cannot be attached",
+                ));
+            }
+            if !new_id.is_empty() && identity.is_some() {
+                return Err(constraint(if project_hash.is_some() {
+                    "[unsupported_project_scope] saved project contains private tool metadata"
+                } else {
+                    "tool session already exists"
+                }));
+            }
+            Ok(())
+        })
+        .map_err(|e| e.to_string())
 }
 fn open_with_input(
     root: &Path,
     new_id: &str,
     project_hash: Option<&str>,
 ) -> std::result::Result<Box<LibrarySession>, String> {
-    {
-        let catalog = echo_catalog::open_catalog_read_only(&root.join("catalog.sqlite")).map_err(
-            |e| match e {
-                echo_catalog::ReadOnlyCatalogError::UnsupportedStorage(message) => {
-                    format!("[session_recovery_required] {message}")
-                }
-                error => error.to_string(),
-            },
-        )?;
-        catalog
-            .with_transaction(|tx| {
-                crate::editor_session::verify_private(tx).map_err(constraint)?;
-                let identity = echo_catalog::editor_tool_identity(tx)?;
-                if new_id.is_empty() && identity.is_none() {
-                    return Err(constraint(
-                        "not a tool-owned session; GUI sessions cannot be attached",
-                    ));
-                }
-                if !new_id.is_empty() && identity.is_some() {
-                    return Err(constraint(if project_hash.is_some() {
-                        "[unsupported_project_scope] saved project contains private tool metadata"
-                    } else {
-                        "tool session already exists"
-                    }));
-                }
-                Ok(())
-            })
-            .map_err(|e| e.to_string())?;
-    }
+    preflight(root, new_id, project_hash)?;
     let session = crate::editor_session::open(root)?;
     if !new_id.is_empty() {
         session

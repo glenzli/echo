@@ -51,7 +51,7 @@ Echo 与 [Shadow](../shadow) 属于同一系列：Shadow 面向照片与 RAW，E
 
 ### 自动化检查
 
-`echo-cli probe <音频文件> --json` 输出一个版本化 JSON 对象，包含 `has_audio`、编码/容器、`sample_rate_hz`、`channels` 和 `duration_ms`；默认仍为人类可读文本。此检查不打开 Catalog、不启动推理，也不输出原始自由文本元数据。`echo-cli import` 保存绝对来源路径，方便从另一工作目录继续使用。CLI 目前没有 DSP 编辑或音频导出命令；这些能力仍由桌面处理服务提供。
+`echo-cli probe <音频文件> --json` 输出一个版本化 JSON 对象，包含 `has_audio`、编码/容器、`sample_rate_hz`、`channels` 和 `duration_ms`；默认仍为人类可读文本。此检查不打开 Catalog、不启动推理，也不输出原始自由文本元数据。`echo-cli import` 保存绝对来源路径，方便从另一工作目录继续使用。`echo-cli edit run` 通过同一处理服务提供首阶段无 GUI 编辑：增益、裁剪、线性淡入淡出、持久会话重开及 WAV 导出；复杂效果渲染、多轨和批量仍未暴露。`echo-cli capabilities` 返回明确的覆盖与 Infer 状态；详见 [CLI 覆盖矩阵与协议](apps/echo-cli/README.md)。
 
 ### 运行开发版
 
@@ -67,6 +67,7 @@ Echo 与 [Shadow](../shadow) 属于同一系列：Shadow 面向照片与 RAW，E
 
 - [产品设计与里程碑](ROADMAP.md)
 - [桌面应用与交互边界](apps/desktop/README.md)
+- [CLI 覆盖矩阵与无 GUI 编辑](apps/echo-cli/README.md)
 - [Rust／C++ 音频桥](crates/echo-bridge/README.md)
 - [桌面服务边界](crates/echo-desktop-bridge/README.md)
 - [第三方来源与许可](THIRD_PARTY_NOTICES.md)

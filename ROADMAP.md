@@ -108,6 +108,29 @@ CLAP consumer 固定到 SDK 修复 `129ce3a30518bf85980d89e130420fe8f52530f1`，
 
 ## 3. 技术架构
 
+### 2026-10-04：原 Echo CLI 的无 GUI 编辑首阶段
+
+完整命令行能力属于原 Echo 产品，复用原服务，不维护另一份媒体 kernel 仓库。
+先交付单源 gain/trim/linear-fade 的 preview/apply、持久会话重开与 WAV 导出闭环，
+覆盖矩阵固定在 `apps/echo-cli/README.md`，未暴露的多轨、复杂效果渲染、历史恢复、
+批量、其他格式与 Library 操作不得被宣称为完整 CLI。
+
+`headless_editor` 只提供显式 intake/resume 与严格请求入口，私有 `LibrarySession`、
+`editor_tools`、Catalog CAS/receipt、项目快照和待发布恢复继续拥有业务语义。
+Rust `echo-bridge::render` 只创建独占候选文件，通过现有 AudioExporter 渲染；
+完整保存图必须等于 identity 加受支持控件，不能静默舍弃复杂效果、曲线或时间线。
+已完成/待恢复回执复用原逻辑，不因首阶段渲染能力较窄而重新渲染或拒绝重放。
+
+Qt stdio 与 CLI 在 bootstrap 前取得同一 `.editor-host.lock` OS 排他锁，随会话保留，
+不删除锁 inode。CLI 不以 cwd 模拟项目环境；独立工程相对 Original 按 Catalog 根目录
+解析，原件与别名保护在实际发布前仍由原服务复验。新 root 必须独占创建，resume
+先只读核对工具身份，拒绝普通 GUI/Library 工作区；旧 Qt lock 被保守拒绝。
+
+静态能力发现不访问 Infer。显式 `--check-infer` 仅核对官方 SDK 的 Core 契约，
+不代表单项模型可用，也不创建推理任务；无 Runtime 的 CPU 编辑仍可运行。
+Cargo CLI 路径保留 FFmpeg/C++ 原引擎和固定 SDK，去耦 GUI，不假装 Mac 验证等于
+Linux 验证；Linux 的实际编译、依赖、链接与进程闭环必须另记证据。
+
 ### 2026-10-04：AI 编辑的发现、预检与显式提交
 
 `--editor-stdio --capabilities` 在创建会话/读取输入前返回静态能力，声明每条命令的

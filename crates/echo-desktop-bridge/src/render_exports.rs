@@ -36,6 +36,18 @@ fn export_path_identity(path: &Path) -> std::io::Result<PathBuf> {
 }
 
 impl LibrarySession {
+    // Independent projects store portable relative media paths. Resolve them
+    // against their own Catalog, never a host process's working directory.
+    fn export_source_path(&self, path: &Path) -> PathBuf {
+        if self.independent && path.is_relative() {
+            self.catalog_path()
+                .parent()
+                .unwrap_or_else(|| Path::new("."))
+                .join(path)
+        } else {
+            path.to_path_buf()
+        }
+    }
     /// Rejects a delivery that would replace any registered Original, including
     /// project-only materials and sources outside the current mix. Call before
     /// rendering and immediately before atomic publication; a post-write
@@ -59,8 +71,8 @@ impl LibrarySession {
         #[cfg(unix)]
         let destination_metadata = destination.metadata().ok();
         for path in paths {
-            let same_path =
-                export_path_identity(Path::new(&path)).is_ok_and(|source| source == destination);
+            let path = self.export_source_path(Path::new(&path));
+            let same_path = export_path_identity(&path).is_ok_and(|source| source == destination);
             #[cfg(unix)]
             let same_identity = {
                 use std::os::unix::fs::MetadataExt;
@@ -243,7 +255,8 @@ impl LibrarySession {
                     message: "render source asset is missing".to_owned(),
                 }),
             })?;
-        if source_path
+        if self
+            .export_source_path(&source_path)
             .canonicalize()
             .is_ok_and(|source| source == output_canonical)
         {

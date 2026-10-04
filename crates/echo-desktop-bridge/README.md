@@ -120,3 +120,17 @@ The optional apply review hash checks that constructor's result before its usual
 atomic CAS/receipt transaction. `publication.rs` derives the preview graph hash
 from the verified snapshot and actual native-job controls; the existing export
 receipt schema and pending-recovery serialization remain unchanged.
+
+
+[`headless_editor.rs`](src/headless_editor.rs) is the public Rust host for
+`echo-cli edit run`; it wraps private owners rather than exposing `LibrarySession`.
+It admits a local audio file or pinned saved project into a new root, or resumes
+a tool-owned root after a read-only preflight. Both CXX and Rust hosts retain
+the same OS lock until the Catalog closes. The Rust host never changes cwd.
+[`editor_tools/headless.rs`](src/editor_tools/headless.rs) handles only the native
+candidate step: complete-graph admission, the existing AudioExporter bridge,
+deadline accounting and delegation to the existing publication/recovery owner.
+The narrower headless render capability is explicit and does not change Qt's
+full graph projection. The older `editor_commands` inspection contract remains
+read-only; `edit capabilities` adds a separate `headless` contract.
+See the [CLI coverage matrix](../../apps/echo-cli/README.md) for current gaps.
