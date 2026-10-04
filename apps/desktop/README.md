@@ -527,13 +527,15 @@ The production desktop executable also supports a headless, ordered JSON-lines
 entry before GUI/preferences/background-worker initialization:
 
 ```sh
+Echo --editor-stdio --capabilities
 Echo --editor-stdio --input /absolute/path/source.wav
 Echo --editor-stdio --resume-tool /absolute/path/IndependentEditor-Tools/SESSION_UUID
 Echo --editor-stdio --project /absolute/path/human-saved.echo --project-hash EXACT_BLAKE3
 ```
 
-It emits one `ready` object with a typed `snapshot`, then one JSON response per
-line. `capabilities`, `snapshot`, and `quit` take only `command`. `preview` takes
+The standalone `--capabilities` mode emits one capabilities object and exits
+without importing audio or creating a session. Other startup modes emit one
+`ready` object with a typed `snapshot`, then one JSON response per line. `capabilities`, `snapshot`, and `quit` take only `command`. `preview` takes
 `base`, `gain_centibels`, optional `trim`/`fades` and optional `timeout_ms`; `apply`
 takes `request_key`, `base`, `gain_centibels` and optional `trim`/`fades`; `export` takes `request_key`, `base`, absolute
 `destination` ending in `.wav`, and optional `timeout_ms`. Copy the complete
@@ -701,3 +703,82 @@ hash conflicts, new identity, exclusive ownership, stale bases, render cancellat
 close/reopen after moving the input project, repeated return after later edits,
 Original protection and rendered PCM against the saved GUI/native result. Shape
 acceptance is a separate consumer validation, not implied by this Echo test.
+
+
+### Discover, validate, preview, then apply
+
+An AI caller can first run `Echo --editor-stdio --capabilities` without choosing
+audio. `parameter_contracts` states types, bounds, units, omission behavior and
+retry rules; `command_contracts` lists required/optional fields and side effects.
+The historical field name `gain_centibels` uses **100 integer units per dB** in
+Echo's DSP: `-600` means `-6 dB`, and the allowed range is `-24` through `+12 dB`.
+The existing wire name and numeric behavior are unchanged. No model, account,
+Library, audio device or rendering session is required for discovery.
+
+`snapshot.edit_context` contains `current_controls` shaped like edit requests,
+source duration, whether the saved timeline supports changing trim, the current
+fade-sum limit and pending-publication state. Saved masks, freeze anchors and
+other effects can further restrict edits: always validate the complete proposal.
+The fade-sum limit shown applies to the **current** trim; submit new trim/fades
+together when changing both. Omitted controls preserve their saved values.
+
+`validate` accepts `base`, `gain_centibels` and optional `trim`/`fades`. It checks
+the actual Original bytes, complete base, pending publication and the same graph
+constraints as preview/apply, then returns `controls`,
+`proposed_graph_hash_blake3`, `planned_output_duration_millis`,
+`would_change_graph`, `authored_revision_appended:false` and `render_checked:false`.
+It creates no audio/cache/receipt/revision. Its success does not prove a native
+processor is available, certify audio quality, or replace listening to a preview.
+
+The real `preview` response now includes `proposed_graph_hash_blake3`. Copy it
+to optional `apply.expected_graph_hash_blake3` to bind submission to the same
+complete processing graph. Changed parameters produce `reviewed_graph_conflict`
+without appending a revision or consuming the key. A changed saved base still
+produces `base_conflict`. This hash describes processing intent, not proof that
+someone listened, and differs from the rendered file's `output_hash_blake3`.
+
+For a JSON-lines client with `send` and the initial `ready` object:
+
+```python
+edit = {
+    "base": ready["snapshot"]["base"],
+    "gain_centibels": -600,
+    "trim": {"start_millis": 600, "end_millis": 3400},
+    "fades": {"in_millis": 250, "out_millis": 400},
+}
+plan = send({"command": "validate", **edit})
+assert plan["ok"]
+preview = send({"command": "preview", **edit})
+assert preview["ok"]
+assert preview["proposed_graph_hash_blake3"] == plan["proposed_graph_hash_blake3"]
+# Review preview.output_path before explicitly committing.
+saved = send({"command": "apply", "request_key": "reviewed-edit-1", **edit,
+              "expected_graph_hash_blake3": preview["proposed_graph_hash_blake3"]})
+assert saved["ok"]
+```
+
+Persist the complete guarded apply request for retry. Adding/removing/changing
+the optional guard changes that request's canonical identity; retry the original
+request, not a reconstructed variant. Old callers omitting the field retain
+their old request bytes and behavior. Exact receipt replay still returns the
+original accepted result after later edits; query snapshot for today's state.
+
+To reverse a **known gain/trim/fades change**, retain the earlier controls, read
+the current base, validate the earlier controls against it, review as needed,
+then apply with a new key and matching graph hash. Undo is another explicit CAS
+edit and preserves history. This does not implement arbitrary saved-history
+restoration or discard unseen human edits. After GUI continuation, use the
+newly imported saved project's snapshot and review its current controls first.
+
+The focused synthetic workflow covers capability discovery with no session
+creation, invalid inputs with no writes, actual preview/plan agreement, parameter
+drift rejection, human save/AI resume, explicit reversal/redo of a known edit,
+native output comparison and durable retries after reopening:
+
+```sh
+python3 -B scripts/test_editor_stdio_ai_flow.py --app /path/to/Echo --output /empty/evidence --blake3-command /path/to/b3sum
+```
+
+It uses isolated offscreen Qt profiles and the production native renderer, with
+inference disabled. It does not test physical devices, Shape acceptance or model
+quality and makes no performance benchmark claim.

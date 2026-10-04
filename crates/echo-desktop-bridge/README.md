@@ -111,3 +111,12 @@ complete saved source, then installs resources before the resumable Catalog.
 one transaction. The final session reopens at its permanent root, and snapshots
 preserve the input digest across process restarts. Existing GUI drafts remain
 private; a consumer must explicitly select a saved project version for return.
+
+
+The same `editor_tools/protocol.rs` capabilities describe both the standalone
+discovery entry and in-session queries. `editor_tools.rs` owns dynamic edit
+context and read-only `validate` through its existing complete graph constructor.
+The optional apply review hash checks that constructor's result before its usual
+atomic CAS/receipt transaction. `publication.rs` derives the preview graph hash
+from the verified snapshot and actual native-job controls; the existing export
+receipt schema and pending-recovery serialization remain unchanged.

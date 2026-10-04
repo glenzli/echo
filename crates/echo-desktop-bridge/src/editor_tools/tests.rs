@@ -9,6 +9,8 @@ impl Fixture {
     fn new() -> Self {
         let directory = std::env::temp_dir().join(format!("echo-tools-{}", uuid::Uuid::new_v4()));
         fs::create_dir_all(&directory).unwrap();
+        // The stdio host canonicalizes its home before opening a session.
+        let directory = directory.canonicalize().unwrap();
         let input = directory.join("original.wav");
         fs::write(&input, wav(16, 1)).unwrap();
         let root = directory.join("session");
@@ -266,4 +268,183 @@ fn combined_controls_validate_atomically_and_omission_preserves_saved_values() {
         true
     );
     assert_eq!(f.snapshot()["base"], changed_together["base"]);
+}
+
+#[test]
+fn discovered_gain_bounds_and_command_effects_match_the_actual_validator() {
+    let f = Fixture::new();
+    let contract: Value = serde_json::from_str(&capabilities()).unwrap();
+    assert_eq!(f.send(json!({"command":"capabilities"})), contract);
+    assert_eq!(contract["discovery_creates_session"], false);
+    assert_eq!(
+        contract["command_contracts"]["validate"]["effect"],
+        "read_only"
+    );
+    assert_eq!(
+        contract["command_contracts"]["preview"]["authored_revision_appended"],
+        false
+    );
+    let minimum = contract["parameter_contracts"]["gain_centibels"]["minimum"]
+        .as_i64()
+        .unwrap();
+    let maximum = contract["parameter_contracts"]["gain_centibels"]["maximum"]
+        .as_i64()
+        .unwrap();
+    let base = f.snapshot()["base"].clone();
+    for (gain, valid) in [
+        (minimum - 1, false),
+        (minimum, true),
+        (maximum, true),
+        (maximum + 1, false),
+    ] {
+        let result = f.send(json!({"command":"validate","base":base,"gain_centibels":gain}));
+        assert_eq!(result["ok"], valid, "{gain}: {result}");
+    }
+    assert_eq!(f.snapshot()["base"], base);
+}
+
+#[test]
+fn validation_plans_combined_edits_without_catalog_or_preview_writes() {
+    let f = Fixture::new();
+    let original = f.snapshot();
+    let database = fs::read(f.root.join("catalog.sqlite")).unwrap();
+    let plan = json!({"command":"validate","base":original["base"],"gain_centibels":-600,
+        "trim":{"start_millis":10,"end_millis":90},"fades":{"in_millis":10,"out_millis":20}});
+    let result = f.send(plan.clone());
+    assert_eq!(result["ok"], true, "{result}");
+    assert_eq!(result["render_checked"], false);
+    assert_eq!(result["authored_revision_appended"], false);
+    assert_eq!(result["planned_output_duration_millis"], 80);
+    assert_eq!(result["controls"]["trim"], plan["trim"]);
+    assert_eq!(result["controls"]["fades"], plan["fades"]);
+    assert_eq!(result["would_change_graph"], true);
+    assert!(result.get("output_path").is_none());
+    assert_eq!(f.send(plan.clone()), result);
+    let mut invalid = plan.clone();
+    invalid["trim"]["end_millis"] = json!(20);
+    assert_eq!(f.send(invalid)["ok"], false);
+    let mut negative = plan.clone();
+    negative["fades"]["in_millis"] = json!(-1);
+    assert_eq!(f.send(negative)["ok"], false);
+    let mut forged = plan;
+    forged["base"]["graph_hash_blake3"] = json!("0".repeat(64));
+    let rejected = f.send(forged);
+    assert_eq!(rejected["error"]["code"], "base_conflict");
+    assert_eq!(rejected["current_base"], original["base"]);
+    let unchanged =
+        f.send(json!({"command":"validate","base":original["base"],"gain_centibels":0}));
+    assert_eq!(unchanged["would_change_graph"], false);
+    assert_eq!(
+        unchanged["proposed_graph_hash_blake3"],
+        original["base"]["graph_hash_blake3"]
+    );
+    assert_eq!(f.snapshot(), original);
+    assert_eq!(fs::read(f.root.join("catalog.sqlite")).unwrap(), database);
+    assert!(!f.root.join("cache/tool-previews").exists());
+}
+
+#[test]
+fn reviewed_graph_guard_rejects_parameter_drift_and_keeps_exact_retry_authority() {
+    let f = Fixture::new();
+    let original = f.snapshot();
+    let parameters = json!({"command":"validate","base":original["base"],"gain_centibels":-600,
+        "trim":{"start_millis":10,"end_millis":90},"fades":{"in_millis":10,"out_millis":20}});
+    let plan = f.send(parameters.clone());
+    assert_eq!(plan["ok"], true);
+    let mut apply = parameters;
+    apply["command"] = json!("apply");
+    apply["request_key"] = json!("reviewed");
+    apply["expected_graph_hash_blake3"] = plan["proposed_graph_hash_blake3"].clone();
+    let mut drift = apply.clone();
+    drift["gain_centibels"] = json!(-300);
+    let rejected = f.send(drift);
+    assert_eq!(rejected["error"]["code"], "reviewed_graph_conflict");
+    assert_eq!(f.snapshot(), original);
+    assert!(
+        f.session
+            .catalog()
+            .with_transaction(|tx| echo_catalog::editor_tool_receipt(tx, "reviewed"))
+            .unwrap()
+            .is_none()
+    );
+    let saved = f.send(apply.clone());
+    assert_eq!(saved["ok"], true, "{saved}");
+    assert_eq!(
+        saved["base"]["graph_hash_blake3"],
+        plan["proposed_graph_hash_blake3"]
+    );
+    assert_eq!(
+        f.snapshot()["edit_context"]["current_controls"],
+        plan["controls"]
+    );
+    let later = f.send(
+        json!({"command":"apply","request_key":"later","base":saved["base"],"gain_centibels":-100}),
+    );
+    assert_eq!(later["ok"], true);
+    assert_eq!(f.send(apply.clone()), saved);
+    let reopened = open(&f.root, "").unwrap();
+    let repeated: Value = serde_json::from_str(&request(&reopened, &apply.to_string())).unwrap();
+    assert_eq!(repeated, saved);
+    let mut conflicting = apply;
+    conflicting["expected_graph_hash_blake3"] = json!("0".repeat(64));
+    assert_eq!(f.send(conflicting)["error"]["code"], "request_key_conflict");
+}
+
+#[test]
+fn preview_hash_describes_the_actual_job_graph_and_rejects_wrong_projection() {
+    let f = Fixture::new();
+    let before = f.snapshot();
+    let plan = f.send(json!({"command":"validate","base":before["base"],"gain_centibels":-600}));
+    let job = f.send(json!({"command":"preview","base":before["base"],"gain_centibels":-600}))["internal_render_job"].clone();
+    let candidate = Path::new(job["destination"].as_str().unwrap())
+        .parent()
+        .unwrap()
+        .join(".echo-tool-preview-proof");
+    let bytes = wav(24, 2);
+    fs::write(&candidate, &bytes).unwrap();
+    let evidence = json!({"sample_rate":48000,"channel_count":2,"bit_depth":24,"frame_count":4800,"size_bytes":bytes.len(),"integrated_lufs":-70.0,"true_peak_dbtp":-70.0,"source_disclosure_comment":job["source_disclosure_comment"]});
+    let mut wrong = job.clone();
+    wrong["controls"]["identity_timeline"] = json!(false);
+    let rejected = publication::finish(
+        &f.session,
+        &wrong.to_string(),
+        candidate.to_str().unwrap(),
+        &evidence.to_string(),
+        30000,
+    )
+    .unwrap_err();
+    assert!(rejected.message.contains("native timeline projection"));
+    assert!(!Path::new(job["destination"].as_str().unwrap()).exists());
+    let preview = publication::finish(
+        &f.session,
+        &job.to_string(),
+        candidate.to_str().unwrap(),
+        &evidence.to_string(),
+        30000,
+    )
+    .unwrap();
+    assert_eq!(
+        preview["proposed_graph_hash_blake3"],
+        plan["proposed_graph_hash_blake3"]
+    );
+    assert_eq!(f.snapshot(), before);
+}
+
+#[test]
+fn validation_exposes_pending_recovery_instead_of_planning_through_it() {
+    let f = Fixture::new();
+    let original = f.snapshot();
+    f.session
+        .catalog()
+        .with_transaction(|tx| {
+            echo_catalog::set_editor_tool_pending_handoff(tx, Some("recover-first"))
+        })
+        .unwrap();
+    let result =
+        f.send(json!({"command":"validate","base":original["base"],"gain_centibels":-600}));
+    assert_eq!(result["error"]["code"], "pending_handoff");
+    let snapshot = f.snapshot();
+    assert_eq!(snapshot["edit_context"]["pending_publication"], true);
+    assert_eq!(snapshot["pending_handoff_request_key"], "recover-first");
+    assert_eq!(snapshot["base"], original["base"]);
 }

@@ -201,6 +201,18 @@ fn no_pending(tx: &Transaction<'_>) -> Result<()> {
     }
     Ok(())
 }
+pub(crate) fn capabilities() -> String {
+    protocol::capabilities().to_string()
+}
+fn identity_timeline(graph: &AdjustmentGraph) -> bool {
+    echo_domain::EditTimeline::identity(graph.trim_start_millis(), graph.trim_end_millis())
+        .is_ok_and(|identity| &identity == graph.edit_timeline())
+}
+fn edit_controls(graph: &AdjustmentGraph) -> Value {
+    json!({"gain_centibels":graph.gain_centibels(),
+        "trim":{"start_millis":graph.trim_start_millis(),"end_millis":graph.trim_end_millis()},
+        "fades":{"in_millis":graph.fade_in_millis(),"out_millis":graph.fade_out_millis()}})
+}
 fn snapshot_response(session: &LibrarySession) -> Result<Value> {
     let snapshot = verified_snapshot(session)?;
     let probe = echo_bridge::probe(&snapshot.path).map_err(|e| failure(e.message))?;
@@ -213,8 +225,14 @@ fn snapshot_response(session: &LibrarySession) -> Result<Value> {
     let pending_handoff = session
         .catalog()
         .with_transaction(echo_catalog::editor_tool_pending_handoff)?;
+    let edit_context = json!({"current_controls":edit_controls(&snapshot.graph),
+        "source_duration_millis":snapshot.asset.original.duration_millis,
+        "trim_change_supported":identity_timeline(&snapshot.graph),
+        "saved_effect_constraints_require_validation":true,
+        "fade_sum_maximum_millis_for_current_trim":snapshot.graph.trim_end_millis()-snapshot.graph.trim_start_millis(),
+        "pending_publication":pending.is_some() || pending_handoff.is_some()});
     Ok(
-        json!({"schema_version":1,"ok":true,"command":"snapshot","base":snapshot.base,"source_bytes_verified":true,"source_sample_rate":probe.sample_rate,"source_channels":probe.channel_count,"source_duration_millis":snapshot.asset.original.duration_millis,"saved_graph":snapshot.graph,"pending_export_request_key":pending,"pending_handoff_request_key":pending_handoff,"state_scope":"saved_private_session","session_root":root(session)?,"input_project_hash_blake3":input_project_hash}),
+        json!({"schema_version":1,"ok":true,"command":"snapshot","base":snapshot.base,"source_bytes_verified":true,"source_sample_rate":probe.sample_rate,"source_channels":probe.channel_count,"source_duration_millis":snapshot.asset.original.duration_millis,"saved_graph":snapshot.graph,"pending_export_request_key":pending,"pending_handoff_request_key":pending_handoff,"state_scope":"saved_private_session","session_root":root(session)?,"input_project_hash_blake3":input_project_hash,"edit_context":edit_context}),
     )
 }
 fn adjusted_graph(
@@ -247,6 +265,23 @@ fn dispatch(session: &LibrarySession, request: Request) -> Result<Value> {
         Request::Capabilities {} => Ok(protocol::capabilities()),
         Request::Quit {} => Ok(json!({"schema_version":1,"ok":true,"command":"quit"})),
         Request::Snapshot {} => snapshot_response(session),
+        Request::Validate {
+            base,
+            gain_centibels,
+            trim,
+            fades,
+        } => {
+            let snapshot = verified_snapshot(session)?;
+            check_base(&snapshot.base, &base)?;
+            session.catalog().with_transaction(no_pending)?;
+            let graph = adjusted_graph(&snapshot, gain_centibels, trim.as_ref(), fades.as_ref())?;
+            Ok(
+                json!({"schema_version":1,"ok":true,"command":"validate","base":snapshot.base,
+                "proposed_graph_hash_blake3":digest(&graph)?,"controls":edit_controls(&graph),
+                "planned_output_duration_millis":graph.edit_timeline().output_duration_millis(),
+                "would_change_graph":graph != snapshot.graph,"authored_revision_appended":false,"render_checked":false}),
+            )
+        }
         Request::Handoff {
             request_key,
             base,
@@ -256,6 +291,7 @@ fn dispatch(session: &LibrarySession, request: Request) -> Result<Value> {
             request_key,
             base,
             gain_centibels,
+            expected_graph_hash_blake3,
             trim,
             fades,
         } => {
@@ -268,6 +304,13 @@ fn dispatch(session: &LibrarySession, request: Request) -> Result<Value> {
             let snapshot = verified_snapshot(session)?;
             check_base(&snapshot.base, &base)?;
             let graph = adjusted_graph(&snapshot, gain_centibels, trim.as_ref(), fades.as_ref())?;
+            if let Some(expected) = expected_graph_hash_blake3 {
+                if expected != digest(&graph)? {
+                    return Err(failure(
+                        "[reviewed_graph_conflict] edit parameters differ from the reviewed graph; validate or preview these parameters before applying",
+                    ));
+                }
+            }
             session.catalog().with_transaction(|tx| {
                 if let Some(value)=receipt(tx,&request_key,&hash)? { return Ok(value); }
                 no_pending(tx)?;
@@ -338,7 +381,7 @@ fn render_job(
     destination: String,
     hash: String,
 ) -> Result<Value> {
-    if !(1..=30000).contains(&timeout) {
+    if !(1..=protocol::MAX_TIMEOUT_MS).contains(&timeout) {
         return Err(failure("timeout_ms must be between 1 and 30000"));
     }
     let snapshot = verified_snapshot(session)?;
@@ -369,11 +412,7 @@ fn render_job(
             trim_end_millis: graph.trim_end_millis(),
             fade_in_millis: graph.fade_in_millis(),
             fade_out_millis: graph.fade_out_millis(),
-            identity_timeline: echo_domain::EditTimeline::identity(
-                graph.trim_start_millis(),
-                graph.trim_end_millis(),
-            )
-            .is_ok_and(|identity| &identity == graph.edit_timeline()),
+            identity_timeline: identity_timeline(&graph),
         }),
     };
     Ok(json!({"internal_render_job":job}))
@@ -386,6 +425,8 @@ pub(crate) fn request(session: &LibrarySession, input: &str) -> String {
         .unwrap_or_else(|e| {
             let code = if e.message.contains("[base_conflict]") {
                 "base_conflict"
+            } else if e.message.contains("[reviewed_graph_conflict]") {
+                "reviewed_graph_conflict"
             } else if e.message.contains("[request_key_conflict]") {
                 "request_key_conflict"
             } else if e.message.contains("[pending_handoff]") {

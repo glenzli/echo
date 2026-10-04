@@ -71,7 +71,7 @@ fn check_audio(path: &Path, evidence: &AudioEvidence) -> Result<String> {
     }
     Ok(echo_core::hash_file(path).map_err(failure)?.to_string())
 }
-fn validate_job(session: &LibrarySession, job: &RenderJob) -> Result<()> {
+fn validate_job(session: &LibrarySession, job: &RenderJob) -> Result<Snapshot> {
     let snapshot = verified_snapshot(session)?;
     check_base(&snapshot.base, &job.base)?;
     if snapshot.path != Path::new(&job.source_path)
@@ -79,7 +79,7 @@ fn validate_job(session: &LibrarySession, job: &RenderJob) -> Result<()> {
     {
         return Err(failure("render source or disclosure changed"));
     }
-    Ok(())
+    Ok(snapshot)
 }
 // Hash equality alone cannot establish ownership of a pre-existing target.
 pub(super) fn same_file_identity(candidate: &Path, destination: &Path) -> bool {
@@ -227,7 +227,27 @@ pub(super) fn finish(
             "candidate must be an exclusive sibling of the destination",
         ));
     }
-    validate_job(session, &job)?;
+    let snapshot = validate_job(session, &job)?;
+    // Derive the reviewed graph from this byte-verified base and the actual
+    // native job controls; it is not an extra persisted client assertion.
+    let trim = job.controls.as_ref().map(|c| Trim {
+        start_millis: c.trim_start_millis,
+        end_millis: c.trim_end_millis,
+    });
+    let fades = job.controls.as_ref().map(|c| Fades {
+        in_millis: c.fade_in_millis,
+        out_millis: c.fade_out_millis,
+    });
+    let graph = adjusted_graph(&snapshot, job.gain_centibels, trim.as_ref(), fades.as_ref())?;
+    if job
+        .controls
+        .as_ref()
+        .is_some_and(|c| c.identity_timeline != identity_timeline(&graph))
+    {
+        return Err(failure(
+            "native timeline projection does not match the proposed graph",
+        ));
+    }
     if evidence.source_disclosure_comment != job.source_disclosure_comment {
         return Err(failure("native disclosure mismatch"));
     }
@@ -253,7 +273,7 @@ pub(super) fn finish(
     } else {
         fs::hard_link(candidate, &job.destination).map_err(failure)?;
         Ok(
-            json!({"schema_version":1,"ok":true,"command":"preview","base":job.base,"gain_centibels":job.gain_centibels,"controls":job.controls,"output_path":job.destination,"output_hash_blake3":hash,"audio":evidence,"authored_revision_appended":false,"artifact_scope":"rebuildable_session_cache"}),
+            json!({"schema_version":1,"ok":true,"command":"preview","base":job.base,"proposed_graph_hash_blake3":digest(&graph)?,"gain_centibels":job.gain_centibels,"controls":job.controls,"output_path":job.destination,"output_hash_blake3":hash,"audio":evidence,"authored_revision_appended":false,"artifact_scope":"rebuildable_session_cache"}),
         )
     }
 }

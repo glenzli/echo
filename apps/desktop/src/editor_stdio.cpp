@@ -52,13 +52,24 @@ int runEditorStdio(int argc, char* argv[]) {
     QCoreApplication::setOrganizationName(QStringLiteral("Echo"));
     try {
         const auto args = application.arguments();
+        if (args.size() == 3 && args[1] == "--editor-stdio" && args[2] == "--capabilities") {
+            const auto contract = echo::desktop::editor_tool_capabilities();
+            emitResponse(
+                QJsonDocument::fromJson(
+                    QByteArray(contract.data(), static_cast<qsizetype>(contract.size()))
+                )
+                    .object()
+            );
+            return 0;
+        }
         const bool projectInput =
             args.size() == 6 && args[2] == "--project" && args[4] == "--project-hash";
         if (args.size() < 4 || args[1] != "--editor-stdio"
             || (!projectInput
                 && (args.size() != 4 || (args[2] != "--input" && args[2] != "--resume-tool"))))
             throw std::runtime_error(
-                "usage: Echo --editor-stdio (--input AUDIO | --resume-tool SESSION | --project "
+                "usage: Echo --editor-stdio (--capabilities | --input AUDIO | --resume-tool "
+                "SESSION | --project "
                 "PROJECT --project-hash BLAKE3)"
             );
         const bool fresh = args[2] != "--resume-tool";

@@ -108,6 +108,24 @@ CLAP consumer 固定到 SDK 修复 `129ce3a30518bf85980d89e130420fe8f52530f1`，
 
 ## 3. 技术架构
 
+### 2026-10-04：AI 编辑的发现、预检与显式提交
+
+`--editor-stdio --capabilities` 在创建会话/读取输入前返回静态能力，声明每条命令的
+必填/可选字段、真实参数单位/范围和副作用。保留既有 `gain_centibels` 字段名与 DSP
+语义：100 个整数单位等于 1 dB，-600 为 -6 dB；不按字段英文名称猜测另一换算比例。
+snapshot 增加当前可编辑控制、源时长、timeline/效果约束和未决发布状态。
+
+新增只读 `validate` 复用与 preview/apply 相同的完整 graph 构造器与 base 校验，
+返回规范控制、拟定时长、完整图 hash；不创建音频、缓存或 authored revision，也不宣称
+验证了原生处理可用性或听感。真实 preview 从经校验 base 和实际 native job 控制重建
+拟定 graph hash。apply 可选 `expected_graph_hash_blake3`，若待提交参数与审阅图不一致，
+整笔拒绝且不消耗 key；匹配后的 CAS、追加和收据仍同事务。缺省新字段时保留旧规范
+请求字节/哈希和已保存收据重放。Shape 的现有操作和接纳边界不改变。
+
+已知 gain/trim/fades 修改可通过保留旧控制、基于当前 base 再次预检并提交新 key 来反向
+应用；这不是任意图历史恢复。完整保存历史/撤销需另行区分 source 与 project-scoped
+revision，并设计精确历史预览；本片不引入新的执行平台、模型或外部服务。
+
 ### 2026-10-03：素材编辑阶段的固定工程回传
 
 Shape 等消费者可以将 Echo 作为素材编辑阶段：固定输入 revision/字节，调用现有工具编辑，

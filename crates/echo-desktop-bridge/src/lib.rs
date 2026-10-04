@@ -634,6 +634,7 @@ mod ffi {
             assembly: &str,
             global: bool,
         ) -> Result<String>;
+        fn editor_tool_capabilities() -> String;
         fn open_editor_tool_session(root: &str, new_id: &str) -> Result<Box<LibrarySession>>;
         fn open_editor_tool_project(
             root: &str,
@@ -1902,6 +1903,9 @@ pub fn open_editor_tool_project(
     new_id: &str,
 ) -> Result<Box<LibrarySession>, String> {
     editor_tools::project_input::open(Path::new(root), Path::new(project), project_hash, new_id)
+}
+fn editor_tool_capabilities() -> String {
+    editor_tools::capabilities()
 }
 fn editor_tool_request(session: &LibrarySession, input: &str) -> String {
     editor_tools::request(session, input)
