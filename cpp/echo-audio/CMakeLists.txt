@@ -448,6 +448,13 @@ add_test(NAME echo-spectral-repair-processor-test COMMAND echo-spectral-repair-p
     echo_audio_enable_warnings(echo-parametric-equalizer-test)
     add_test(NAME echo-parametric-equalizer-test COMMAND echo-parametric-equalizer-test)
 
+    # Compile the public header alone, without a native library or include prelude.
+    add_executable(echo-waveform-header-test tests/waveform_header_test.cpp)
+    target_include_directories(echo-waveform-header-test PRIVATE include)
+    target_compile_features(echo-waveform-header-test PRIVATE cxx_std_20)
+    echo_audio_enable_warnings(echo-waveform-header-test)
+    add_test(NAME echo-waveform-header-test COMMAND echo-waveform-header-test)
+
     add_executable(
         echo-waveform-engine-test
         tests/waveform_engine_test.cpp
