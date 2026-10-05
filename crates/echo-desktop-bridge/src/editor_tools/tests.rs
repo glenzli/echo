@@ -120,75 +120,83 @@ fn apply_rolls_back_if_receipt_cannot_commit() {
 }
 #[test]
 fn published_but_unrecorded_file_recovers_with_identity_and_atomic_receipt() {
-    let f = Fixture::new();
-    let base = f.snapshot()["base"].clone();
-    let destination = f.directory.join("output.wav");
-    let export =
-        json!({"command":"export","request_key":"export1","base":base,"destination":destination});
-    let mut job = f.send(export.clone())["internal_render_job"].clone();
-    // The first shipped binary persisted no controls field. Its pending
-    // gain-only exports must still recover in a newer tool process.
-    job.as_object_mut().unwrap().remove("controls");
-    assert!(job.is_object());
-    let candidate = f.directory.join(".echo-tool-fixture");
-    let bytes = wav(24, 2);
-    fs::write(&candidate, &bytes).unwrap();
-    let evidence = json!({"sample_rate":48000,"channel_count":2,"bit_depth":24,"frame_count":4800,"size_bytes":bytes.len(),"integrated_lufs":-70.0,"true_peak_dbtp":-70.0,"source_disclosure_comment":job["source_disclosure_comment"]});
-    f.session.catalog().with_transaction(|tx|{tx.execute_batch("CREATE TRIGGER reject_export BEFORE INSERT ON render_exports BEGIN SELECT RAISE(ABORT,'injected publication failure'); END;")?;Ok::<_,CatalogError>(())}).unwrap();
-    let partial = publication::finish(
-        &f.session,
-        &job.to_string(),
-        candidate.to_str().unwrap(),
-        &evidence.to_string(),
-        30000,
-    )
-    .unwrap();
-    assert_eq!(partial["status"], "published_unrecorded", "{partial}");
-    assert_eq!(fs::read(&destination).unwrap(), bytes);
-    assert!(candidate.exists());
-    assert_eq!(
-        f.send(
-            json!({"command":"apply","request_key":"blocked","base":base,"gain_centibels":-300})
-        )["error"]["code"],
-        "pending_export"
-    );
-    f.session
+    for no_controls in [true, false] {
+        let f = Fixture::new();
+        let base = f.snapshot()["base"].clone();
+        let destination = f.directory.join("output.wav");
+        let export = json!({"command":"export","request_key":"export1","base":base,"destination":destination});
+        let mut job = f.send(export.clone())["internal_render_job"].clone();
+        // Both previously shipped pending shapes must recover: no controls at all,
+        // and trim/fade controls without the later optional tone fields.
+        if no_controls {
+            job.as_object_mut().unwrap().remove("controls");
+        } else {
+            let controls = job["controls"].as_object_mut().unwrap();
+            controls.remove("low_cut_hertz");
+            controls.remove("equalizer");
+        }
+        assert!(job.is_object());
+        let candidate = f.directory.join(".echo-tool-fixture");
+        let bytes = wav(24, 2);
+        fs::write(&candidate, &bytes).unwrap();
+        let evidence = json!({"sample_rate":48000,"channel_count":2,"bit_depth":24,"frame_count":4800,"size_bytes":bytes.len(),"integrated_lufs":-70.0,"true_peak_dbtp":-70.0,"source_disclosure_comment":job["source_disclosure_comment"]});
+        f.session.catalog().with_transaction(|tx|{tx.execute_batch("CREATE TRIGGER reject_export BEFORE INSERT ON render_exports BEGIN SELECT RAISE(ABORT,'injected publication failure'); END;")?;Ok::<_,CatalogError>(())}).unwrap();
+        let partial = publication::finish(
+            &f.session,
+            &job.to_string(),
+            candidate.to_str().unwrap(),
+            &evidence.to_string(),
+            30000,
+        )
+        .unwrap();
+        assert_eq!(partial["status"], "published_unrecorded", "{partial}");
+        assert_eq!(fs::read(&destination).unwrap(), bytes);
+        assert!(candidate.exists());
+        assert_eq!(
+            f.send(
+                json!({"command":"apply","request_key":"blocked","base":base,"gain_centibels":-300})
+            )["error"]["code"],
+            "pending_export"
+        );
+        f.session
         .catalog()
         .with_transaction(|tx| {
             tx.execute_batch("DROP TRIGGER reject_export; CREATE TRIGGER reject_final_receipt BEFORE UPDATE ON catalog_meta WHEN NEW.key LIKE 'editor_tool_v1/request/%' BEGIN SELECT RAISE(ABORT,'injected final receipt failure'); END;")?;
             Ok::<_, CatalogError>(())
         })
         .unwrap();
-    let failed_final = f.send(export.clone());
-    assert_eq!(failed_final["status"], "published_unrecorded");
-    assert!(candidate.exists());
-    f.session
-        .catalog()
-        .with_transaction(|tx| {
-            // Provenance was inserted before the final receipt UPDATE failed; the
-            // shared transaction must roll it back and keep recovery authority.
-            assert_eq!(
-                tx.query_row("SELECT count(*) FROM render_exports", [], |row| row
-                    .get::<_, i64>(0))?,
-                0
-            );
-            assert_eq!(
-                echo_catalog::editor_tool_pending_export(tx)?.as_deref(),
-                Some("export1")
-            );
-            tx.execute_batch("DROP TRIGGER reject_final_receipt")?;
-            Ok::<_, CatalogError>(())
-        })
-        .unwrap();
-    let reopened = open(&f.root, "").unwrap();
-    let recovered: Value = serde_json::from_str(&request(&reopened, &export.to_string())).unwrap();
-    assert_eq!(recovered["ok"], true, "{recovered}");
-    assert!(recovered["export_id"].as_i64().unwrap() > 0);
-    assert!(!candidate.exists());
-    assert_eq!(
-        serde_json::from_str::<Value>(&request(&reopened, &export.to_string())).unwrap(),
-        recovered
-    );
+        let failed_final = f.send(export.clone());
+        assert_eq!(failed_final["status"], "published_unrecorded");
+        assert!(candidate.exists());
+        f.session
+            .catalog()
+            .with_transaction(|tx| {
+                // Provenance was inserted before the final receipt UPDATE failed; the
+                // shared transaction must roll it back and keep recovery authority.
+                assert_eq!(
+                    tx.query_row("SELECT count(*) FROM render_exports", [], |row| row
+                        .get::<_, i64>(0))?,
+                    0
+                );
+                assert_eq!(
+                    echo_catalog::editor_tool_pending_export(tx)?.as_deref(),
+                    Some("export1")
+                );
+                tx.execute_batch("DROP TRIGGER reject_final_receipt")?;
+                Ok::<_, CatalogError>(())
+            })
+            .unwrap();
+        let reopened = open(&f.root, "").unwrap();
+        let recovered: Value =
+            serde_json::from_str(&request(&reopened, &export.to_string())).unwrap();
+        assert_eq!(recovered["ok"], true, "{recovered}");
+        assert!(recovered["export_id"].as_i64().unwrap() > 0);
+        assert!(!candidate.exists());
+        assert_eq!(
+            serde_json::from_str::<Value>(&request(&reopened, &export.to_string())).unwrap(),
+            recovered
+        );
+    }
 }
 #[test]
 fn same_bytes_without_candidate_inode_do_not_claim_a_foreign_file() {
@@ -482,4 +490,63 @@ fn unpublished_candidate_deadline_has_the_cancelled_classification() {
         fixture.snapshot()["pending_export_request_key"],
         Value::Null
     );
+}
+
+#[test]
+fn tone_review_receipts_and_omitted_controls_preserve_saved_intent() {
+    let f = Fixture::new();
+    let initial = f.snapshot();
+    let mut eq = initial["edit_context"]["current_controls"]["equalizer"].clone();
+    eq["bands"][2]["gain_centibels"] = json!(-600);
+    let plan = f.send(json!({"command":"validate","base":initial["base"],"gain_centibels":0,"low_cut_hertz":80,"equalizer":eq}));
+    assert_eq!(plan["ok"], true, "{plan}");
+    assert_eq!(f.snapshot()["base"], initial["base"]);
+    let mut edit = json!({"command":"apply","request_key":"tone","base":initial["base"],"gain_centibels":0,"low_cut_hertz":80,"equalizer":eq,"expected_graph_hash_blake3":plan["proposed_graph_hash_blake3"]});
+    edit["low_cut_hertz"] = json!(100);
+    assert_eq!(
+        f.send(edit.clone())["error"]["code"],
+        "reviewed_graph_conflict"
+    );
+    edit["low_cut_hertz"] = json!(80);
+    let saved = f.send(edit.clone());
+    assert_eq!(saved["ok"], true, "{saved}");
+    assert_eq!(f.send(edit.clone()), saved);
+    edit["equalizer"]["enabled"] = json!(false);
+    assert_eq!(f.send(edit)["error"]["code"], "request_key_conflict");
+    let later = f.send(
+        json!({"command":"apply","request_key":"gain","base":saved["base"],"gain_centibels":-100}),
+    );
+    assert_eq!(later["ok"], true);
+    let controls = f.snapshot()["edit_context"]["current_controls"].clone();
+    assert_eq!(controls["low_cut_hertz"], 80);
+    assert_eq!(controls["equalizer"], eq);
+}
+
+#[test]
+fn nested_equalizer_fields_are_strict_and_invalid_edits_are_atomic() {
+    let f = Fixture::new();
+    let before = f.snapshot();
+    let valid = json!({"command":"validate","base":before["base"],"gain_centibels":0,"equalizer":before["edit_context"]["current_controls"]["equalizer"]});
+    let mut bad = valid.clone();
+    bad["equalizer"]["extra"] = json!(1);
+    assert_eq!(f.send(bad)["ok"], false);
+    let mut bad = valid.clone();
+    bad["equalizer"]["bands"][0]["extra"] = json!(1);
+    assert_eq!(f.send(bad)["ok"], false);
+    for path in ["frequency_hertz", "q_hundredths", "gain_centibels"] {
+        let mut bad = valid.clone();
+        bad["equalizer"]["enabled"] = json!(false);
+        bad["equalizer"]["bands"][0][path] = json!(30000);
+        assert_eq!(f.send(bad)["ok"], false);
+    }
+    let duplicate =
+        valid
+            .to_string()
+            .replacen("\"enabled\":true", "\"enabled\":true,\"enabled\":false", 1);
+    assert!(serde_json::from_str::<Request>(&duplicate).is_err());
+    let mut bad = valid.clone();
+    bad["equalizer"]["bands"].as_array_mut().unwrap().pop();
+    assert_eq!(f.send(bad)["ok"], false);
+    assert_eq!(f.snapshot(), before);
+    assert_eq!(f.send(valid)["ok"], true);
 }

@@ -871,3 +871,40 @@ fn trim_and_fades_never_discard_authored_segments_or_invalid_boundaries() {
         );
     }
 }
+
+#[test]
+fn tone_edit_preserves_other_authored_fields_and_uses_complete_validation() {
+    let graph = AdjustmentGraph::new(
+        1000,
+        100,
+        900,
+        100,
+        100,
+        AdjustmentEffects::new(
+            FadeCurves::new(FadeCurve::Smooth, FadeCurve::EqualPower),
+            -50,
+            100,
+        )
+        .with_restoration(RestorationSettings {
+            enabled: true,
+            ..RestorationSettings::standard()
+        }),
+    )
+    .unwrap();
+    let mut bands = ParametricEqualizer::flat().bands();
+    bands[2].gain_centibels = -600;
+    let equalizer = ParametricEqualizer::new(bands).with_enabled(false);
+    let edited = graph.with_tone_controls(1000, 80, equalizer).unwrap();
+    let mut expected = serde_json::to_value(&graph).unwrap();
+    expected["low_cut_hertz"] = serde_json::json!(80);
+    expected["equalizer"] = serde_json::to_value(equalizer).unwrap();
+    assert_eq!(serde_json::to_value(&edited).unwrap(), expected);
+    assert_eq!(graph.low_cut_hertz(), 100);
+    assert!(edited.with_tone_controls(1000, 19, equalizer).is_err());
+    bands[2].q_hundredths = 0;
+    assert!(
+        edited
+            .with_tone_controls(1000, 0, ParametricEqualizer::new(bands).with_enabled(false))
+            .is_err()
+    );
+}

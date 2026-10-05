@@ -124,7 +124,12 @@ fn unsupported_effects_are_preserved_and_never_silently_rendered() {
                 duration,
                 0,
                 0,
-                AdjustmentEffects::new(FadeCurves::linear(), 0, 100),
+                AdjustmentEffects::new(FadeCurves::linear(), 0, 100).with_restoration(
+                    echo_domain::RestorationSettings {
+                        enabled: true,
+                        ..echo_domain::RestorationSettings::standard()
+                    },
+                ),
             )
             .unwrap();
             echo_catalog::record_adjustment_graph(tx, asset.id, graph, 1)?;

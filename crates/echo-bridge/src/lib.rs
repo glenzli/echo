@@ -73,12 +73,23 @@ mod ffi {
         size_bytes: u64,
     }
 
+    struct FfiRenderEqualizerBand {
+        enabled: bool,
+        filter_kind: u8,
+        frequency_hertz: u16,
+        q_hundredths: u16,
+        gain_centibels: i16,
+    }
+
     struct FfiRenderControls {
         trim_start_millis: u64,
         trim_end_millis: u64,
         fade_in_millis: u64,
         fade_out_millis: u64,
         gain_centibels: i16,
+        low_cut_hertz: u16,
+        equalizer_enabled: bool,
+        equalizer_bands: Vec<FfiRenderEqualizerBand>,
     }
 
     struct FfiRenderEvidence {

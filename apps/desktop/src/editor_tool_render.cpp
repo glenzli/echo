@@ -8,7 +8,9 @@
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFileInfo>
+#include <QJsonArray>
 #include <QJsonDocument>
+#include <QStringList>
 #include <QTemporaryFile>
 #include <stdexcept>
 
@@ -42,9 +44,34 @@ QJsonObject renderEditorToolJob(DesktopBackend& backend, const QJsonObject& job)
             if (controls.value("identity_timeline").toBool())
                 asset.insert("editSegments", QVariantList{});
         }
-        const auto adjustment = PlaybackAdjustmentProjection::fromAssetMap(asset);
+        auto adjustment = PlaybackAdjustmentProjection::fromAssetMap(asset);
         if (!adjustment)
             throw std::runtime_error("native adjustment projection unavailable");
+        const auto controls = job.value("controls").toObject();
+        if (controls.contains("low_cut_hertz"))
+            adjustment->low_cut_hertz =
+                static_cast<std::uint16_t>(controls.value("low_cut_hertz").toInt());
+        if (controls.value("equalizer").isObject()) {
+            const auto equalizer = controls.value("equalizer").toObject();
+            const auto bands = equalizer.value("bands").toArray();
+            if (bands.size() != static_cast<qsizetype>(echo::audio::kParametricEqualizerBandCount))
+                throw std::runtime_error("equalizer must contain exactly six bands");
+            adjustment->equalizer.enabled = equalizer.value("enabled").toBool();
+            const QStringList kinds{"bell", "low_shelf", "high_shelf", "notch"};
+            for (qsizetype index = 0; index < bands.size(); ++index) {
+                const auto band = bands[index].toObject();
+                const auto kind = kinds.indexOf(band.value("filter_kind").toString());
+                if (kind < 0)
+                    throw std::runtime_error("unknown equalizer filter kind");
+                adjustment->equalizer.bands[static_cast<std::size_t>(index)] = {
+                    band.value("enabled").toBool(),
+                    static_cast<echo::audio::EqualizerFilterKind>(kind),
+                    static_cast<std::uint16_t>(band.value("frequency_hertz").toInt()),
+                    static_cast<std::uint16_t>(band.value("q_hundredths").toInt()),
+                    static_cast<std::int16_t>(band.value("gain_centibels").toInt()),
+                };
+            }
+        }
         const auto directory = QFileInfo(job.value("destination").toString()).absolutePath();
         QTemporaryFile candidate(QDir(directory).filePath(QStringLiteral(".echo-tool-XXXXXX")));
         if (!candidate.open())

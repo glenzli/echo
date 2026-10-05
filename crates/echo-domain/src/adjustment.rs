@@ -1374,6 +1374,28 @@ impl AdjustmentGraph {
         Ok(graph)
     }
 
+    /// Changes the low-cut and equalizer intent, preserving all other saved fields.
+    ///
+    /// # Errors
+    /// Returns the complete graph validator's error for invalid tone parameters.
+    pub fn with_tone_controls(
+        &self,
+        source_duration_millis: u64,
+        low_cut_hertz: u16,
+        equalizer: ParametricEqualizer,
+    ) -> Result<Self, AdjustmentGraphError> {
+        let mut graph = self.clone();
+        graph.low_cut_hertz = low_cut_hertz;
+        graph.equalizer = equalizer;
+        graph.with_trim_and_fades(
+            source_duration_millis,
+            self.trim_start_millis,
+            self.trim_end_millis,
+            self.fade_in_millis,
+            self.fade_out_millis,
+        )
+    }
+
     /// Changes a source window and its edge fades while retaining all effects.
     /// A changed trim may replace only an identity timeline; authored segments
     /// and masks are never discarded to make the new range fit.

@@ -131,6 +131,18 @@ Qt stdio 与 CLI 在 bootstrap 前取得同一 `.editor-host.lock` OS 排他锁�
 Cargo CLI 路径保留 FFmpeg/C++ 原引擎和固定 SDK，去耦 GUI，不假装 Mac 验证等于
 Linux 验证；Linux 的实际编译、依赖、链接与进程闭环必须另记证据。
 
+### 2026-10-05：原 CLI 的共享低切与参数均衡闭环
+
+单源 CLI 在既有 preview/validate/apply、CAS/receipt、持久重开、项目交接和 WAV
+交付链中增加 Low Cut 与六段参数 EQ。参数以原有整数 Hz、Q/100、gain/100 单位
+进入共享 AudioExporter 与 effect chain；不维护第二套滤波器或简化 DSP。
+保存图只能与 identity 加当前受支持控件完全相等时由 headless 渲染，其他效果、
+曲线、遮罩或时间线继续显式拒绝，不因为 tone 编辑而被清除。EQ 是有界完整六段
+快照；遗漏保留，bypass 保留 authored 参数，禁用参数仍验证。
+新增可选字段不改变旧请求的规范字节或已完成/待恢复回执。Qt stdio 与 CLI 使用
+同一参数合同，真实合成输入的频率响应、保存重开和交付由聚焦 consumer 验证。
+能力矩阵仍在 `apps/echo-cli/README.md`；完整多轨、任意效果图和异步任务仍未暴露。
+
 ### 2026-10-04：AI 编辑的发现、预检与显式提交
 
 `--editor-stdio --capabilities` 在创建会话/读取输入前返回静态能力，声明每条命令的

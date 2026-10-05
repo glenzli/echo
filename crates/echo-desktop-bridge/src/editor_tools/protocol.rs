@@ -24,6 +24,10 @@ pub(super) enum Request {
         trim: Option<Trim>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         fades: Option<Fades>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        low_cut_hertz: Option<u16>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        equalizer: Option<Equalizer>,
     },
     Preview {
         base: Base,
@@ -34,6 +38,10 @@ pub(super) enum Request {
         trim: Option<Trim>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         fades: Option<Fades>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        low_cut_hertz: Option<u16>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        equalizer: Option<Equalizer>,
     },
     Apply {
         request_key: String,
@@ -45,6 +53,10 @@ pub(super) enum Request {
         trim: Option<Trim>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         fades: Option<Fades>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        low_cut_hertz: Option<u16>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        equalizer: Option<Equalizer>,
     },
     Export {
         request_key: String,
@@ -72,6 +84,47 @@ pub(super) struct Fades {
     pub in_millis: u64,
     pub out_millis: u64,
 }
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct EqualizerBand {
+    pub enabled: bool,
+    pub filter_kind: echo_domain::EqualizerFilterKind,
+    pub frequency_hertz: u16,
+    pub q_hundredths: u16,
+    pub gain_centibels: i16,
+}
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Equalizer {
+    pub enabled: bool,
+    pub bands: [EqualizerBand; echo_domain::PARAMETRIC_EQ_BAND_COUNT],
+}
+impl Equalizer {
+    pub(super) fn domain(self) -> echo_domain::ParametricEqualizer {
+        echo_domain::ParametricEqualizer::new(self.bands.map(|b| {
+            echo_domain::ParametricEqualizerBand::new(
+                b.enabled,
+                b.filter_kind,
+                b.frequency_hertz,
+                b.q_hundredths,
+                b.gain_centibels,
+            )
+        }))
+        .with_enabled(self.enabled)
+    }
+    pub(super) fn from_domain(value: echo_domain::ParametricEqualizer) -> Self {
+        Self {
+            enabled: value.enabled(),
+            bands: value.bands().map(|b| EqualizerBand {
+                enabled: b.enabled,
+                filter_kind: b.filter_kind,
+                frequency_hertz: b.frequency_hertz,
+                q_hundredths: b.q_hundredths,
+                gain_centibels: b.gain_centibels,
+            }),
+        }
+    }
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct RenderControls {
@@ -80,6 +133,10 @@ pub(super) struct RenderControls {
     pub fade_in_millis: u64,
     pub fade_out_millis: u64,
     pub identity_timeline: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub low_cut_hertz: Option<u16>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub equalizer: Option<Equalizer>,
 }
 pub(super) const MAX_TIMEOUT_MS: u32 = 30000;
 pub(super) const fn default_timeout() -> u32 {
@@ -91,6 +148,8 @@ pub(super) fn capabilities() -> Value {
         "gain_centibels":{"type":"integer","minimum":echo_domain::MIN_GAIN_CENTIBELS,"maximum":echo_domain::MAX_GAIN_CENTIBELS,"unit":"centibels","meaning":"absolute_gain","integer_units_per_decibel":100,"decibel_example":{"gain_centibels":-600,"decibels":-6}},
         "trim":{"type":"object","required":["start_millis","end_millis"],"value_type":"nonnegative_integer","coordinates":"absolute_original_milliseconds","constraint":"start < end <= source_duration_millis","omitted":"preserve_saved","context":"snapshot.edit_context"},
         "fades":{"type":"object","required":["in_millis","out_millis"],"value_type":"nonnegative_integer","unit":"milliseconds","constraint":"in_millis + out_millis <= trim.end_millis - trim.start_millis","omitted":"preserve_saved","curves":"preserve_saved"},
+        "low_cut_hertz":{"type":"integer","allowed":[0,{"minimum":echo_domain::MIN_LOW_CUT_HERTZ,"maximum":echo_domain::MAX_LOW_CUT_HERTZ}],"unit":"hertz","zero":"bypass","omitted":"preserve_saved"},
+        "equalizer":{"type":"object","required":["enabled","bands"],"replacement":"complete_six_band_snapshot","omitted":"preserve_saved","band_count":echo_domain::PARAMETRIC_EQ_BAND_COUNT,"band_required":["enabled","filter_kind","frequency_hertz","q_hundredths","gain_centibels"],"filter_kinds":["bell","low_shelf","high_shelf","notch"],"frequency_hertz_range":[echo_domain::MIN_EQ_FREQUENCY_HERTZ,echo_domain::MAX_EQ_FREQUENCY_HERTZ],"q_hundredths_range":[echo_domain::MIN_EQ_Q_HUNDREDTHS,echo_domain::MAX_EQ_Q_HUNDREDTHS],"gain_centibels_range":[echo_domain::MIN_EQ_GAIN_CENTIBELS,echo_domain::MAX_EQ_GAIN_CENTIBELS],"integer_gain_units_per_decibel":100,"integer_q_units_per_q":100,"disabled_parameters":"still_validated","unknown_or_duplicate_fields":"rejected"},
         "request_key":{"type":"string","pattern":"^[A-Za-z0-9_-]{1,96}$","retry":"same_session_and_exact_request"},
         "timeout_ms":{"type":"integer","minimum":1,"maximum":MAX_TIMEOUT_MS,"default":default_timeout(),"scope":"cooperative_render_deadline"},
         "expected_graph_hash_blake3":{"type":"string","pattern":"^[0-9a-f]{64}$","source":"validate_or_preview.proposed_graph_hash_blake3","omitted":"legacy_apply_without_review_guard"},
@@ -99,15 +158,15 @@ pub(super) fn capabilities() -> Value {
     let command_contracts = json!({
         "capabilities":{"required":["command"],"optional":[],"effect":"read_only"},
         "snapshot":{"required":["command"],"optional":[],"effect":"read_only"},
-        "validate":{"required":["command","base","gain_centibels"],"optional":["trim","fades"],"effect":"read_only","render_checked":false},
-        "preview":{"required":["command","base","gain_centibels"],"optional":["trim","fades","timeout_ms"],"effect":"rebuildable_audio_cache","authored_revision_appended":false},
-        "apply":{"required":["command","request_key","base","gain_centibels"],"optional":["trim","fades","expected_graph_hash_blake3"],"effect":"saved_revision_and_receipt","render_checked":false},
+        "validate":{"required":["command","base","gain_centibels"],"optional":["trim","fades","low_cut_hertz","equalizer"],"effect":"read_only","render_checked":false},
+        "preview":{"required":["command","base","gain_centibels"],"optional":["trim","fades","low_cut_hertz","equalizer","timeout_ms"],"effect":"rebuildable_audio_cache","authored_revision_appended":false},
+        "apply":{"required":["command","request_key","base","gain_centibels"],"optional":["trim","fades","low_cut_hertz","equalizer","expected_graph_hash_blake3"],"effect":"saved_revision_and_receipt","render_checked":false},
         "export":{"required":["command","request_key","base","destination"],"optional":["timeout_ms"],"effect":"new_wav_and_receipt"},
         "handoff":{"required":["command","request_key","base","destination"],"optional":[],"effect":"new_echo_project_and_receipt"},
         "quit":{"required":["command"],"optional":[],"effect":"close_process_preserve_session"}
     });
     json!({"schema_version":1,"ok":true,"command":"capabilities","operations":["snapshot","validate","preview","apply","export","handoff","quit"],
-        "operation_scope":"single_source_gain_trim_fades","optional_edit_fields":["trim","fades"],"trim_coordinates":"absolute_original_milliseconds","fade_unit":"milliseconds","fade_curves":"preserve_saved","trim_timeline_scope":"identity_only","gain_unit":"centibels","gain_range":[echo_domain::MIN_GAIN_CENTIBELS,echo_domain::MAX_GAIN_CENTIBELS],
+        "operation_scope":"single_source_gain_trim_fades_low_cut_equalizer","optional_edit_fields":["trim","fades","low_cut_hertz","equalizer"],"trim_coordinates":"absolute_original_milliseconds","fade_unit":"milliseconds","fade_curves":"preserve_saved","trim_timeline_scope":"identity_only","gain_unit":"centibels","gain_range":[echo_domain::MIN_GAIN_CENTIBELS,echo_domain::MAX_GAIN_CENTIBELS],
         "session_owner":"exclusive_tool_process","project_input":"pinned_saved_single_source_project","project_input_identity":"blake3_exact_file_bytes","project_input_adoption":"new_tool_session","state_scope":"saved_private_session","gui_drafts":"unavailable","resume_storage":"quiescent_rollback_journal","hot_journal_recovery":"unsupported",
         "idempotency":"durable_request_key_and_canonical_request_hash","export_policy":"new_file_only","handoff_policy":"independent_saved_project_copy_new_file_only","handoff_cancellation":"not_supported",
         "render_spec":{"format":"wav_pcm24","sample_rate":48000,"channels":2},

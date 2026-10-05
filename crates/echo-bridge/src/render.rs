@@ -9,7 +9,18 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// Initial headless projection: identity processing plus source trim/gain/fades.
+/// One engine equalizer band in stable integer units. Filter kinds are
+/// 0 bell, 1 low shelf, 2 high shelf and 3 notch; the engine owns coefficients.
+#[derive(Debug, Clone, Copy)]
+pub struct EqualizerBand {
+    pub enabled: bool,
+    pub filter_kind: u8,
+    pub frequency_hertz: u16,
+    pub q_hundredths: u16,
+    pub gain_centibels: i16,
+}
+
+/// Headless projection over the default graph: source controls and native tone DSP.
 #[derive(Debug, Clone, Copy)]
 pub struct RenderControls {
     pub trim_start_millis: u64,
@@ -17,6 +28,9 @@ pub struct RenderControls {
     pub fade_in_millis: u64,
     pub fade_out_millis: u64,
     pub gain_centibels: i16,
+    pub low_cut_hertz: u16,
+    pub equalizer_enabled: bool,
+    pub equalizer_bands: [EqualizerBand; 6],
 }
 
 /// Measurements of the encoded candidate, not a publication receipt.
@@ -71,6 +85,13 @@ pub fn candidate(
     if !output.is_absolute()
         || !(1..=30_000).contains(&timeout_ms)
         || !(-2400..=1200).contains(&controls.gain_centibels)
+        || (controls.low_cut_hertz != 0 && !(20..=240).contains(&controls.low_cut_hertz))
+        || controls.equalizer_bands.iter().any(|b| {
+            b.filter_kind > 3
+                || !(20..=20_000).contains(&b.frequency_hertz)
+                || !(10..=2_000).contains(&b.q_hundredths)
+                || !(-1200..=1200).contains(&b.gain_centibels)
+        })
         || controls.fade_in_millis > duration
         || controls.fade_out_millis > duration - controls.fade_in_millis
     {
@@ -99,6 +120,19 @@ pub fn candidate(
                 fade_in_millis: controls.fade_in_millis,
                 fade_out_millis: controls.fade_out_millis,
                 gain_centibels: controls.gain_centibels,
+                low_cut_hertz: controls.low_cut_hertz,
+                equalizer_enabled: controls.equalizer_enabled,
+                equalizer_bands: controls
+                    .equalizer_bands
+                    .iter()
+                    .map(|b| ffi::FfiRenderEqualizerBand {
+                        enabled: b.enabled,
+                        filter_kind: b.filter_kind,
+                        frequency_hertz: b.frequency_hertz,
+                        q_hundredths: b.q_hundredths,
+                        gain_centibels: b.gain_centibels,
+                    })
+                    .collect(),
             },
             &mut sink,
             comment,

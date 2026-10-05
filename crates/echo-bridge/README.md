@@ -13,8 +13,10 @@ points:
   the canonical mono mixdown;
 - `probe` (in the facade) owns container/stream metadata inspection;
 - [`src/render.rs`](src/render.rs) owns an exclusive candidate sink and cooperative
-  deadline for the existing `AudioExporter` through `render_bridge.cpp`. Its first
-  control projection is gain/trim/linear-fades over the default graph. The caller
+  deadline for the existing `AudioExporter` through `render_bridge.cpp`. Its
+  control projection is gain/trim/linear-fades plus low cut and six-band EQ over
+  the default graph. Stable integer tone parameters enter the existing native
+  filters; this adapter owns no DSP coefficients. The caller
   owns complete-graph admission, Catalog semantics and no-clobber publication.
 
 On the native side, the public shim lives in

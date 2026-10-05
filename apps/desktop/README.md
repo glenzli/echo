@@ -536,8 +536,9 @@ Echo --editor-stdio --project /absolute/path/human-saved.echo --project-hash EXA
 The standalone `--capabilities` mode emits one capabilities object and exits
 without importing audio or creating a session. Other startup modes emit one
 `ready` object with a typed `snapshot`, then one JSON response per line. `capabilities`, `snapshot`, and `quit` take only `command`. `preview` takes
-`base`, `gain_centibels`, optional `trim`/`fades` and optional `timeout_ms`; `apply`
-takes `request_key`, `base`, `gain_centibels` and optional `trim`/`fades`; `export` takes `request_key`, `base`, absolute
+`base`, `gain_centibels`, optional `trim`/`fades`, `low_cut_hertz`/`equalizer` and
+optional `timeout_ms`; `apply` takes `request_key`, `base`, `gain_centibels` and
+the same optional edit controls; `export` takes `request_key`, `base`, absolute
 `destination` ending in `.wav`, and optional `timeout_ms`. Copy the complete
 snapshot `base`: session ID, asset ID, source BLAKE3, adjustment revision and full
 graph BLAKE3. Gain is absolute, -2400 through 1200 centibels. Unknown/duplicate
@@ -553,7 +554,7 @@ of the dedicated `IndependentEditor-Tools` home at the current Catalog schema an
 or observes GUI drafts. Each snapshot/new mutation checks the actual private
 source bytes; render completion checks again. The tool home is a sibling of GUI recovery storage, so GUI clean-close cannot
 delete its receipts. Normal exit keeps the session and
-receipts. The saved single-source contract supports absolute gain with optional source trim and edge fades.
+receipts. The saved single-source contract supports absolute gain with optional source trim, edge fades, low cut and six-band EQ.
 
 `trim` is `{"start_millis":600,"end_millis":3400}` in absolute **Original**
 coordinates, independent of the current trim and the source sample rate. `fades`
@@ -722,7 +723,8 @@ other effects can further restrict edits: always validate the complete proposal.
 The fade-sum limit shown applies to the **current** trim; submit new trim/fades
 together when changing both. Omitted controls preserve their saved values.
 
-`validate` accepts `base`, `gain_centibels` and optional `trim`/`fades`. It checks
+`validate` accepts `base`, `gain_centibels` and optional `trim`/`fades`,
+`low_cut_hertz` and `equalizer`. It checks
 the actual Original bytes, complete base, pending publication and the same graph
 constraints as preview/apply, then returns `controls`,
 `proposed_graph_hash_blake3`, `planned_output_duration_millis`,
@@ -782,3 +784,12 @@ python3 -B scripts/test_editor_stdio_ai_flow.py --app /path/to/Echo --output /em
 It uses isolated offscreen Qt profiles and the production native renderer, with
 inference disabled. It does not test physical devices, Shape acceptance or model
 quality and makes no performance benchmark claim.
+
+
+The shared stdio tool also supports reviewed low-cut and complete six-band EQ
+edits. Both Qt and CLI job adapters project these parameters into the existing
+AudioExporter adjustment, including proposals that differ from the saved graph.
+Snapshots expose the saved tone controls; omission preserves them. Hz, Q/100 and
+gain/100 units and the strict six-band schema are documented in the
+[CLI contract](../echo-cli/README.md#headless-editing). This adds no GUI draft
+attachment or inference path and leaves other native effects under their owners.

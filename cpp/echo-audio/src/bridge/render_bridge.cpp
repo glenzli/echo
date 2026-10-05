@@ -26,14 +26,30 @@ FfiRenderEvidence render_audio_bridge(
     RenderSink& sink,
     rust::Str comment
 ) {
-    // The Rust service admits only the complete default graph plus these
-    // controls. Advanced saved graphs are rejected before reaching this shim.
+    // The Rust service admits the complete default graph plus these controls.
+    // Unsupported saved fields are rejected before reaching this shim.
     audio::PlaybackAdjustment adjustment;
     adjustment.trim_start_millis = controls.trim_start_millis;
     adjustment.trim_end_millis = controls.trim_end_millis;
     adjustment.fade_in_millis = controls.fade_in_millis;
     adjustment.fade_out_millis = controls.fade_out_millis;
     adjustment.gain_centibels = controls.gain_centibels;
+    adjustment.low_cut_hertz = controls.low_cut_hertz;
+    if (controls.equalizer_bands.size() != audio::kParametricEqualizerBandCount)
+        throw std::runtime_error("equalizer must contain exactly six bands");
+    adjustment.equalizer.enabled = controls.equalizer_enabled;
+    for (std::size_t index = 0; index < audio::kParametricEqualizerBandCount; ++index) {
+        const auto& band = controls.equalizer_bands[index];
+        if (band.filter_kind > 3)
+            throw std::runtime_error("unknown equalizer filter kind");
+        adjustment.equalizer.bands[index] = {
+            band.enabled,
+            static_cast<audio::EqualizerFilterKind>(band.filter_kind),
+            band.frequency_hertz,
+            band.q_hundredths,
+            band.gain_centibels,
+        };
+    }
     HostSink destination(sink);
     audio::OfflineRenderCallbacks callbacks;
     callbacks.cancelled = [&] { return sink.expired(); };

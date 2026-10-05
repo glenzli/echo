@@ -1,7 +1,7 @@
 # Echo CLI
 
-This is the original Echo application's operator CLI. Its first headless editing
-slice shares the existing private editor session, complete saved AdjustmentGraph,
+This is the original Echo application's operator CLI. Its headless editing
+service shares the existing private editor session, complete saved AdjustmentGraph,
 CAS/receipt and export-publication services. Audio is rendered by the same native
 `AudioExporter` as the desktop. It does not yet expose the full desktop product.
 
@@ -10,8 +10,8 @@ CAS/receipt and export-publication services. Audio is rendered by the same nativ
 | Desktop responsibility | Current CLI entry | Boundary / remaining gap |
 | --- | --- | --- |
 | Probe and waveform | `probe FILE --json`, `waveform CACHE FILE` | Real native decode; waveform's existing output is human-readable |
-| Single-source editing | `edit run` → `snapshot`, `validate`, `preview`, `apply` | Gain, source trim, linear fades; complete saved graph is preserved |
-| Advanced CPU DSP, effect masks, authored timeline, spectral working copies | Saved snapshots, validation, apply and handoff preserve them | New CLI rendering returns `unsupported_graph`; full native graph projection is pending |
+| Single-source editing | `edit run` → `snapshot`, `validate`, `preview`, `apply` | Gain, source trim, linear fades, low cut and six-band parametric EQ; complete saved graph is preserved |
+| Restoration, dynamics, space/VFX, effect masks, authored timeline, spectral working copies | Saved snapshots, validation, apply and handoff preserve them | New CLI rendering returns `unsupported_graph`; full native graph projection is pending |
 | Saved versions | CAS base + atomic append/receipt; resume same session | Known-control reversal can append another edit; arbitrary history listing/restore is pending |
 | Independent projects | New audio session; pinned `.echo` intake; `handoff` | Single-source saved projects; live GUI stores/drafts and assemblies cannot be attached |
 | Export | `export` | New WAV PCM24, 48000 Hz, stereo; verified candidate and durable publication recovery |
@@ -65,11 +65,47 @@ are handled by Clap before this protocol starts.
    the complete saved graph but does not promise the headless renderer supports it.
 3. Review the preview, then send `apply` with a fresh `request_key`, the same base
    and controls, and optional `expected_graph_hash_blake3` copied from validation
-   or preview. This guards against changing parameters after review. Apply is an
+   or preview. This guards against changing parameters, including low cut/EQ, after review. Apply is an
    explicit saved revision; it does not render.
 4. Exit and resume if desired. Send `export` with the saved base, a fresh key and
    an absolute new `.wav` destination. Use `handoff` with a new `.echo` destination
    to create a saved project that the GUI can open independently.
+
+Low cut and EQ are optional on `validate`, `preview` and `apply`, and are
+rendered from the saved graph on `export`. `low_cut_hertz` is an integer: `0`
+bypasses it, and `20..240` enables the engine's second-order high-pass filter.
+Omitting it preserves the saved value.
+
+`equalizer` replaces one complete six-band snapshot: `{ "enabled": true,
+"bands": [...] }`. Copy the current value from
+`snapshot.edit_context.current_controls.equalizer`, then modify the desired band.
+Every band requires `enabled`, `filter_kind` (`bell`, `low_shelf`, `high_shelf`
+or `notch`), `frequency_hertz` (`20..20000`), `q_hundredths` (`10..2000`) and
+`gain_centibels` (`-1200..1200`). The gain scale is 100 integer units per dB,
+and Q is `q_hundredths / 100`. Band order is stable. Disabling the EQ bypasses
+processing while retaining its parameters; even disabled parameters are validated.
+Omitting EQ preserves the entire saved snapshot. Unknown/duplicate nested fields
+and any band count other than six are rejected atomically.
+
+For example, with `snapshot` set to the service's `ready.snapshot`, construct a
+preview request that removes rumble and reduces the existing 1 kHz bell by 6 dB:
+
+```python
+import copy, json
+equalizer = copy.deepcopy(snapshot["edit_context"]["current_controls"]["equalizer"])
+equalizer["enabled"] = True
+equalizer["bands"][2].update(enabled=True, filter_kind="bell",
+                            frequency_hertz=1000, q_hundredths=100, gain_centibels=-600)
+request = {"command": "preview", "base": snapshot["base"],
+           "gain_centibels": snapshot["edit_context"]["current_controls"]["gain_centibels"],
+           "low_cut_hertz": 80, "equalizer": equalizer}
+line = json.dumps(request) + "\n"  # send this line to the service's stdin
+```
+
+Review the returned audio. To save, send the same controls with `command=apply`,
+a fresh `request_key` and the preview's `proposed_graph_hash_blake3` as
+`expected_graph_hash_blake3`; then export using the saved base. This path uses
+the existing native filters and effect chain, with no inference job.
 
 ```json
 {"command":"snapshot"}
@@ -97,7 +133,7 @@ the existing publication owner and linked without replacement. Original-path,
 symlink and hard-link protection resolves project-relative media against the
 project root. No GUI dependency, second SQLite writer or copied DSP implementation
 is introduced. Complex saved graphs are rejected before a new render, not stripped
-to fit this first native projection; completed/prepared receipt replay still works.
+to fit the supported native projection; completed/prepared receipt replay still works.
 
 ## Build and validation
 
@@ -128,7 +164,19 @@ to test both lock directions and compare actual Qt/CLI PCM. Optional `--gui`
 plus `--blake3-command PATH` exercises isolated offscreen human-save-return.
 `--performance` adds three bounded 60-second synthetic preview samples; it is
 opt-in and does not establish production throughput. Unit tests adjacent to the
-new service also cover unsupported-effect rejection without Catalog changes.
+service also cover unsupported-effect rejection without Catalog changes. The
+focused tone consumer below checks actual frequency response for low cut and all
+four EQ shapes, bypass, reviewed edits, persistence/restart, exact receipts,
+deadline cleanup, publication recovery, original aliases and saved-project return:
+
+```sh
+python3 scripts/test_headless_tone.py \
+  --cli ../.echo-local-target/cli/debug/echo-cli --output /absolute/new-tone-evidence
+```
+
+Optional `--desktop-app PATH` compares actual Qt stdio and CLI PCM from the same
+synthetic source and complete tone intent; it starts no GUI window or device.
+It is a contract check, not a performance benchmark.
 
 Mac and Linux executions are separate evidence. Do not claim Linux portability,
 full desktop coverage or a passing build merely from this source-level design.

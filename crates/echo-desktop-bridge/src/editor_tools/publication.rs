@@ -238,7 +238,14 @@ pub(super) fn finish(
         in_millis: c.fade_in_millis,
         out_millis: c.fade_out_millis,
     });
-    let graph = adjusted_graph(&snapshot, job.gain_centibels, trim.as_ref(), fades.as_ref())?;
+    let graph = adjusted_graph(
+        &snapshot,
+        job.gain_centibels,
+        trim.as_ref(),
+        fades.as_ref(),
+        job.controls.as_ref().and_then(|c| c.low_cut_hertz),
+        job.controls.as_ref().and_then(|c| c.equalizer.as_ref()),
+    )?;
     if job
         .controls
         .as_ref()
