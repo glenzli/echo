@@ -143,6 +143,25 @@ Linux 验证；Linux 的实际编译、依赖、链接与进程闭环必须另�
 同一参数合同，真实合成输入的频率响应、保存重开和交付由聚焦 consumer 验证。
 能力矩阵仍在 `apps/echo-cli/README.md`；完整多轨、任意效果图和异步任务仍未暴露。
 
+### 2026-10-05：原 CLI 的共享交付规格闭环
+
+原 CLI 与 Qt stdio 的 saved-state `export` 复用现有 `AudioExportProfile`／
+`AudioExporter` 六格式交付 owner，严格可选 profile 接入真实编码器发现、输出重采样／
+单双声道、格式精度、有损码率、候选核验与 Catalog 来源记录。缺失编码器在候选／receipt
+创建前返回 `encoder_unavailable`；发现仅声明 linked FFmpeg encoder presence，不冒充完整
+平台验证。预览仍为 48 kHz 双声道 PCM24 WAV，交付选项不改变保存图或 DSP 精度。
+有损帧数／响度／峰值描述编码前交付 PCM，容器 priming／padding 仅有界容忍。
+
+profile 与请求身份、待发布 job 一同持久化；省略字段保留旧 canonical request bytes。
+旧 prepared/completed receipt 沿现有恢复 owner 重放，不要求重新具备编码器。
+发布前探测实际 codec／container／rate／channels／lossless bit depth，再沿原 no-clobber、
+Original 别名保护与 CAS／provenance／receipt 原子边界交付，不新增 SQLite 业务入口。
+三秒确定合成信号覆盖所有可用格式、采样率、有损码率、原件保护、取消清理、非默认规格
+发布失败后重启恢复，以及 Qt／CLI 实际样本对比；这不是吞吐、长文件或平台认证。
+Qt PCM16 实测暴露既有 JSON 浮点解析使首次／重放收据峰值相差 1 ULP，shared bridge
+启用 float_roundtrip 保持原始测量值重放精确；不改请求字段、旧哈希或存储 schema。
+
+
 ### 2026-10-04：AI 编辑的发现、预检与显式提交
 
 `--editor-stdio --capabilities` 在创建会话/读取输入前返回静态能力，声明每条命令的

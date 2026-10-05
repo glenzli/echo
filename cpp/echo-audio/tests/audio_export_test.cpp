@@ -164,6 +164,10 @@ int main(int argc, char** argv) {
                 profile.memory_place = "外婆家阳台";
                 profile.memory_time = "大约 2020 年夏天";
             }
+            if (!profile.encoder_available()) {
+                std::cout << format << " encoder unavailable; profile skipped\n";
+                continue;
+            }
             MemorySink sink;
             const auto result =
                 echo::audio::AudioExporter::render(source.string(), {}, sink, profile, {}, comment);
@@ -183,6 +187,7 @@ int main(int argc, char** argv) {
             assert(probe.sample_rate == rate);
             assert(probe.channel_count == profile.channels);
             assert(probe.has_audio);
+            assert(probe.bit_depth == profile.bit_depth());
             bool metadata = false;
             for (const auto& entry : probe.metadata)
                 if (entry.key == "comment") {

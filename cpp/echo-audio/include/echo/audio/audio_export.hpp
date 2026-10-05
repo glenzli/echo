@@ -17,6 +17,7 @@ struct AudioExportProfile {
     std::string memory_place;
     std::string memory_time;
     void validate() const;
+    [[nodiscard]] bool encoder_available() const;
     std::string extension() const;
     std::uint16_t bit_depth() const;
 };

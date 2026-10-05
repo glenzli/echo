@@ -41,32 +41,25 @@ pub(super) fn new_destination(
         .to_string_lossy()
         .into_owned())
 }
-fn check_audio(path: &Path, evidence: &AudioEvidence) -> Result<String> {
+fn check_audio(path: &Path, evidence: &AudioEvidence, profile: &DeliveryProfile) -> Result<String> {
+    profile.validate(false)?;
     let metadata = fs::symlink_metadata(path).map_err(failure)?;
     if !metadata.is_file()
         || metadata.len() != evidence.size_bytes
-        || evidence.sample_rate != 48000
-        || evidence.channel_count != 2
-        || evidence.bit_depth != 24
+        || evidence.sample_rate != profile.sample_rate
+        || evidence.channel_count != profile.channels
+        || evidence.bit_depth != profile.format.bit_depth()
         || evidence.frame_count == 0
         || !evidence.integrated_lufs.is_finite()
         || !evidence.true_peak_dbtp.is_finite()
     {
-        return Err(failure("candidate does not match native WAV evidence"));
+        return Err(failure("candidate does not match native delivery evidence"));
     }
     fs::File::open(path)
         .and_then(|f| f.sync_all())
         .map_err(failure)?;
     let probe = echo_bridge::probe(path).map_err(|e| failure(e.message))?;
-    if !probe.has_audio
-        || probe.sample_rate != 48000
-        || probe.channel_count != 2
-        || !probe.container_format.contains("wav")
-        || probe
-            .duration_millis
-            .abs_diff(evidence.frame_count.saturating_mul(1000) / 48000)
-            > 1
-    {
+    if !profile.matches_probe(&probe, evidence.frame_count) {
         return Err(failure("candidate probe does not match native render"));
     }
     Ok(echo_core::hash_file(path).map_err(failure)?.to_string())
@@ -110,8 +103,11 @@ fn partial(pending: &PendingExport, published: bool, message: impl std::fmt::Dis
 }
 fn finalize(session: &LibrarySession, pending: &PendingExport) -> Result<Value> {
     validate_job(session, &pending.job)?;
-    if check_audio(Path::new(&pending.job.destination), &pending.evidence)?
-        != pending.candidate_hash_blake3
+    if check_audio(
+        Path::new(&pending.job.destination),
+        &pending.evidence,
+        &pending.job.profile.clone().unwrap_or_default(),
+    )? != pending.candidate_hash_blake3
     {
         return Err(failure("published file changed"));
     }
@@ -121,7 +117,7 @@ fn finalize(session: &LibrarySession, pending: &PendingExport) -> Result<Value> 
         &job.base.asset_id,
         job.base.adjustment_revision,
         &job.destination,
-        "wav_pcm24",
+        job.profile.clone().unwrap_or_default().format.name(),
         e.sample_rate,
         e.channel_count,
         e.bit_depth,
@@ -138,7 +134,7 @@ fn finalize(session: &LibrarySession, pending: &PendingExport) -> Result<Value> 
         check_base(&stored_snapshot(tx,root(session)?)?.base,&job.base)?;
         LibrarySession::verify_export_disclosure(tx,&job.base.asset_id,0,&e.source_disclosure_comment)?;
         let export=echo_catalog::record_render_export(tx,&record)?;
-        let value=json!({"schema_version":1,"ok":true,"command":"export","status":"published","request_key":key,"request_hash":job.request_hash,"base":job.base,"export_id":export.id,"output_path":job.destination,"output_hash_blake3":pending.candidate_hash_blake3,"audio":e});
+        let value=json!({"schema_version":1,"ok":true,"command":"export","status":"published","request_key":key,"request_hash":job.request_hash,"base":job.base,"export_id":export.id,"output_path":job.destination,"output_hash_blake3":pending.candidate_hash_blake3,"profile":job.profile.clone().unwrap_or_default(),"audio":e});
         store(tx,key,&job.request_hash,&value)?;
         echo_catalog::set_editor_tool_pending_export(tx,None)?;
         Ok(value)
@@ -149,7 +145,12 @@ fn publish(session: &LibrarySession, pending: &PendingExport, deadline: Option<I
     let destination = Path::new(&pending.job.destination);
     let mut published = same_file_identity(candidate, destination);
     let result = (|| -> Result<Value> {
-        if check_audio(candidate, &pending.evidence)? != pending.candidate_hash_blake3 {
+        if check_audio(
+            candidate,
+            &pending.evidence,
+            &pending.job.profile.clone().unwrap_or_default(),
+        )? != pending.candidate_hash_blake3
+        {
             return Err(failure("prepared candidate changed"));
         }
         validate_job(session, &pending.job)?;
@@ -258,7 +259,11 @@ pub(super) fn finish(
     if evidence.source_disclosure_comment != job.source_disclosure_comment {
         return Err(failure("native disclosure mismatch"));
     }
-    let hash = check_audio(candidate, &evidence)?;
+    let hash = check_audio(
+        candidate,
+        &evidence,
+        &job.profile.clone().unwrap_or_default(),
+    )?;
     if Instant::now() >= deadline {
         return Err(failure(
             "[render_cancelled] render deadline elapsed before publication",

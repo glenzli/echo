@@ -12,9 +12,11 @@
 /// engine headers.
 namespace echo::bridge {
 
+[[nodiscard]] bool render_profile_available_bridge(const FfiRenderProfile& profile);
 [[nodiscard]] FfiRenderEvidence render_audio_bridge(
     rust::Str source,
     const FfiRenderControls& controls,
+    const FfiRenderProfile& profile,
     RenderSink& sink,
     rust::Str comment
 );

@@ -22,6 +22,7 @@ FfiAudioProbe probe_audio(rust::Str path) {
     wire.container_format = result.container_format;
     wire.sample_rate = result.sample_rate;
     wire.channel_count = result.channel_count;
+    wire.bit_depth = result.bit_depth;
     wire.duration_millis = result.duration_millis;
     wire.recorded_at_millis = result.recorded_at_millis;
     wire.metadata.reserve(result.metadata.size());

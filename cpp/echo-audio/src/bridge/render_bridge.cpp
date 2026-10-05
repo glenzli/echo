@@ -5,6 +5,14 @@
 
 namespace echo::bridge {
 namespace {
+audio::AudioExportProfile export_profile(const FfiRenderProfile& profile) {
+    return {
+        .format = std::string(profile.format),
+        .sample_rate = profile.sample_rate,
+        .channels = profile.channels,
+        .bitrate_kbps = profile.bitrate_kbps
+    };
+}
 class HostSink final : public audio::RenderByteSink {
   public:
     explicit HostSink(RenderSink& sink) : sink_(sink) {}
@@ -20,9 +28,14 @@ class HostSink final : public audio::RenderByteSink {
 };
 } // namespace
 
+bool render_profile_available_bridge(const FfiRenderProfile& profile) {
+    return export_profile(profile).encoder_available();
+}
+
 FfiRenderEvidence render_audio_bridge(
     rust::Str source,
     const FfiRenderControls& controls,
+    const FfiRenderProfile& profile,
     RenderSink& sink,
     rust::Str comment
 ) {
@@ -60,7 +73,7 @@ FfiRenderEvidence render_audio_bridge(
             std::string(source),
             adjustment,
             destination,
-            {},
+            export_profile(profile),
             callbacks,
             std::string(comment)
         );

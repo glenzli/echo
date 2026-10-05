@@ -122,7 +122,7 @@ context and read-only `validate` through its existing complete graph constructor
 The optional apply review hash checks that constructor's result before its usual
 atomic CAS/receipt transaction. `publication.rs` derives the preview graph hash
 from the verified snapshot and actual native-job controls; the existing export
-receipt schema and pending-recovery serialization remain unchanged.
+receipt schema and pending-recovery serialization retain legacy compatibility.
 
 
 [`headless_editor.rs`](src/headless_editor.rs) is the public Rust host for
@@ -137,3 +137,25 @@ The narrower headless render capability is explicit and does not change Qt's
 full graph projection. The older `editor_commands` inspection contract remains
 read-only; `edit capabilities` adds a separate `headless` contract.
 See the [CLI coverage matrix](../../apps/echo-cli/README.md) for current gaps.
+
+
+[`editor_tools/delivery.rs`](src/editor_tools/delivery.rs) owns strict export-only
+profiles, linked encoder discovery and actual probe verification. It delegates
+settings validation/encoder selection to native `AudioExportProfile` and rendering
+to `AudioExporter`; it adds no Catalog or DSP owner. Format-derived precision,
+rate/channels and lossy padding policy accompany the profile in the existing
+RenderJob and pending receipt. Omitted profiles serialize exactly as legacy jobs
+and requests. Recovery validates saved options and the file without requiring an
+encoder to reappear; completed receipts return before rendering/readiness checks.
+Preview remains canonical. `publication.rs` verifies actual codec/container and
+bit depth before no-clobber publication and retains the existing Original, inode,
+CAS and atomic provenance/receipt rules. See the CLI delivery example and bounded
+real consumer in [`scripts/test_headless_delivery.py`](../../scripts/test_headless_delivery.py).
+
+
+The bridge enables serde_json's `float_roundtrip` parsing for durable JSON receipts.
+This preserves native f32 meter values promoted to JSON f64 through Catalog reloads;
+the actual Qt PCM16 path exposed a one-ULP replay drift without it. It changes no
+request fields or stored schema. Adjacent receipt tests compare the original
+payload exactly both immediately and after reopening; the real delivery consumer
+also requires exact keyed responses rather than accepting a numeric tolerance.

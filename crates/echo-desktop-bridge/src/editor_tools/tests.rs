@@ -234,6 +234,9 @@ fn legacy_request_hash_bytes_are_stable_when_optional_controls_are_absent() {
         format!(
             r#"{{"command":"preview","base":{base},"gain_centibels":-600,"timeout_ms":30000}}"#
         ),
+        format!(
+            r#"{{"command":"export","request_key":"first","base":{base},"destination":"/tmp/export.wav","timeout_ms":30000}}"#
+        ),
     ] {
         let parsed: Request = serde_json::from_str(&old).unwrap();
         assert_eq!(serde_json::to_string(&parsed).unwrap(), old);
@@ -549,4 +552,91 @@ fn nested_equalizer_fields_are_strict_and_invalid_edits_are_atomic() {
     assert_eq!(f.send(bad)["ok"], false);
     assert_eq!(f.snapshot(), before);
     assert_eq!(f.send(valid)["ok"], true);
+}
+
+#[test]
+fn invalid_profiles_and_preview_delivery_fields_leave_state_untouched() {
+    let f = Fixture::new();
+    let before = f.snapshot();
+    let catalog = fs::read(f.root.join("catalog.sqlite")).unwrap();
+    for profile in [
+        json!({"format":"mp3","sample_rate":96000}),
+        json!({"format":"flac24","bitrate_kbps":192}),
+        json!({"format":"wav_pcm24","channels":0}),
+        json!({"format":"aac_m4a","bitrate_kbps":127}),
+        json!({"format":"unknown"}),
+    ] {
+        let result = f.send(json!({"command":"export","request_key":"invalid-profile","base":before["base"],"destination":f.directory.join("new.wav"),"profile":profile}));
+        assert_eq!(result["ok"], false, "{result}");
+    }
+    let wrong_extension = f.send(json!({"command":"export","request_key":"wrong-extension","base":before["base"],"destination":f.directory.join("new.mp3"),"profile":{"format":"wav_pcm24"}}));
+    assert_eq!(wrong_extension["ok"], false);
+    let preview = f.send(json!({"command":"preview","base":before["base"],"gain_centibels":0,"profile":{"format":"mp3"}}));
+    assert_eq!(preview["ok"], false);
+    assert_eq!(f.snapshot()["base"], before["base"]);
+    assert_eq!(fs::read(f.root.join("catalog.sqlite")).unwrap(), catalog);
+    assert!(!f.root.join("cache/tool-previews").exists());
+    assert!(!f.directory.join("new.wav").exists());
+}
+
+#[test]
+fn forged_native_precision_is_rejected_before_receipt_or_publication() {
+    let f = Fixture::new();
+    let base = f.snapshot()["base"].clone();
+    let destination = f.directory.join("precision.wav");
+    let export = json!({"command":"export","request_key":"precision","base":base,"destination":destination,"profile":{"format":"wav_pcm24"}});
+    let job = f.send(export)["internal_render_job"].clone();
+    assert!(job.is_object(), "{job}");
+    let candidate = f.directory.join(".echo-tool-forged-precision.wav");
+    let bytes = wav(16, 2);
+    fs::write(&candidate, &bytes).unwrap();
+    let evidence = json!({"sample_rate":48000,"channel_count":2,"bit_depth":24,"frame_count":4800,"size_bytes":bytes.len(),"integrated_lufs":-70.0,"true_peak_dbtp":-70.0,"source_disclosure_comment":job["source_disclosure_comment"]});
+    assert!(
+        publication::finish(
+            &f.session,
+            &job.to_string(),
+            candidate.to_str().unwrap(),
+            &evidence.to_string(),
+            30000
+        )
+        .is_err()
+    );
+    assert!(!destination.exists());
+    assert_eq!(fs::read(&candidate).unwrap(), bytes);
+    assert_eq!(f.snapshot()["base"], base);
+    f.session
+        .catalog()
+        .with_transaction(|tx| {
+            assert!(echo_catalog::editor_tool_pending_export(tx)?.is_none());
+            assert!(echo_catalog::editor_tool_receipt(tx, "precision")?.is_none());
+            Ok::<_, CatalogError>(())
+        })
+        .unwrap();
+}
+
+#[test]
+fn native_meter_receipts_replay_exactly_before_and_after_restart() {
+    let f = Fixture::new();
+    // The actual Qt PCM16 delivery exposed a one-ULP decimal-parser drift here.
+    let payload = json!({"ok":true,"command":"export","audio":{
+        "true_peak_dbtp":-20.935_223_f32,
+        "integrated_lufs":-23.845_32_f32
+    }});
+    let hash = "a".repeat(64);
+    f.session
+        .catalog()
+        .with_transaction(|tx| {
+            store(tx, "native-meter", &hash, &payload)?;
+            assert_eq!(receipt(tx, "native-meter", &hash)?, Some(payload.clone()));
+            Ok::<_, SessionError>(())
+        })
+        .unwrap();
+    let reopened = open(&f.root, "").unwrap();
+    reopened
+        .catalog()
+        .with_transaction(|tx| {
+            assert_eq!(receipt(tx, "native-meter", &hash)?, Some(payload.clone()));
+            Ok::<_, SessionError>(())
+        })
+        .unwrap();
 }

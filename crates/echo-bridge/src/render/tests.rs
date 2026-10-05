@@ -99,3 +99,50 @@ fn invalid_tone_controls_are_rejected_before_candidate_creation() {
     assert!(!output.exists());
     fs::remove_dir_all(directory).unwrap();
 }
+
+#[test]
+fn invalid_delivery_profile_fails_before_input_or_candidate_creation() {
+    let directory =
+        std::env::temp_dir().join(format!("echo-invalid-profile-{}", std::process::id()));
+    fs::create_dir_all(&directory).unwrap();
+    let directory = directory.canonicalize().unwrap();
+    let output = directory.join("candidate.wav");
+    let controls = RenderControls {
+        trim_start_millis: 0,
+        trim_end_millis: 100,
+        fade_in_millis: 0,
+        fade_out_millis: 0,
+        gain_centibels: 0,
+        low_cut_hertz: 0,
+        equalizer_enabled: false,
+        equalizer_bands: [EqualizerBand {
+            enabled: false,
+            filter_kind: 0,
+            frequency_hertz: 1000,
+            q_hundredths: 100,
+            gain_centibels: 0,
+        }; 6],
+    };
+    let profile = ExportProfile {
+        format: "mp3".into(),
+        sample_rate: 96000,
+        ..ExportProfile::default()
+    };
+    let error = candidate_with_profile(
+        &directory.join("absent.wav"),
+        &output,
+        controls,
+        &profile,
+        "",
+        30000,
+    )
+    .unwrap_err();
+    assert!(
+        error
+            .message
+            .contains("unsupported compressed audio profile"),
+        "{error:?}"
+    );
+    assert!(!output.exists());
+    fs::remove_dir_all(directory).unwrap();
+}

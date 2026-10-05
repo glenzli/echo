@@ -605,6 +605,22 @@ sink. `desktop_editor_tools.cpp` is the thin bridge adapter. This does not exten
 `echo-cli edit inspect` into a renderer or expose the private session service as
 an unrestricted public API.
 
+The stdio `export` now accepts the same optional delivery `profile` as
+`echo-cli edit run`: WAV PCM16/PCM24/float32, FLAC24, MP3 and M4A AAC;
+44100/48000/96000 Hz (lossy: 44100/48000), mono/stereo, and lossy
+128/192/256/320 kbps. Defaults remain WAV PCM24/48000/stereo, with 192 kbps for
+lossy formats. Discovery reports actual linked encoder presence; invalid profiles
+or missing encoders reject before publication. `editor_tool_render.cpp` maps the
+strict shared DTO through the existing `AudioExportOptions::profile`, never a
+parallel encoding policy. DSP stays 48 kHz stereo; delivery conversion follows it.
+Lossy frames/loudness/true peak describe encoding-input PCM. Profile, actual
+codec/container/precision and rate/channels join the existing verified candidate,
+provenance and retained recovery flow; omission preserves old canonical requests
+and pending jobs. Preview stays canonical and rejects delivery settings.
+See the [CLI contract](../../apps/echo-cli/README.md) and
+[`test_headless_delivery.py`](../../scripts/test_headless_delivery.py) for exact
+fields and an actual Qt/CLI comparison using short synthetic audio.
+
 `handoff` takes `request_key`, the exact saved `base`, and an absolute new
 `.echo` `destination` outside the tool session. It creates an **independent
 saved project copy** for `Echo --project /path/copy.echo`; it does not open a GUI

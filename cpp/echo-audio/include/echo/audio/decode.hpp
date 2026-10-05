@@ -20,6 +20,8 @@ struct AudioProbe {
     std::string container_format;
     uint32_t sample_rate = 0;
     uint32_t channel_count = 0;
+    /// Encoded PCM/FLAC precision, or zero for unknown/compressed precision.
+    uint16_t bit_depth = 0;
     uint64_t duration_millis = 0;
     int64_t recorded_at_millis = 0;
     std::vector<AudioMetadataEntry> metadata;

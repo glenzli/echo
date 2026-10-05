@@ -3,6 +3,7 @@
 
 #include "echo/audio/ffmpeg_include.hpp"
 
+#include <algorithm>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -106,6 +107,10 @@ AudioProbe probe(const std::string& path) {
             format.get()->iformat != nullptr ? format.get()->iformat->name : "unknown";
         probe_result.sample_rate = static_cast<uint32_t>(codecpar->sample_rate);
         probe_result.channel_count = static_cast<uint32_t>(codecpar->ch_layout.nb_channels);
+        const int precision = codecpar->bits_per_raw_sample > 0
+                                  ? codecpar->bits_per_raw_sample
+                                  : av_get_bits_per_sample(codecpar->codec_id);
+        probe_result.bit_depth = static_cast<uint16_t>(std::clamp(precision, 0, 64));
         probe_result.duration_millis = static_cast<uint64_t>(
             std::max<int64_t>(0, audio_duration(format.get(), stream, AVRational{1, 1000}))
         );

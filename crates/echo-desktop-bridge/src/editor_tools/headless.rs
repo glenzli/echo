@@ -39,6 +39,8 @@ pub(crate) fn request(session: &LibrarySession, input: &str) -> String {
                 "unsupported_graph"
             } else if e.message.contains("[render_cancelled]") {
                 "render_cancelled"
+            } else if e.message.contains("[encoder_unavailable]") {
+                "encoder_unavailable"
             } else {
                 "render_failed"
             };
@@ -91,10 +93,14 @@ fn render(session: &LibrarySession, job: &RenderJob) -> Result<Value> {
             "[unsupported_graph] headless rendering currently supports only an identity graph with gain, trim, linear fades, low cut and six-band equalizer; other saved effects are preserved",
         ));
     }
-    let candidate = Path::new(&job.destination)
-        .with_file_name(format!(".echo-tool-{}.wav", uuid::Uuid::new_v4()));
+    let profile = job.profile.clone().unwrap_or_default();
+    let candidate = Path::new(&job.destination).with_file_name(format!(
+        ".echo-tool-{}.{}",
+        uuid::Uuid::new_v4(),
+        profile.format.extension()
+    ));
     let start = Instant::now();
-    let native = echo_bridge::render::candidate(
+    let native = echo_bridge::render::candidate_with_profile(
         &snapshot.path,
         &candidate,
         echo_bridge::render::RenderControls {
@@ -120,6 +126,7 @@ fn render(session: &LibrarySession, job: &RenderJob) -> Result<Value> {
                 }
             }),
         },
+        &profile.native(),
         &job.source_disclosure_comment,
         job.timeout_ms,
     )

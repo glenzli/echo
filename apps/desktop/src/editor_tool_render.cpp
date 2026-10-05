@@ -1,6 +1,7 @@
 //! Real native prepare/DSP/encode into a private sibling candidate. Rust owns
 //! validation, no-clobber publication, provenance and durable retry receipts.
 #include "editor_tool_render.hpp"
+#include "audio_export_options.hpp"
 #include "desktop_backend.hpp"
 #include "echo/audio/audio_export.hpp"
 #include "playback_adjustment_projection.hpp"
@@ -72,6 +73,15 @@ QJsonObject renderEditorToolJob(DesktopBackend& backend, const QJsonObject& job)
                 };
             }
         }
+        QVariantMap options;
+        if (job.value("profile").isObject()) {
+            const auto value = job.value("profile").toObject();
+            options.insert("format", value.value("format").toString());
+            options.insert("sampleRate", value.value("sample_rate").toInteger(48000));
+            options.insert("channels", value.value("channels").toInteger(2));
+            options.insert("bitrateKbps", value.value("bitrate_kbps").toInteger(192));
+        }
+        const auto profile = AudioExportOptions::profile(options);
         const auto directory = QFileInfo(job.value("destination").toString()).absolutePath();
         QTemporaryFile candidate(QDir(directory).filePath(QStringLiteral(".echo-tool-XXXXXX")));
         if (!candidate.open())
@@ -85,7 +95,7 @@ QJsonObject renderEditorToolJob(DesktopBackend& backend, const QJsonObject& job)
             job.value("source_path").toString().toStdString(),
             *adjustment,
             sink,
-            echo::audio::AudioExportProfile{},
+            profile,
             callbacks,
             comment.toStdString()
         );
@@ -134,7 +144,13 @@ QJsonObject renderEditorToolJob(DesktopBackend& backend, const QJsonObject& job)
             {"schema_version", 1},
             {"ok", false},
             {"error",
-             QJsonObject{{"code", "render_failed"}, {"message", QString::fromUtf8(error.what())}}}
+             QJsonObject{
+                 {"code",
+                  std::string(error.what()).find("[encoder_unavailable]") != std::string::npos
+                      ? "encoder_unavailable"
+                      : "render_failed"},
+                 {"message", QString::fromUtf8(error.what())}
+             }}
         };
     }
 }

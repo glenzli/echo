@@ -30,6 +30,7 @@ mod ffi {
         container_format: String,
         sample_rate: u32,
         channel_count: u32,
+        bit_depth: u16,
         duration_millis: u64,
         recorded_at_millis: i64,
         metadata: Vec<FfiAudioMetadataEntry>,
@@ -92,6 +93,13 @@ mod ffi {
         equalizer_bands: Vec<FfiRenderEqualizerBand>,
     }
 
+    struct FfiRenderProfile {
+        format: String,
+        sample_rate: u32,
+        channels: u32,
+        bitrate_kbps: u32,
+    }
+
     struct FfiRenderEvidence {
         frame_count: u64,
         size_bytes: u64,
@@ -112,9 +120,11 @@ mod ffi {
     unsafe extern "C++" {
         include!("src/bridge/cxx_bridge.hpp");
 
+        fn render_profile_available_bridge(profile: &FfiRenderProfile) -> Result<bool>;
         fn render_audio_bridge(
             source: &str,
             controls: &FfiRenderControls,
+            profile: &FfiRenderProfile,
             sink: &mut RenderSink,
             comment: &str,
         ) -> Result<FfiRenderEvidence>;
@@ -252,6 +262,7 @@ pub struct AudioProbe {
     pub container_format: String,
     pub sample_rate: u32,
     pub channel_count: u32,
+    pub bit_depth: u16,
     pub duration_millis: u64,
     pub recorded_at_millis: i64,
     pub metadata: Vec<AudioMetadataEntry>,
@@ -279,6 +290,7 @@ pub fn probe(path: &Path) -> Result<AudioProbe, BridgeError> {
         container_format: wire.container_format,
         sample_rate: wire.sample_rate,
         channel_count: wire.channel_count,
+        bit_depth: wire.bit_depth,
         duration_millis: wire.duration_millis,
         recorded_at_millis: wire.recorded_at_millis,
         metadata: wire

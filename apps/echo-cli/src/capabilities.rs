@@ -22,7 +22,7 @@ fn static_contract() -> Value {
             "multitrack_assembly":"not_exposed",
             "arbitrary_history_restore":"not_exposed",
             "batch_edit_export":"not_exposed",
-            "additional_export_formats":"not_exposed",
+            "additional_export_formats":"delivery_profiles_with_linked_encoder_discovery",
             "library_collections_materials_recipes":"not_exposed",
             "live_gui_drafts":"not_exposed",
             "asynchronous_job_cancellation":"not_exposed"},

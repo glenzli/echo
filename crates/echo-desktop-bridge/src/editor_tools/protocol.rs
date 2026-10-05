@@ -1,5 +1,6 @@
 //! Version 1 of the single-source, saved-state stdio contract. No GUI drafts
 //! or live desktop-session attachment are represented by these types.
+use super::delivery::DeliveryProfile;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -64,6 +65,8 @@ pub(super) enum Request {
         destination: String,
         #[serde(default = "default_timeout")]
         timeout_ms: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        profile: Option<DeliveryProfile>,
     },
     Handoff {
         request_key: String,
@@ -153,7 +156,8 @@ pub(super) fn capabilities() -> Value {
         "request_key":{"type":"string","pattern":"^[A-Za-z0-9_-]{1,96}$","retry":"same_session_and_exact_request"},
         "timeout_ms":{"type":"integer","minimum":1,"maximum":MAX_TIMEOUT_MS,"default":default_timeout(),"scope":"cooperative_render_deadline"},
         "expected_graph_hash_blake3":{"type":"string","pattern":"^[0-9a-f]{64}$","source":"validate_or_preview.proposed_graph_hash_blake3","omitted":"legacy_apply_without_review_guard"},
-        "destination":{"type":"string","path":"absolute_new_file","overwrite":false}
+        "destination":{"type":"string","path":"absolute_new_file_matching_profile_extension","overwrite":false},
+        "profile":{"type":"object","required":["format"],"optional":["sample_rate","channels","bitrate_kbps"],"defaults":{"sample_rate":48000,"channels":2,"lossy_bitrate_kbps":192},"scope":"export_only","precision":"derived_from_format","omitted":"legacy_wav_pcm24_48000_stereo","unknown_or_duplicate_fields":"rejected","allowed_profiles":"delivery.formats"}
     });
     let command_contracts = json!({
         "capabilities":{"required":["command"],"optional":[],"effect":"read_only"},
@@ -161,7 +165,7 @@ pub(super) fn capabilities() -> Value {
         "validate":{"required":["command","base","gain_centibels"],"optional":["trim","fades","low_cut_hertz","equalizer"],"effect":"read_only","render_checked":false},
         "preview":{"required":["command","base","gain_centibels"],"optional":["trim","fades","low_cut_hertz","equalizer","timeout_ms"],"effect":"rebuildable_audio_cache","authored_revision_appended":false},
         "apply":{"required":["command","request_key","base","gain_centibels"],"optional":["trim","fades","low_cut_hertz","equalizer","expected_graph_hash_blake3"],"effect":"saved_revision_and_receipt","render_checked":false},
-        "export":{"required":["command","request_key","base","destination"],"optional":["timeout_ms"],"effect":"new_wav_and_receipt"},
+        "export":{"required":["command","request_key","base","destination"],"optional":["timeout_ms","profile"],"effect":"new_audio_file_and_receipt"},
         "handoff":{"required":["command","request_key","base","destination"],"optional":[],"effect":"new_echo_project_and_receipt"},
         "quit":{"required":["command"],"optional":[],"effect":"close_process_preserve_session"}
     });
@@ -169,7 +173,7 @@ pub(super) fn capabilities() -> Value {
         "operation_scope":"single_source_gain_trim_fades_low_cut_equalizer","optional_edit_fields":["trim","fades","low_cut_hertz","equalizer"],"trim_coordinates":"absolute_original_milliseconds","fade_unit":"milliseconds","fade_curves":"preserve_saved","trim_timeline_scope":"identity_only","gain_unit":"centibels","gain_range":[echo_domain::MIN_GAIN_CENTIBELS,echo_domain::MAX_GAIN_CENTIBELS],
         "session_owner":"exclusive_tool_process","project_input":"pinned_saved_single_source_project","project_input_identity":"blake3_exact_file_bytes","project_input_adoption":"new_tool_session","state_scope":"saved_private_session","gui_drafts":"unavailable","resume_storage":"quiescent_rollback_journal","hot_journal_recovery":"unsupported",
         "idempotency":"durable_request_key_and_canonical_request_hash","export_policy":"new_file_only","handoff_policy":"independent_saved_project_copy_new_file_only","handoff_cancellation":"not_supported",
-        "render_spec":{"format":"wav_pcm24","sample_rate":48000,"channels":2},
+        "render_spec":{"format":"wav_pcm24","sample_rate":48000,"channels":2},"delivery":super::delivery::capabilities(),
         "cancellation":"per_render_deadline","timeout_ms_range":[1,MAX_TIMEOUT_MS],"transport":"ordered_json_lines","max_request_bytes":16384,
         "discovery_arguments":["--editor-stdio","--capabilities"],"discovery_creates_session":false,
         "parameter_contracts":parameter_contracts, "command_contracts":command_contracts,"unknown_or_duplicate_request_fields":"rejected"})
@@ -198,6 +202,8 @@ pub(super) struct RenderJob {
     pub source_disclosure_comment: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub controls: Option<RenderControls>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile: Option<DeliveryProfile>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(super) struct PendingExport {

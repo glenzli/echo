@@ -1,11 +1,13 @@
 //! Exclusive saved-state tool sessions. Typed requests share the existing
 //! private-session, AdjustmentGraph and Catalog owners, never GUI draft state.
+mod delivery;
 mod handoff;
 pub(crate) mod headless;
 pub(crate) mod project_input;
 mod protocol;
 mod publication;
 use crate::session::{LibrarySession, SessionError, now_millis};
+use delivery::DeliveryProfile;
 use echo_catalog::{CatalogError, CatalogErrorKind, EditorToolReceipt};
 use echo_domain::{AdjustmentGraph, AudioAsset};
 use protocol::{Base, Equalizer, Fades, RenderControls, RenderJob, Request, Trim, error};
@@ -382,12 +384,14 @@ fn dispatch(session: &LibrarySession, request: Request) -> Result<Value> {
             None,
             String::new(),
             hash,
+            None,
         ),
         Request::Export {
             request_key,
             base,
             destination,
             timeout_ms,
+            profile,
         } => {
             if let Some(value) = session
                 .catalog()
@@ -411,6 +415,7 @@ fn dispatch(session: &LibrarySession, request: Request) -> Result<Value> {
                 Some(request_key),
                 destination,
                 hash,
+                profile,
             )
         }
     }
@@ -428,6 +433,7 @@ fn render_job(
     key: Option<String>,
     destination: String,
     hash: String,
+    profile: Option<DeliveryProfile>,
 ) -> Result<Value> {
     if !(1..=protocol::MAX_TIMEOUT_MS).contains(&timeout) {
         return Err(failure("timeout_ms must be between 1 and 30000"));
@@ -436,8 +442,10 @@ fn render_job(
     check_base(&snapshot.base, &base)?;
     let graph = adjusted_graph(&snapshot, gain, trim, fades, low_cut_hertz, equalizer)?;
     session.catalog().with_transaction(no_pending)?;
+    let effective_profile = profile.clone().unwrap_or_default();
+    effective_profile.validate(true)?;
     let destination = if key.is_some() {
-        publication::new_destination(session, &destination, "wav")?
+        publication::new_destination(session, &destination, effective_profile.format.extension())?
     } else {
         let directory = root(session)?.join("cache/tool-previews");
         std::fs::create_dir_all(&directory).map_err(failure)?;
@@ -455,6 +463,7 @@ fn render_job(
         timeout_ms: timeout,
         request_key: key,
         request_hash: hash,
+        profile,
         controls: Some(RenderControls {
             trim_start_millis: graph.trim_start_millis(),
             trim_end_millis: graph.trim_end_millis(),
@@ -479,6 +488,8 @@ pub(crate) fn request(session: &LibrarySession, input: &str) -> String {
                 "reviewed_graph_conflict"
             } else if e.message.contains("[request_key_conflict]") {
                 "request_key_conflict"
+            } else if e.message.contains("[encoder_unavailable]") {
+                "encoder_unavailable"
             } else if e.message.contains("[pending_handoff]") {
                 "pending_handoff"
             } else if e.message.contains("[pending_export]") {

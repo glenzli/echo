@@ -14,8 +14,7 @@ CAS/receipt and export-publication services. Audio is rendered by the same nativ
 | Restoration, dynamics, space/VFX, effect masks, authored timeline, spectral working copies | Saved snapshots, validation, apply and handoff preserve them | New CLI rendering returns `unsupported_graph`; full native graph projection is pending |
 | Saved versions | CAS base + atomic append/receipt; resume same session | Known-control reversal can append another edit; arbitrary history listing/restore is pending |
 | Independent projects | New audio session; pinned `.echo` intake; `handoff` | Single-source saved projects; live GUI stores/drafts and assemblies cannot be attached |
-| Export | `export` | New WAV PCM24, 48000 Hz, stereo; verified candidate and durable publication recovery |
-| Other delivery formats / settings | Not exposed | Desktop WAV16/float, FLAC, MP3, AAC, rates/channels remain desktop-only |
+| Export / delivery settings | `export` with optional `profile`; linked encoder discovery | New WAV PCM16/PCM24/float32, FLAC24, MP3 or M4A AAC; native rate/channel conversion, verified candidate and durable publication recovery |
 | Cancellation / retry | Per-render `timeout_ms`; exact durable request replay | Cooperative deadline; no hard I/O timeout, async cancellation API or handoff cancellation |
 | Library import/browse/scan/jobs | `init`, `import`, `list`, `add-root`, `roots`, `scan`, `jobs` | Existing operator commands; scan analysis needs Infer when jobs require it |
 | Library collections, ratings, materials, recipes | Not exposed | Existing desktop services remain the owners |
@@ -68,7 +67,7 @@ are handled by Clap before this protocol starts.
    or preview. This guards against changing parameters, including low cut/EQ, after review. Apply is an
    explicit saved revision; it does not render.
 4. Exit and resume if desired. Send `export` with the saved base, a fresh key and
-   an absolute new `.wav` destination. Use `handoff` with a new `.echo` destination
+   an absolute new destination matching the delivery profile extension (default `.wav`). Use `handoff` with a new `.echo` destination
    to create a saved project that the GUI can open independently.
 
 Low cut and EQ are optional on `validate`, `preview` and `apply`, and are
@@ -106,6 +105,40 @@ Review the returned audio. To save, send the same controls with `command=apply`,
 a fresh `request_key` and the preview's `proposed_graph_hash_blake3` as
 `expected_graph_hash_blake3`; then export using the saved base. This path uses
 the existing native filters and effect chain, with no inference job.
+
+`export` alone accepts a strict optional `profile`, for example:
+
+```python
+request = {"command": "export", "request_key": "delivery-flac", "base": saved_base,
+           "destination": "/absolute/new-delivery.flac",
+           "profile": {"format": "flac24", "sample_rate": 44100, "channels": 1}}
+```
+
+The required `format` is `wav_pcm16`, `wav_pcm24`, `wav_float32`, `flac24`,
+`mp3` or `aac_m4a`. The extensions are `.wav`, `.flac`, `.mp3`, and `.m4a`;
+a mismatched extension is rejected. `sample_rate` defaults to 48000 and accepts
+44100/48000/96000 (MP3/AAC: 44100/48000). `channels` defaults to 2 and accepts
+1/2. MP3/AAC optionally accept `bitrate_kbps` 128/192/256/320 (default 192);
+lossless profiles reject that field. Precision is derived from the format,
+not another independently supplied number. Unknown/duplicate profile fields
+and noninteger numeric settings are rejected. Omission keeps historical
+WAV PCM24/48000/stereo request hash bytes and pending-job recovery semantics.
+
+Capability discovery queries the exact encoder in linked native FFmpeg without
+opening media, a Catalog, or the network. Check each `delivery.formats` row's
+`encoder_available`: a missing encoder returns `encoder_unavailable` before a
+candidate or receipt is created. MP3 specifically uses `libmp3lame`.
+This is encoder presence, not proof of a platform's complete export path.
+
+Preview stays WAV PCM24/48000/stereo and rejects `profile`. Delivery settings do
+not author a graph revision or change project processing precision: the existing
+DSP runs at 48 kHz stereo, then native output resampling/downmix/encoding runs.
+The receipt includes the effective profile; actual codec/container/rate/channels
+and lossless bit depth are probed before publication and on pending recovery.
+For MP3/AAC, `audio.frame_count`, loudness and true peak describe **pre-encoding
+delivery PCM**. Decoded/container length can include encoder priming or packet
+padding; container duration verification uses a bounded four-codec-frame allowance.
+They do not certify decoded lossy loudness or an exact decoded-frame count.
 
 ```json
 {"command":"snapshot"}
@@ -180,3 +213,25 @@ It is a contract check, not a performance benchmark.
 
 Mac and Linux executions are separate evidence. Do not claim Linux portability,
 full desktop coverage or a passing build merely from this source-level design.
+
+
+The delivery consumer exercises strict profile validation, actual formats/rates/
+channels and every lossy bitrate, independent FFmpeg decoding/precision and
+source-tag inspection, saved tone processing, CAS/key binding, deadline cleanup,
+Original aliases, retained publication recovery, and project return:
+
+```sh
+python3 scripts/test_headless_delivery.py --mode cli \
+  --cli ../.echo-local-target/cli/debug/echo-cli --output /absolute/new-delivery-evidence
+python3 scripts/test_headless_delivery.py --mode interop \
+  --cli ../.echo-local-target/cli/debug/echo-cli \
+  --desktop-app /path/to/Echo.app/Contents/MacOS/Echo --output /absolute/new-interop-evidence
+```
+
+This requires `ffmpeg` and `ffprobe` executables as independent checks. The
+interop mode compares all available formats' actual Qt/CLI decoded samples and
+checks the shared host lock. Samples are bounded to three seconds and do not
+run a benchmark. A build with missing encoders reports their unavailability;
+this test does not replace FFmpeg or simulate a missing linked codec on a fully
+featured build. Visible GUI, real AI calls, Windows execution, long-file/RF64
+and power-loss recovery are separate validation tasks.

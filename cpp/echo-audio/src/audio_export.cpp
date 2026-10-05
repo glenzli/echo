@@ -17,6 +17,22 @@
 #include <thread>
 #include <vector>
 namespace echo::audio {
+namespace {
+const AVCodec* encoder_for_profile(const AudioExportProfile& profile) {
+    if (profile.format == "mp3")
+        return avcodec_find_encoder_by_name("libmp3lame");
+    const AVCodecID id = profile.format == "aac_m4a"       ? AV_CODEC_ID_AAC
+                         : profile.format == "flac24"      ? AV_CODEC_ID_FLAC
+                         : profile.format == "wav_float32" ? AV_CODEC_ID_PCM_F32LE
+                         : profile.format == "wav_pcm16"   ? AV_CODEC_ID_PCM_S16LE
+                                                           : AV_CODEC_ID_PCM_S24LE;
+    return avcodec_find_encoder(id);
+}
+} // namespace
+bool AudioExportProfile::encoder_available() const {
+    validate();
+    return encoder_for_profile(*this) != nullptr;
+}
 void AudioExportProfile::validate() const {
     if (format != "wav_pcm16" && format != "wav_pcm24" && format != "wav_float32"
         && format != "flac24" && format != "mp3" && format != "aac_m4a")
@@ -76,12 +92,6 @@ OfflineRenderResult encode(
     validate_export_comment(comment);
     const bool mp3 = profile.format == "mp3", aac = profile.format == "aac_m4a",
                flac = profile.format == "flac24";
-    const AVCodecID id = mp3                               ? AV_CODEC_ID_MP3
-                         : aac                             ? AV_CODEC_ID_AAC
-                         : flac                            ? AV_CODEC_ID_FLAC
-                         : profile.format == "wav_float32" ? AV_CODEC_ID_PCM_F32LE
-                         : profile.format == "wav_pcm16"   ? AV_CODEC_ID_PCM_S16LE
-                                                           : AV_CODEC_ID_PCM_S24LE;
     const char* muxer = mp3 ? "mp3" : aac ? "ipod" : flac ? "flac" : "wav";
     AVFormatContext* raw = nullptr;
     require_ffmpeg(
@@ -89,10 +99,11 @@ OfflineRenderResult encode(
         "create delivery container"
     );
     std::unique_ptr<AVFormatContext, FormatDeleter> format(raw);
-    const AVCodec* encoder =
-        mp3 ? avcodec_find_encoder_by_name("libmp3lame") : avcodec_find_encoder(id);
-    if (!format || !encoder)
-        throw std::runtime_error("requested audio encoder is unavailable");
+    const AVCodec* encoder = encoder_for_profile(profile);
+    if (!format)
+        throw std::runtime_error("delivery container unavailable");
+    if (!encoder)
+        throw std::runtime_error("[encoder_unavailable] requested audio encoder is unavailable");
     std::unique_ptr<AVCodecContext, CodecDeleter> codec(avcodec_alloc_context3(encoder));
     if (!codec)
         throw std::bad_alloc();

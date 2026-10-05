@@ -17,6 +17,7 @@ pub(crate) fn run_probe(source: &Path, json: bool) -> anyhow::Result<()> {
                 "container_format": result.container_format,
                 "sample_rate_hz": result.sample_rate,
                 "channels": result.channel_count,
+                "bit_depth": result.bit_depth,
                 "duration_ms": result.duration_millis,
             })
         );

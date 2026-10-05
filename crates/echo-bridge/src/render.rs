@@ -33,7 +33,46 @@ pub struct RenderControls {
     pub equalizer_bands: [EqualizerBand; 6],
 }
 
-/// Measurements of the encoded candidate, not a publication receipt.
+/// Delivery conversion after the authored 48 kHz stereo DSP graph.
+#[derive(Debug, Clone)]
+pub struct ExportProfile {
+    pub format: String,
+    pub sample_rate: u32,
+    pub channels: u32,
+    pub bitrate_kbps: u32,
+}
+impl Default for ExportProfile {
+    fn default() -> Self {
+        Self {
+            format: "wav_pcm24".into(),
+            sample_rate: 48000,
+            channels: 2,
+            bitrate_kbps: 192,
+        }
+    }
+}
+impl ExportProfile {
+    fn wire(&self) -> ffi::FfiRenderProfile {
+        ffi::FfiRenderProfile {
+            format: self.format.clone(),
+            sample_rate: self.sample_rate,
+            channels: self.channels,
+            bitrate_kbps: self.bitrate_kbps,
+        }
+    }
+}
+/// Validates through the same native owner used by GUI delivery and reports
+/// whether the linked FFmpeg build contains the exact encoder.
+///
+/// # Errors
+/// Returns the native profile validator's error for unsupported settings.
+pub fn profile_available(profile: &ExportProfile) -> Result<bool, BridgeError> {
+    Ok(ffi::render_profile_available_bridge(&profile.wire())?)
+}
+
+/// Delivery PCM measurements and frames before encoding, plus encoded byte size.
+/// MP3/AAC decoding may add priming/padding; this is not decoded lossy metering.
+/// The caller verifies the candidate and owns the publication receipt.
 #[derive(Debug)]
 pub struct RenderEvidence {
     pub frame_count: u64,
@@ -77,6 +116,29 @@ pub fn candidate(
     comment: &str,
     timeout_ms: u32,
 ) -> Result<RenderEvidence, BridgeError> {
+    candidate_with_profile(
+        source,
+        output,
+        controls,
+        &ExportProfile::default(),
+        comment,
+        timeout_ms,
+    )
+}
+
+/// Renders a new delivery candidate using the shared native profile and encoder.
+///
+/// # Errors
+/// Rejects invalid controls/profiles, missing encoders, existing candidates,
+/// native failures or cooperative deadlines. No existing file is truncated.
+pub fn candidate_with_profile(
+    source: &Path,
+    output: &Path,
+    controls: RenderControls,
+    profile: &ExportProfile,
+    comment: &str,
+    timeout_ms: u32,
+) -> Result<RenderEvidence, BridgeError> {
     let duration = controls
         .trim_end_millis
         .checked_sub(controls.trim_start_millis)
@@ -97,6 +159,11 @@ pub fn candidate(
     {
         return Err(failure(
             "invalid render controls, candidate path or deadline",
+        ));
+    }
+    if !profile_available(profile)? {
+        return Err(failure(
+            "[encoder_unavailable] linked FFmpeg has no requested encoder",
         ));
     }
     let source = native_path(source)?;
@@ -134,6 +201,7 @@ pub fn candidate(
                     })
                     .collect(),
             },
+            &profile.wire(),
             &mut sink,
             comment,
         )?;
