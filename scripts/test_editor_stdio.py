@@ -131,7 +131,7 @@ def main():
         records.append({"test": "new_private_session_real_source_verified", "status": "pass"})
         for raw in (b"", b"{", b'{"command":"snapshot","extra":1}', b'{"command":"snapshot","command":"quit"}', b'\xff'):
             assert client.raw(raw)["ok"] is False
-        assert client.raw(b"x" * 16385)["error"]["code"] == "request_too_large"
+        assert client.raw(b"x" * 65537)["error"]["code"] == "request_too_large"
         assert client.send({"command": "snapshot"})["ok"]
         for gain in (-2401, 1201):
             assert client.send({"command": "preview", "base": base, "gain_centibels": gain})["ok"] is False

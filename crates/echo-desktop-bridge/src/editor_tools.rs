@@ -6,6 +6,7 @@ pub(crate) mod headless;
 pub(crate) mod project_input;
 mod protocol;
 mod publication;
+mod timeline;
 use crate::session::{LibrarySession, SessionError, now_millis};
 use delivery::DeliveryProfile;
 use echo_catalog::{CatalogError, CatalogErrorKind, EditorToolReceipt};
@@ -14,6 +15,7 @@ use protocol::{Base, Equalizer, Fades, RenderControls, RenderJob, Request, Trim,
 use rusqlite::Transaction;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
+use timeline::SourceSegment;
 
 type Result<T> = std::result::Result<T, SessionError>;
 fn failure(message: impl std::fmt::Display) -> SessionError {
@@ -220,7 +222,7 @@ fn edit_controls(graph: &AdjustmentGraph) -> Value {
     json!({"gain_centibels":graph.gain_centibels(),
         "trim":{"start_millis":graph.trim_start_millis(),"end_millis":graph.trim_end_millis()},
         "fades":{"in_millis":graph.fade_in_millis(),"out_millis":graph.fade_out_millis()},
-        "low_cut_hertz":graph.low_cut_hertz(),"equalizer":Equalizer::from_domain(graph.equalizer())})
+        "low_cut_hertz":graph.low_cut_hertz(),"equalizer":Equalizer::from_domain(graph.equalizer()),"segments":timeline::from_domain(graph.edit_timeline())})
 }
 fn snapshot_response(session: &LibrarySession) -> Result<Value> {
     let snapshot = verified_snapshot(session)?;
@@ -237,6 +239,8 @@ fn snapshot_response(session: &LibrarySession) -> Result<Value> {
     let edit_context = json!({"current_controls":edit_controls(&snapshot.graph),
         "source_duration_millis":snapshot.asset.original.duration_millis,
         "trim_change_supported":identity_timeline(&snapshot.graph),
+        "trim_change_with_segments_replacement_supported":true,
+        "segments_coordinates":"absolute_original_milliseconds",
         "saved_effect_constraints_require_validation":true,
         "fade_sum_maximum_millis_for_current_trim":snapshot.graph.trim_end_millis()-snapshot.graph.trim_start_millis(),
         "pending_publication":pending.is_some() || pending_handoff.is_some()});
@@ -251,6 +255,7 @@ fn adjusted_graph(
     fades: Option<&Fades>,
     low_cut_hertz: Option<u16>,
     equalizer: Option<&Equalizer>,
+    segments: Option<&[SourceSegment]>,
 ) -> Result<AdjustmentGraph> {
     let mut graph = snapshot.graph.with_gain_centibels(gain).map_err(failure)?;
     if low_cut_hertz.is_some() || equalizer.is_some() {
@@ -266,20 +271,27 @@ fn adjusted_graph(
             )
             .map_err(failure)?;
     }
-    if trim.is_none() && fades.is_none() {
+    if trim.is_none() && fades.is_none() && segments.is_none() {
         return Ok(graph);
     }
+    let start = trim.map_or(graph.trim_start_millis(), |v| v.start_millis);
+    let end = trim.map_or(graph.trim_end_millis(), |v| v.end_millis);
+    let replacement = segments
+        .map(|values| timeline::domain(start, end, values))
+        .transpose()
+        .map_err(failure)?;
     graph
-        .with_trim_and_fades(
+        .with_source_edits(
             snapshot
                 .asset
                 .original
                 .duration_millis
                 .ok_or_else(|| failure("source duration unavailable"))?,
-            trim.map_or(graph.trim_start_millis(), |v| v.start_millis),
-            trim.map_or(graph.trim_end_millis(), |v| v.end_millis),
+            start,
+            end,
             fades.map_or(graph.fade_in_millis(), |v| v.in_millis),
             fades.map_or(graph.fade_out_millis(), |v| v.out_millis),
+            replacement,
         )
         .map_err(failure)
 }
@@ -296,6 +308,7 @@ fn dispatch(session: &LibrarySession, request: Request) -> Result<Value> {
             fades,
             low_cut_hertz,
             equalizer,
+            segments,
         } => {
             let snapshot = verified_snapshot(session)?;
             check_base(&snapshot.base, &base)?;
@@ -307,6 +320,7 @@ fn dispatch(session: &LibrarySession, request: Request) -> Result<Value> {
                 fades.as_ref(),
                 low_cut_hertz,
                 equalizer.as_ref(),
+                segments.as_deref(),
             )?;
             Ok(
                 json!({"schema_version":1,"ok":true,"command":"validate","base":snapshot.base,
@@ -329,6 +343,7 @@ fn dispatch(session: &LibrarySession, request: Request) -> Result<Value> {
             fades,
             low_cut_hertz,
             equalizer,
+            segments,
         } => {
             if let Some(value) = session
                 .catalog()
@@ -345,6 +360,7 @@ fn dispatch(session: &LibrarySession, request: Request) -> Result<Value> {
                 fades.as_ref(),
                 low_cut_hertz,
                 equalizer.as_ref(),
+                segments.as_deref(),
             )?;
             if let Some(expected) = expected_graph_hash_blake3 {
                 if expected != digest(&graph)? {
@@ -372,6 +388,7 @@ fn dispatch(session: &LibrarySession, request: Request) -> Result<Value> {
             fades,
             low_cut_hertz,
             equalizer,
+            segments,
         } => render_job(
             session,
             base,
@@ -380,6 +397,7 @@ fn dispatch(session: &LibrarySession, request: Request) -> Result<Value> {
             fades.as_ref(),
             low_cut_hertz,
             equalizer.as_ref(),
+            segments.as_deref(),
             timeout_ms,
             None,
             String::new(),
@@ -411,6 +429,7 @@ fn dispatch(session: &LibrarySession, request: Request) -> Result<Value> {
                 None,
                 None,
                 None,
+                None,
                 timeout_ms,
                 Some(request_key),
                 destination,
@@ -429,6 +448,7 @@ fn render_job(
     fades: Option<&Fades>,
     low_cut_hertz: Option<u16>,
     equalizer: Option<&Equalizer>,
+    segments: Option<&[SourceSegment]>,
     timeout: u32,
     key: Option<String>,
     destination: String,
@@ -440,7 +460,15 @@ fn render_job(
     }
     let snapshot = verified_snapshot(session)?;
     check_base(&snapshot.base, &base)?;
-    let graph = adjusted_graph(&snapshot, gain, trim, fades, low_cut_hertz, equalizer)?;
+    let graph = adjusted_graph(
+        &snapshot,
+        gain,
+        trim,
+        fades,
+        low_cut_hertz,
+        equalizer,
+        segments,
+    )?;
     session.catalog().with_transaction(no_pending)?;
     let effective_profile = profile.clone().unwrap_or_default();
     effective_profile.validate(true)?;
@@ -472,6 +500,7 @@ fn render_job(
             identity_timeline: identity_timeline(&graph),
             low_cut_hertz: Some(graph.low_cut_hertz()),
             equalizer: Some(Equalizer::from_domain(graph.equalizer())),
+            segments: Some(timeline::from_domain(graph.edit_timeline())),
         }),
     };
     Ok(json!({"internal_render_job":job}))

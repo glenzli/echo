@@ -134,6 +134,7 @@ fn published_but_unrecorded_file_recovers_with_identity_and_atomic_receipt() {
             let controls = job["controls"].as_object_mut().unwrap();
             controls.remove("low_cut_hertz");
             controls.remove("equalizer");
+            controls.remove("segments");
         }
         assert!(job.is_object());
         let candidate = f.directory.join(".echo-tool-fixture");
@@ -639,4 +640,223 @@ fn native_meter_receipts_replay_exactly_before_and_after_restart() {
             Ok::<_, SessionError>(())
         })
         .unwrap();
+}
+
+fn tool_segment(start: u64, end: u64, state: &str) -> Value {
+    json!({"source_start_millis":start,"source_end_millis":end,"state":state,
+        "gain_centibels":0,"fade_in_millis":0,"fade_out_millis":0,
+        "fade_in_curve":"linear","fade_out_curve":"linear","gap_after_millis":0})
+}
+
+#[test]
+fn segments_are_reviewed_saved_preserved_and_atomically_replaced_with_trim() {
+    let f = Fixture::new();
+    let initial = f.snapshot();
+    let catalog = fs::read(f.root.join("catalog.sqlite")).unwrap();
+    let mut hidden = tool_segment(0, 20, "hidden");
+    hidden["gap_after_millis"] = json!(5);
+    let mut audible = tool_segment(20, 60, "audible");
+    audible["gain_centibels"] = json!(-100);
+    audible["fade_in_millis"] = json!(5);
+    audible["fade_out_millis"] = json!(10);
+    audible["fade_in_curve"] = json!("smooth");
+    audible["fade_out_curve"] = json!("equal_power");
+    let segments = json!([hidden, audible, tool_segment(60, 100, "muted")]);
+    let plan = f.send(
+        json!({"command":"validate","base":initial["base"],"gain_centibels":0,"segments":segments}),
+    );
+    assert_eq!(plan["ok"], true, "{plan}");
+    assert_eq!(plan["planned_output_duration_millis"], 85);
+    assert_eq!(plan["controls"]["segments"], segments);
+    assert_eq!(fs::read(f.root.join("catalog.sqlite")).unwrap(), catalog);
+    let preview = f.send(
+        json!({"command":"preview","base":initial["base"],"gain_centibels":0,"segments":segments}),
+    );
+    assert_eq!(
+        preview["internal_render_job"]["controls"]["segments"],
+        segments
+    );
+    assert_eq!(
+        preview["internal_render_job"]["controls"]["identity_timeline"],
+        false
+    );
+    let mut edit = json!({"command":"apply","request_key":"segments","base":initial["base"],"gain_centibels":0,
+        "segments":segments,"expected_graph_hash_blake3":plan["proposed_graph_hash_blake3"]});
+    edit["segments"][1]["fade_in_curve"] = json!("equal_power");
+    assert_eq!(
+        f.send(edit.clone())["error"]["code"],
+        "reviewed_graph_conflict"
+    );
+    assert_eq!(f.snapshot()["base"], initial["base"]);
+    edit["segments"][1]["fade_in_curve"] = json!("smooth");
+    let saved = f.send(edit.clone());
+    assert_eq!(saved["ok"], true, "{saved}");
+    assert_eq!(f.send(edit.clone()), saved);
+    let snapshot = f.snapshot();
+    assert_eq!(
+        snapshot["edit_context"]["current_controls"]["segments"],
+        segments
+    );
+    let preserved = f.send(
+        json!({"command":"validate","base":saved["base"],"gain_centibels":-200,"low_cut_hertz":80}),
+    );
+    assert_eq!(preserved["controls"]["segments"], segments);
+    let trim = json!({"start_millis":20,"end_millis":90});
+    let incomplete = f.send(json!({"command":"apply","request_key":"trim-only","base":saved["base"],"gain_centibels":0,"trim":trim}));
+    assert_eq!(incomplete["ok"], false);
+    assert_eq!(f.snapshot()["base"], saved["base"]);
+    let replacement = json!([
+        tool_segment(20, 50, "audible"),
+        tool_segment(50, 90, "muted")
+    ]);
+    let combined = f.send(
+        json!({"command":"apply","request_key":"trim-and-segments","base":saved["base"],
+        "gain_centibels":0,"trim":trim,"segments":replacement}),
+    );
+    assert_eq!(combined["ok"], true, "{combined}");
+    assert_eq!(
+        f.snapshot()["edit_context"]["current_controls"]["segments"],
+        replacement
+    );
+    assert_eq!(f.send(edit), saved);
+}
+
+#[test]
+fn lost_native_timeline_projection_cannot_publish_identity_audio() {
+    let f = Fixture::new();
+    let initial = f.snapshot();
+    let segments = json!([
+        tool_segment(0, 20, "hidden"),
+        tool_segment(20, 100, "audible")
+    ]);
+    let plan = f.send(
+        json!({"command":"validate","base":initial["base"],"gain_centibels":0,"segments":segments}),
+    );
+    let job = f.send(
+        json!({"command":"preview","base":initial["base"],"gain_centibels":0,"segments":segments}),
+    )["internal_render_job"]
+        .clone();
+    let candidate = Path::new(job["destination"].as_str().unwrap())
+        .parent()
+        .unwrap()
+        .join(".echo-tool-segment-proof");
+    let bytes = wav(24, 2);
+    fs::write(&candidate, &bytes).unwrap();
+    let mut evidence = json!({"sample_rate":48000,"channel_count":2,"bit_depth":24,"frame_count":4800,
+        "size_bytes":bytes.len(),"integrated_lufs":-70.0,"true_peak_dbtp":-70.0,
+        "source_disclosure_comment":job["source_disclosure_comment"]});
+    let error = publication::finish(
+        &f.session,
+        &job.to_string(),
+        candidate.to_str().unwrap(),
+        &evidence.to_string(),
+        30000,
+    )
+    .unwrap_err();
+    assert!(error.message.contains("native duration"), "{error:?}");
+    assert!(!Path::new(job["destination"].as_str().unwrap()).exists());
+    assert_eq!(fs::read(&candidate).unwrap(), bytes);
+    let mut shortened = bytes[..44 + 3840 * 6].to_vec();
+    let data_bytes = 3840_u32 * 6;
+    shortened[4..8].copy_from_slice(&(36 + data_bytes).to_le_bytes());
+    shortened[40..44].copy_from_slice(&data_bytes.to_le_bytes());
+    fs::write(&candidate, &shortened).unwrap();
+    evidence["frame_count"] = json!(3840);
+    evidence["size_bytes"] = json!(shortened.len());
+    let published = publication::finish(
+        &f.session,
+        &job.to_string(),
+        candidate.to_str().unwrap(),
+        &evidence.to_string(),
+        30000,
+    )
+    .unwrap();
+    assert_eq!(
+        published["proposed_graph_hash_blake3"],
+        plan["proposed_graph_hash_blake3"]
+    );
+    assert_eq!(f.snapshot()["base"], initial["base"]);
+}
+
+#[test]
+fn complete_maximum_timeline_pending_job_fits_the_durable_receipt_envelope() {
+    // Serialization/storage only: never render the hourly regions or gaps.
+    let f = Fixture::new();
+    let base = f.snapshot()["base"].clone();
+    let value = f.send(
+        json!({"command":"export","request_key":"max-job","base":base,
+        "destination":f.directory.join("boundary.wav")}),
+    );
+    let mut job: RenderJob = serde_json::from_value(value["internal_render_job"].clone()).unwrap();
+    let timeline = echo_domain::EditTimeline::new(
+        0,
+        128 * 3_600_000,
+        (0..128_u64)
+            .map(|index| {
+                echo_domain::EditSegment::new(
+                    index * 3_600_000,
+                    (index + 1) * 3_600_000,
+                    echo_domain::EditSegmentState::Audible,
+                    -2400,
+                    1_800_000,
+                    1_800_000,
+                    echo_domain::FadeCurves::new(
+                        echo_domain::FadeCurve::EqualPower,
+                        echo_domain::FadeCurve::EqualPower,
+                    ),
+                    3_600_000,
+                )
+                .unwrap()
+            })
+            .collect(),
+    )
+    .unwrap();
+    let controls = job.controls.as_mut().unwrap();
+    controls.trim_end_millis = timeline.trim_end_millis();
+    controls.identity_timeline = false;
+    controls.segments = Some(timeline::from_domain(&timeline));
+    let pending = protocol::PendingExport {
+        candidate_path: f
+            .directory
+            .join(".echo-tool-boundary.wav")
+            .to_string_lossy()
+            .into_owned(),
+        candidate_hash_blake3: "a".repeat(64),
+        evidence: protocol::AudioEvidence {
+            sample_rate: 48000,
+            channel_count: 2,
+            bit_depth: 24,
+            frame_count: timeline.output_duration_millis() * 48,
+            size_bytes: 0,
+            integrated_lufs: -70.0,
+            true_peak_dbtp: -70.0,
+            source_disclosure_comment: job.source_disclosure_comment.clone(),
+        },
+        job,
+    };
+    let value = json!({"status":"prepared","pending":pending});
+    let payload = serde_json::to_vec(&value).unwrap();
+    assert!(
+        payload.len() > 32_768,
+        "fixture must expose the old receipt limit: {}",
+        payload.len()
+    );
+    assert!(payload.len() < 128 * 1024);
+    f.session
+        .catalog()
+        .with_transaction(|tx| {
+            store(tx, "max-job", &"a".repeat(64), &value)?;
+            assert_eq!(
+                receipt(tx, "max-job", &"a".repeat(64))?,
+                Some(value.clone())
+            );
+            Ok::<_, SessionError>(())
+        })
+        .unwrap();
+    let decoded: protocol::PendingExport =
+        serde_json::from_value(value["pending"].clone()).unwrap();
+    assert_eq!(
+        decoded.job.controls.unwrap().segments.unwrap(),
+        timeline::from_domain(&timeline)
+    );
 }

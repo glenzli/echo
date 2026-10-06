@@ -10,8 +10,8 @@ CAS/receipt and export-publication services. Audio is rendered by the same nativ
 | Desktop responsibility | Current CLI entry | Boundary / remaining gap |
 | --- | --- | --- |
 | Probe and waveform | `probe FILE --json`, `waveform CACHE FILE` | Real native decode; waveform's existing output is human-readable |
-| Single-source editing | `edit run` → `snapshot`, `validate`, `preview`, `apply` | Gain, source trim, linear fades, low cut and six-band parametric EQ; complete saved graph is preserved |
-| Restoration, dynamics, space/VFX, effect masks, authored timeline, spectral working copies | Saved snapshots, validation, apply and handoff preserve them | New CLI rendering returns `unsupported_graph`; full native graph projection is pending |
+| Single-source editing | `edit run` → `snapshot`, `validate`, `preview`, `apply` | Gain, source trim, linear global fades, low cut, six-band parametric EQ and complete source-ordered segments; complete saved graph is preserved |
+| Restoration, dynamics, space/VFX, effect masks, spectral working copies | Saved snapshots, validation, apply and handoff preserve them | New CLI rendering returns `unsupported_graph`; full native graph projection is pending |
 | Saved versions | CAS base + atomic append/receipt; resume same session | Known-control reversal can append another edit; arbitrary history listing/restore is pending |
 | Independent projects | New audio session; pinned `.echo` intake; `handoff` | Single-source saved projects; live GUI stores/drafts and assemblies cannot be attached |
 | Export / delivery settings | `export` with optional `profile`; linked encoder discovery | New WAV PCM16/PCM24/float32, FLAC24, MP3 or M4A AAC; native rate/channel conversion, verified candidate and durable publication recovery |
@@ -50,7 +50,7 @@ fresh root for retry; do not delete unrelated directories to recover.
 
 The service emits a `ready` line containing a byte-verified `snapshot`. Send one
 JSON object per line; stdout contains only JSON. Every request is bounded to
-16384 bytes. Malformed UTF-8/JSON, duplicate/unknown fields and oversized lines
+65536 bytes (64 KiB, including complete 128-segment snapshots). Malformed UTF-8/JSON, duplicate/unknown fields and oversized lines
 return an error while preserving the stream for subsequent requests. EOF or
 `quit` closes the process and preserves the saved session. Argument/help errors
 are handled by Clap before this protocol starts.
@@ -64,11 +64,45 @@ are handled by Clap before this protocol starts.
    the complete saved graph but does not promise the headless renderer supports it.
 3. Review the preview, then send `apply` with a fresh `request_key`, the same base
    and controls, and optional `expected_graph_hash_blake3` copied from validation
-   or preview. This guards against changing parameters, including low cut/EQ, after review. Apply is an
+   or preview. This guards against changing parameters, including low cut/EQ and segments, after review. Apply is an
    explicit saved revision; it does not render.
 4. Exit and resume if desired. Send `export` with the saved base, a fresh key and
    an absolute new destination matching the delivery profile extension (default `.wav`). Use `handoff` with a new `.echo` destination
    to create a saved project that the GUI can open independently.
+
+`segments` is optional on `validate`, `preview` and `apply`. Copy the complete
+array from `snapshot.edit_context.current_controls.segments`, then modify it.
+An explicit array replaces the entire timeline; omission preserves saved rows.
+Every row requires all nine fields:
+
+```json
+{"source_start_millis":0,"source_end_millis":1000,"state":"audible",
+ "gain_centibels":0,"fade_in_millis":0,"fade_out_millis":0,
+ "fade_in_curve":"linear","fade_out_curve":"linear","gap_after_millis":0}
+```
+
+Rows remain in Original source order and continuously cover the effective trim,
+with 1–128 nonempty intervals. `state` is `audible`, `muted` (duration retained,
+zero source signal) or `hidden` (source duration removed). Inserted silence is
+`gap_after_millis`, 0–3600000, including gaps after hidden and final rows.
+All-hidden with a positive gap is valid; completely empty output is rejected.
+Segment gain uses 100 integer units per dB, range -2400..1200. Per-row fades fit
+the source interval and independently select `linear`, `smooth` or `equal_power`.
+Hidden/muted row parameters are still validated. The existing native plan adds
+up to 5 ms of join smoothing; global fades remain anchored to the Original trim
+edges, separately from segment fades. Unknown/duplicate fields are rejected.
+
+Submit a changed trim and its complete replacement segments together: the domain
+validates the final graph once. Changing trim alone preserves authored rows and
+rejects incompatible coverage, masks or freeze anchors. Tone/gain edits also
+preserve rows. Saved project handoff, reopen and exports retain their full values.
+Preview and apply use the same reviewed graph hash; the publication owner checks
+the proposed output duration before publishing new segmented jobs. Delivery
+resampling may round the final frame by one; codec padding remains outside the
+PCM evidence. Historical request bytes and pending receipts without segments
+remain compatible. Durable receipt payloads stay bounded at 128 KiB, enough for
+complete 128-region recovery jobs. This supports one source; reordering, clip
+duplication, external media and multitrack assemblies are separate capabilities.
 
 Low cut and EQ are optional on `validate`, `preview` and `apply`, and are
 rendered from the saved graph on `export`. `low_cut_hertz` is an integer: `0`
@@ -235,3 +269,17 @@ run a benchmark. A build with missing encoders reports their unavailability;
 this test does not replace FFmpeg or simulate a missing linked codec on a fully
 featured build. Visible GUI, real AI calls, Windows execution, long-file/RF64
 and power-loss recovery are separate validation tasks.
+
+The bounded source-segment consumer exercises actual audio, all three row states,
+all three fade curves, Original-coordinate mapping, gaps, 128 rows, atomic trim
+replacement, CAS/review guards, cancellation, saved reopen/project return,
+Original aliases and published-but-unrecorded recovery. Optional Qt uses stdio
+without a visible window and compares actual PCM within the existing dither bound:
+
+```sh
+python3 scripts/test_headless_segments.py --cli /absolute/echo-cli \
+  --output /absolute/new-proof-directory --desktop-app /absolute/Echo
+```
+
+All inputs are synthetic. Process timings are functional diagnostics, not a
+performance benchmark; the script starts no inference or live audio device.

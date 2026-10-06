@@ -26,7 +26,7 @@ pub(crate) struct RunArgs {
     resume: bool,
 }
 
-const MAX_REQUEST_BYTES: usize = 16_384;
+const MAX_REQUEST_BYTES: usize = 65_536;
 enum Frame {
     Bytes(Vec<u8>),
     TooLarge,
@@ -88,7 +88,7 @@ fn serve(
     )?;
     while let Some(frame) = read_frame(input)? {
         let response = match frame {
-            Frame::TooLarge => error("request_too_large", "maximum request size is 16384 bytes"),
+            Frame::TooLarge => error("request_too_large", "maximum request size is 65536 bytes"),
             Frame::Bytes(bytes) => match std::str::from_utf8(&bytes) {
                 Ok(request) => serde_json::from_str(&session.request(request))?,
                 Err(_) => error("invalid_utf8", "JSON must be UTF-8"),

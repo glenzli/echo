@@ -908,3 +908,123 @@ fn tone_edit_preserves_other_authored_fields_and_uses_complete_validation() {
             .is_err()
     );
 }
+
+#[test]
+fn source_replacement_changes_trim_atomically_and_preserves_complete_effect_intent() {
+    let timeline = EditTimeline::new(
+        0,
+        1000,
+        vec![
+            EditSegment::new(
+                0,
+                400,
+                EditSegmentState::Muted,
+                0,
+                0,
+                0,
+                FadeCurves::linear(),
+                0,
+            )
+            .unwrap(),
+            EditSegment::new(
+                400,
+                1000,
+                EditSegmentState::Audible,
+                -100,
+                10,
+                10,
+                FadeCurves::linear(),
+                0,
+            )
+            .unwrap(),
+        ],
+    )
+    .unwrap();
+    let mask = EffectMask::new(200, 800, 10, vec![EffectNodeKind::Equalizer]).unwrap();
+    let graph = AdjustmentGraph::new(
+        1000,
+        0,
+        1000,
+        10,
+        20,
+        AdjustmentEffects::new(
+            FadeCurves::new(FadeCurve::Smooth, FadeCurve::EqualPower),
+            -25,
+            100,
+        )
+        .with_restoration(RestorationSettings {
+            enabled: true,
+            ..RestorationSettings::standard()
+        })
+        .with_edit_timeline(timeline)
+        .with_effect_masks(vec![mask]),
+    )
+    .unwrap();
+    assert_eq!(
+        graph.with_trim_and_fades(1000, 100, 900, 25, 50),
+        Err(AdjustmentGraphError::InvalidEditTimeline)
+    );
+    let replacement = EditTimeline::new(
+        100,
+        900,
+        vec![
+            EditSegment::new(
+                100,
+                500,
+                EditSegmentState::Audible,
+                -600,
+                25,
+                50,
+                FadeCurves::new(FadeCurve::EqualPower, FadeCurve::Smooth),
+                0,
+            )
+            .unwrap(),
+            EditSegment::new(
+                500,
+                900,
+                EditSegmentState::Hidden,
+                0,
+                0,
+                0,
+                FadeCurves::linear(),
+                50,
+            )
+            .unwrap(),
+        ],
+    )
+    .unwrap();
+    let edited = graph
+        .with_source_edits(1000, 100, 900, 25, 50, Some(replacement.clone()))
+        .unwrap();
+    let mut expected = serde_json::to_value(&graph).unwrap();
+    expected["trim_start_millis"] = serde_json::json!(100);
+    expected["trim_end_millis"] = serde_json::json!(900);
+    expected["fade_in_millis"] = serde_json::json!(25);
+    expected["fade_out_millis"] = serde_json::json!(50);
+    expected["edit_timeline"] = serde_json::to_value(replacement).unwrap();
+    assert_eq!(serde_json::to_value(&edited).unwrap(), expected);
+    assert_eq!(edited.edit_timeline().output_duration_millis(), 450);
+    assert_eq!(graph.edit_timeline().output_duration_millis(), 1000);
+    assert_eq!(
+        edited.with_source_edits(
+            1000,
+            600,
+            900,
+            0,
+            0,
+            Some(EditTimeline::identity(600, 900).unwrap())
+        ),
+        Err(AdjustmentGraphError::InvalidEffectMasks)
+    );
+    assert_eq!(
+        graph.with_source_edits(
+            1000,
+            100,
+            900,
+            0,
+            0,
+            Some(EditTimeline::identity(0, 1000).unwrap())
+        ),
+        Err(AdjustmentGraphError::InvalidEditTimeline)
+    );
+}

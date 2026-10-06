@@ -143,6 +143,22 @@ Linux 验证；Linux 的实际编译、依赖、链接与进程闭环必须另�
 同一参数合同，真实合成输入的频率响应、保存重开和交付由聚焦 consumer 验证。
 能力矩阵仍在 `apps/echo-cli/README.md`；完整多轨、任意效果图和异步任务仍未暴露。
 
+### 2026-10-06：原 CLI 的单源多段编辑消费闭环
+
+既有 `EditTimeline`／`SourceEditPlan` 的 source-order 区间进入原 CLI 与 Qt stdio
+的同一 validate／preview／apply／export 合同。严格完整九字段 `segments` 快照只以
+Original 毫秒描述可听、静音、隐藏、段内增益／淡化曲线与间隔；省略保留已保存意图。
+trim 与显式替换由 domain 一次完整重建，保留并复验全部效果、遮罩和来源锚点，不以
+顺序修改或清空旧时间线规避约束。不同时间坐标、重排、外部素材与多轨不是此单源入口。
+
+Qt preview 显式消费 proposed rows，Rust/CXX 复用原 native plan；未支持的效果图
+仍由完整 equality admission 拒绝。实际发布前以 planned duration 独立核对 delivery
+PCM frames，末帧重采样只允许一帧舍入。两种有界 transport 同步为 64 KiB，可承载
+全部 128 段；现有 Catalog receipt envelope 扩为 128 KiB，避免渲染完成后最大合法
+pending job 无法持久化。旧请求 canonical bytes 与旧 prepared/completed recovery
+保持兼容。相邻回归与合成 consumer 覆盖九字段映射、三种曲线、隐藏／静音／间隔、
+重开／工程交接、CAS、取消、原件别名和发布失败恢复，不新增 DSP 或 SQLite owner。
+
 ### 2026-10-05：原 CLI 的共享交付规格闭环
 
 原 CLI 与 Qt stdio 的 saved-state `export` 复用现有 `AudioExportProfile`／

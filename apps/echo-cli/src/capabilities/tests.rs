@@ -16,7 +16,7 @@ fn discovery_does_not_advertise_unchecked_ai_or_full_desktop_rendering() {
     );
     assert_eq!(
         value["headless_editor"]["host_render"]["graph_scope"],
-        "identity_plus_gain_trim_linear_fades_low_cut_equalizer"
+        "source_segments_plus_gain_trim_linear_fades_low_cut_equalizer"
     );
     assert!(
         crate::commands::Cli::try_parse_from([

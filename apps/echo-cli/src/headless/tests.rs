@@ -43,3 +43,32 @@ fn editor_admission_is_explicit_exclusive_and_project_hash_is_paired() {
         );
     }
 }
+
+#[test]
+fn transport_accepts_its_full_bound_and_recovers_after_one_extra_byte() {
+    let mut input = io::BufReader::new(io::Cursor::new(
+        [
+            vec![b' '; MAX_REQUEST_BYTES],
+            b"\n".to_vec(),
+            vec![b'x'; MAX_REQUEST_BYTES + 1],
+            b"\n{\"command\":\"snapshot\"}\n".to_vec(),
+        ]
+        .concat(),
+    ));
+    assert!(
+        matches!(read_frame(&mut input).unwrap(), Some(Frame::Bytes(bytes)) if bytes.len() == MAX_REQUEST_BYTES)
+    );
+    assert!(matches!(
+        read_frame(&mut input).unwrap(),
+        Some(Frame::TooLarge)
+    ));
+    assert!(
+        matches!(read_frame(&mut input).unwrap(), Some(Frame::Bytes(bytes)) if bytes == b"{\"command\":\"snapshot\"}")
+    );
+    assert_eq!(
+        MAX_REQUEST_BYTES as u64,
+        echo_desktop_bridge::headless_editor::capabilities()["max_request_bytes"]
+            .as_u64()
+            .unwrap()
+    );
+}

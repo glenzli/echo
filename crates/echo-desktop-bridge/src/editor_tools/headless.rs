@@ -12,7 +12,7 @@ pub(crate) fn capabilities() -> Value {
         "legacy_qt_concurrent_attach":"unsupported",
         "existing_legacy_qt_lock":"refused"});
     value["host_render"] = json!({"engine":"AudioExporter","gui_required":false,
-        "infer_required":false,"graph_scope":"identity_plus_gain_trim_linear_fades_low_cut_equalizer",
+        "infer_required":false,"graph_scope":"source_segments_plus_gain_trim_linear_fades_low_cut_equalizer",
         "unsupported_saved_graph":"unsupported_graph_without_render_or_revision_change",
         "full_desktop_parity":false});
     value
@@ -73,24 +73,26 @@ fn render(session: &LibrarySession, job: &RenderJob) -> Result<Value> {
         }),
         controls.low_cut_hertz,
         controls.equalizer.as_ref(),
+        controls.segments.as_deref(),
     )?;
     let supported = AdjustmentGraph::identity(duration)
         .map_err(failure)?
         .with_gain_centibels(job.gain_centibels)
         .map_err(failure)?
-        .with_trim_and_fades(
+        .with_source_edits(
             duration,
             controls.trim_start_millis,
             controls.trim_end_millis,
             controls.fade_in_millis,
             controls.fade_out_millis,
+            Some(graph.edit_timeline().clone()),
         )
         .map_err(failure)?
         .with_tone_controls(duration, graph.low_cut_hertz(), graph.equalizer())
         .map_err(failure)?;
-    if graph != supported || !controls.identity_timeline {
+    if graph != supported || controls.identity_timeline != identity_timeline(&graph) {
         return Err(failure(
-            "[unsupported_graph] headless rendering currently supports only an identity graph with gain, trim, linear fades, low cut and six-band equalizer; other saved effects are preserved",
+            "[unsupported_graph] headless rendering currently supports only source-ordered segments with gain, trim, linear global fades, low cut and six-band equalizer; other saved effects are preserved",
         ));
     }
     let profile = job.profile.clone().unwrap_or_default();
@@ -100,7 +102,11 @@ fn render(session: &LibrarySession, job: &RenderJob) -> Result<Value> {
         profile.format.extension()
     ));
     let start = Instant::now();
-    let native = echo_bridge::render::candidate_with_profile(
+    let segments = timeline::from_domain(graph.edit_timeline())
+        .into_iter()
+        .map(SourceSegment::native)
+        .collect::<Vec<_>>();
+    let native = echo_bridge::render::candidate_with_timeline(
         &snapshot.path,
         &candidate,
         echo_bridge::render::RenderControls {
@@ -127,6 +133,7 @@ fn render(session: &LibrarySession, job: &RenderJob) -> Result<Value> {
             }),
         },
         &profile.native(),
+        &segments,
         &job.source_disclosure_comment,
         job.timeout_ms,
     )

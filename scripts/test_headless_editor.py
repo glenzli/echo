@@ -35,7 +35,7 @@ class CliClient(Client):
 
     def raw(self, data):
         response = super().raw(data)
-        self.transcript[-1]["request_utf8"] = data.decode("utf-8", errors="replace")[:16385]
+        self.transcript[-1]["request_utf8"] = data.decode("utf-8", errors="replace")[:65537]
         self.transcript[-1]["request_bytes"] = len(data)
         return response
 
@@ -96,7 +96,7 @@ def main():
         for raw in (b"", b"{", b'{"command":"snapshot","extra":1}',
                     b'{"command":"snapshot","command":"quit"}', b"\xff"):
             rejected(first.raw(raw))
-        rejected(first.raw(b"x" * 16385), "request_too_large")
+        rejected(first.raw(b"x" * 65537), "request_too_large")
         assert first.send({"command": "snapshot"})["base"] == base
         locked = client("cli-locked", resume=session)
         rejected(locked.ready, "session_locked")

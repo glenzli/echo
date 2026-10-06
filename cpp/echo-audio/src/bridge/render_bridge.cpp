@@ -63,6 +63,22 @@ FfiRenderEvidence render_audio_bridge(
             band.gain_centibels,
         };
     }
+    adjustment.edit_segments.reserve(controls.edit_segments.size());
+    for (const auto& segment : controls.edit_segments) {
+        if (segment.state > 2 || segment.fade_in_curve > 2 || segment.fade_out_curve > 2)
+            throw std::runtime_error("unknown source segment state or fade curve");
+        adjustment.edit_segments.push_back({
+            .source_start_millis = segment.source_start_millis,
+            .source_end_millis = segment.source_end_millis,
+            .state = static_cast<audio::EditSegmentState>(segment.state),
+            .gain_centibels = segment.gain_centibels,
+            .fade_in_millis = segment.fade_in_millis,
+            .fade_out_millis = segment.fade_out_millis,
+            .fade_in_curve = static_cast<audio::FadeCurve>(segment.fade_in_curve),
+            .fade_out_curve = static_cast<audio::FadeCurve>(segment.fade_out_curve),
+            .gap_after_millis = segment.gap_after_millis,
+        });
+    }
     HostSink destination(sink);
     audio::OfflineRenderCallbacks callbacks;
     callbacks.cancelled = [&] { return sink.expired(); };

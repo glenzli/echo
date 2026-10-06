@@ -37,7 +37,7 @@ fn receipt_identity_and_mutation_roll_back_together() {
                     tx,
                     "large",
                     &EditorToolReceipt {
-                        payload_json: format!("\"{}\"", "x".repeat(32768)),
+                        payload_json: format!("\"{}\"", "x".repeat(MAX_RECEIPT_PAYLOAD_BYTES)),
                         ..receipt.clone()
                     }
                 )
@@ -155,5 +155,38 @@ fn project_input_identity_is_atomic_immutable_and_scrubbed_with_tool_authority()
         })
         .unwrap();
     drop(catalog);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn durable_receipt_bound_accepts_exact_limit_and_rejects_one_more_byte() {
+    let root = std::env::temp_dir().join(format!("echo-receipt-bound-{}", uuid::Uuid::now_v7()));
+    let catalog_path = root.join("catalog.sqlite");
+    let catalog = crate::open_catalog(&catalog_path).unwrap();
+    let receipt = EditorToolReceipt {
+        request_hash: "a".repeat(64),
+        payload_json: format!("\"{}\"", "x".repeat(MAX_RECEIPT_PAYLOAD_BYTES - 2)),
+    };
+    assert_eq!(receipt.payload_json.len(), MAX_RECEIPT_PAYLOAD_BYTES);
+    catalog
+        .with_transaction(|tx| {
+            store_editor_tool_receipt(tx, "boundary", &receipt)?;
+            let mut too_large = receipt.clone();
+            too_large.payload_json.insert(1, 'x');
+            assert_eq!(too_large.payload_json.len(), MAX_RECEIPT_PAYLOAD_BYTES + 1);
+            assert!(store_editor_tool_receipt(tx, "boundary", &too_large).is_err());
+            assert_eq!(editor_tool_receipt(tx, "boundary")?, Some(receipt.clone()));
+            Ok::<_, CatalogError>(())
+        })
+        .unwrap();
+    drop(catalog);
+    let reopened = crate::open_catalog(&catalog_path).unwrap();
+    reopened
+        .with_transaction(|tx| {
+            assert_eq!(editor_tool_receipt(tx, "boundary")?, Some(receipt));
+            Ok::<_, CatalogError>(())
+        })
+        .unwrap();
+    drop(reopened);
     std::fs::remove_dir_all(root).unwrap();
 }

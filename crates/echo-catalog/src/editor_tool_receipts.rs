@@ -133,6 +133,10 @@ pub fn editor_tool_receipt(
         .map(|v| serde_json::from_str(&v).map_err(|_| invalid("invalid stored tool receipt")))
         .transpose()
 }
+// A complete 128-region pending render job must remain durably recoverable.
+// This bounds the JSON payload, independently of the stdio request envelope.
+const MAX_RECEIPT_PAYLOAD_BYTES: usize = 128 * 1024;
+
 /// Stores a bounded receipt without permitting a key to change request identity.
 /// The caller must include its mutation in this same transaction.
 /// # Errors
@@ -144,7 +148,7 @@ pub fn store_editor_tool_receipt(
 ) -> Result<(), CatalogError> {
     if receipt.request_hash.len() != 64
         || !receipt.request_hash.bytes().all(|c| c.is_ascii_hexdigit())
-        || receipt.payload_json.len() > 32768
+        || receipt.payload_json.len() > MAX_RECEIPT_PAYLOAD_BYTES
         || serde_json::from_str::<serde_json::Value>(&receipt.payload_json).is_err()
     {
         return Err(invalid("invalid tool receipt"));

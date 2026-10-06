@@ -536,13 +536,13 @@ Echo --editor-stdio --project /absolute/path/human-saved.echo --project-hash EXA
 The standalone `--capabilities` mode emits one capabilities object and exits
 without importing audio or creating a session. Other startup modes emit one
 `ready` object with a typed `snapshot`, then one JSON response per line. `capabilities`, `snapshot`, and `quit` take only `command`. `preview` takes
-`base`, `gain_centibels`, optional `trim`/`fades`, `low_cut_hertz`/`equalizer` and
+`base`, `gain_centibels`, optional `trim`/`fades`, `low_cut_hertz`/`equalizer`/`segments` and
 optional `timeout_ms`; `apply` takes `request_key`, `base`, `gain_centibels` and
 the same optional edit controls; `export` takes `request_key`, `base`, absolute
 `destination` ending in `.wav`, and optional `timeout_ms`. Copy the complete
 snapshot `base`: session ID, asset ID, source BLAKE3, adjustment revision and full
 graph BLAKE3. Gain is absolute, -2400 through 1200 centibels. Unknown/duplicate
-fields and requests over 16384 bytes are rejected. The default deadline is
+fields and requests over 65536 bytes are rejected. The default deadline is
 30000 ms, valid range 1–30000. Rendering is synchronous; there is no live cancel
 command. A deadline is checked cooperatively during rendering and before file
 publication, not a hard process-wide wall-clock budget for source hashing.
@@ -562,8 +562,16 @@ is `{"in_millis":250,"out_millis":400}` at the retained source window boundaries
 fade curves are preserved. Omitted trim/fades keep their saved values. Submit a
 shorter trim and shorter fades together when the old fades would not fit.
 An empty/out-of-source trim or overlapping fades rejects the complete request
-without changing its revision. Trim changes to an authored segmented timeline
-are rejected instead of deleting segment edits, masks, or freeze anchors.
+without changing its revision. Trim changes to an authored segmented timeline require an explicit complete
+`segments` replacement in the same request; omission preserves rows and rejects
+incompatible coverage. Masks and freeze anchors remain validated and preserved.
+The [CLI segment contract](../echo-cli/README.md#headless-editing) defines all nine
+required fields, named states/curves, Original coordinates, hidden/muted/gap
+duration semantics and the 128-row bound shared by both hosts. Qt projects the
+actual proposed rows for preview before they are saved. Native SourceEditPlan
+remains the executor; publication checks proposed duration and persists bounded
+128 KiB receipts for restart recovery. Historical jobs without segments keep
+their saved/identity projection semantics.
 
 A `base_conflict` response includes a newly byte-verified `current_base` when
 available and a recovery hint. Read the current snapshot, preview against it,
@@ -740,7 +748,7 @@ The fade-sum limit shown applies to the **current** trim; submit new trim/fades
 together when changing both. Omitted controls preserve their saved values.
 
 `validate` accepts `base`, `gain_centibels` and optional `trim`/`fades`,
-`low_cut_hertz` and `equalizer`. It checks
+`low_cut_hertz`, `equalizer` and `segments`. It checks
 the actual Original bytes, complete base, pending publication and the same graph
 constraints as preview/apply, then returns `controls`,
 `proposed_graph_hash_blake3`, `planned_output_duration_millis`,

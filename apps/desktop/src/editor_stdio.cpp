@@ -38,7 +38,7 @@ bool readRequest(QByteArray& line, bool& tooLong) {
         received = true;
         if (ch == '\n')
             return true;
-        if (line.size() < 16384)
+        if (line.size() < 65536)
             line.append(ch);
         else
             tooLong = true;
@@ -125,7 +125,7 @@ int runEditorStdio(int argc, char* argv[]) {
             if (tooLong) {
                 emitResponse(errorResponse(
                     "request_too_large",
-                    QStringLiteral("maximum request size is 16384 bytes")
+                    QStringLiteral("maximum request size is 65536 bytes")
                 ));
                 continue;
             }

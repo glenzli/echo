@@ -159,3 +159,17 @@ the actual Qt PCM16 path exposed a one-ULP replay drift without it. It changes n
 request fields or stored schema. Adjacent receipt tests compare the original
 payload exactly both immediately and after reopening; the real delivery consumer
 also requires exact keyed responses rather than accepting a numeric tolerance.
+
+[`editor_tools/timeline.rs`](src/editor_tools/timeline.rs) owns the strict named
+tool projection of the existing source-edit domain. Every explicit segment
+snapshot includes all nine fields; omissions preserve saved intent. The domain's
+`with_source_edits` validates simultaneous trim/timeline replacement while keeping
+the complete effect/mask graph. Request/job optionality preserves legacy hashes
+and recovery. Both hosts accept 64 KiB request lines, sufficient for all 128 rows;
+the existing Catalog receipt owner bounds durable payloads at 128 KiB.
+Headless admission still compares the complete supported graph; segment curves
+are supported, while unsupported global curves/effects/masks remain explicit.
+Rust/CXX and Qt render the same proposed timeline through native SourceEditPlan.
+Publication independently verifies new-job duration against delivery PCM frames
+before publishing; prepared legacy replay retains its prior ordering. The actual
+synthetic consumer is [`scripts/test_headless_segments.py`](../../scripts/test_headless_segments.py).

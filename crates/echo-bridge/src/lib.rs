@@ -82,6 +82,18 @@ mod ffi {
         gain_centibels: i16,
     }
 
+    struct FfiRenderSegment {
+        source_start_millis: u64,
+        source_end_millis: u64,
+        state: u8,
+        gain_centibels: i16,
+        fade_in_millis: u64,
+        fade_out_millis: u64,
+        fade_in_curve: u8,
+        fade_out_curve: u8,
+        gap_after_millis: u64,
+    }
+
     struct FfiRenderControls {
         trim_start_millis: u64,
         trim_end_millis: u64,
@@ -91,6 +103,7 @@ mod ffi {
         low_cut_hertz: u16,
         equalizer_enabled: bool,
         equalizer_bands: Vec<FfiRenderEqualizerBand>,
+        edit_segments: Vec<FfiRenderSegment>,
     }
 
     struct FfiRenderProfile {

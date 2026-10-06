@@ -246,6 +246,7 @@ pub(super) fn finish(
         fades.as_ref(),
         job.controls.as_ref().and_then(|c| c.low_cut_hertz),
         job.controls.as_ref().and_then(|c| c.equalizer.as_ref()),
+        job.controls.as_ref().and_then(|c| c.segments.as_deref()),
     )?;
     if job
         .controls
@@ -255,6 +256,22 @@ pub(super) fn finish(
         return Err(failure(
             "native timeline projection does not match the proposed graph",
         ));
+    }
+    if job.controls.as_ref().is_some_and(|c| c.segments.is_some()) {
+        // New jobs carry a complete timeline. Verify its duration independently
+        // of the renderer's evidence so a lost projection cannot publish an
+        // identity render under the reviewed graph. Output resampling can round
+        // the fractional final delivery frame by one; legacy jobs stay unchanged.
+        let rate = job.profile.clone().unwrap_or_default().sample_rate;
+        let frames =
+            u128::from(graph.edit_timeline().output_duration_millis()) * u128::from(rate) / 1000;
+        let frames = u64::try_from(frames)
+            .map_err(|_| failure("proposed source timeline duration overflows delivery frames"))?;
+        if evidence.frame_count.abs_diff(frames) > 1 {
+            return Err(failure(
+                "native duration does not match the proposed source timeline",
+            ));
+        }
     }
     if evidence.source_disclosure_comment != job.source_disclosure_comment {
         return Err(failure("native disclosure mismatch"));

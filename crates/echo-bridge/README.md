@@ -15,12 +15,15 @@ points:
   lossless bit depth (compressed/unknown precision is 0);
 - [`src/render.rs`](src/render.rs) owns an exclusive candidate sink and cooperative
   deadline for the existing `AudioExporter` through `render_bridge.cpp`. Its
-  control projection is gain/trim/linear-fades plus low cut and six-band EQ over
-  the default graph. Stable integer tone parameters enter the existing native
+  control projection is gain/trim/linear-fades plus low cut, six-band EQ and
+  source-ordered segments over the default graph. Stable integer tone parameters enter the existing native
   filters; this adapter owns no DSP coefficients. The caller
   owns complete-graph admission, Catalog semantics and no-clobber publication.
   `candidate` preserves canonical WAV defaults; `candidate_with_profile` delegates
   delivery conversion/encoding and profile validation to the existing native owner.
+  `candidate_with_timeline` projects complete bounded Original-time segments
+  into the existing SourceEditPlan before the same exporter. The historical
+  candidate entry points keep their signatures and implicit identity timeline.
   `profile_available` checks the exact linked encoder without file/network access.
   Lossy frame counts/loudness/true peak describe delivery PCM before encoding, not
   decoded MP3/AAC samples; invalid profiles fail before opening the candidate.

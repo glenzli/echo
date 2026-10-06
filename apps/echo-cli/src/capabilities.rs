@@ -13,6 +13,7 @@ fn static_contract() -> Value {
             "probe_waveform":"available",
             "single_source_gain_trim_linear_fades":"available",
             "native_low_cut_six_band_equalizer":"available",
+            "single_source_ordered_segments":"available",
             "saved_session_cas_receipts_reopen":"available",
             "single_source_project_import_handoff":"available",
             "wav_pcm24_48000_stereo_export":"available",

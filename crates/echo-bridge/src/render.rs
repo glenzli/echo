@@ -33,6 +33,22 @@ pub struct RenderControls {
     pub equalizer_bands: [EqualizerBand; 6],
 }
 
+/// One Original-time source segment in the existing native plan's wire units.
+/// State is 0 audible, 1 muted or 2 hidden; fade curves are 0 linear, 1 smooth
+/// or 2 equal power. The existing SourceEditPlan owns timeline validation.
+#[derive(Debug, Clone, Copy)]
+pub struct SourceSegment {
+    pub source_start_millis: u64,
+    pub source_end_millis: u64,
+    pub state: u8,
+    pub gain_centibels: i16,
+    pub fade_in_millis: u64,
+    pub fade_out_millis: u64,
+    pub fade_in_curve: u8,
+    pub fade_out_curve: u8,
+    pub gap_after_millis: u64,
+}
+
 /// Delivery conversion after the authored 48 kHz stereo DSP graph.
 #[derive(Debug, Clone)]
 pub struct ExportProfile {
@@ -139,6 +155,27 @@ pub fn candidate_with_profile(
     comment: &str,
     timeout_ms: u32,
 ) -> Result<RenderEvidence, BridgeError> {
+    candidate_with_timeline(source, output, controls, profile, &[], comment, timeout_ms)
+}
+
+/// Renders a bounded source timeline through the existing native plan and exporter.
+/// Empty segments preserve the historical implicit identity timeline.
+///
+/// # Errors
+/// Rejects invalid controls/timelines/profiles, missing encoders, existing
+/// candidates, native failures or deadlines. Removes only its own failed file.
+pub fn candidate_with_timeline(
+    source: &Path,
+    output: &Path,
+    controls: RenderControls,
+    profile: &ExportProfile,
+    segments: &[SourceSegment],
+    comment: &str,
+    timeout_ms: u32,
+) -> Result<RenderEvidence, BridgeError> {
+    if segments.len() > 128 {
+        return Err(failure("source timeline must not exceed 128 segments"));
+    }
     let duration = controls
         .trim_end_millis
         .checked_sub(controls.trim_start_millis)
@@ -198,6 +235,20 @@ pub fn candidate_with_profile(
                         frequency_hertz: b.frequency_hertz,
                         q_hundredths: b.q_hundredths,
                         gain_centibels: b.gain_centibels,
+                    })
+                    .collect(),
+                edit_segments: segments
+                    .iter()
+                    .map(|s| ffi::FfiRenderSegment {
+                        source_start_millis: s.source_start_millis,
+                        source_end_millis: s.source_end_millis,
+                        state: s.state,
+                        gain_centibels: s.gain_centibels,
+                        fade_in_millis: s.fade_in_millis,
+                        fade_out_millis: s.fade_out_millis,
+                        fade_in_curve: s.fade_in_curve,
+                        fade_out_curve: s.fade_out_curve,
+                        gap_after_millis: s.gap_after_millis,
                     })
                     .collect(),
             },

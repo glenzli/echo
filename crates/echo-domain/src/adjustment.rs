@@ -1411,12 +1411,44 @@ impl AdjustmentGraph {
         fade_in_millis: u64,
         fade_out_millis: u64,
     ) -> Result<Self, AdjustmentGraphError> {
-        let identity = EditTimeline::identity(self.trim_start_millis, self.trim_end_millis)
-            .map_err(|_| AdjustmentGraphError::InvalidEditTimeline)?;
-        let timeline = if self.edit_timeline == identity {
-            None
+        self.with_source_edits(
+            source_duration_millis,
+            trim_start_millis,
+            trim_end_millis,
+            fade_in_millis,
+            fade_out_millis,
+            None,
+        )
+    }
+
+    /// Changes source controls and an optional complete timeline atomically.
+    /// Omission preserves authored segments; an identity timeline follows the
+    /// new trim. Explicit replacement still validates all retained effects,
+    /// masks and source anchors against the final source window.
+    ///
+    /// # Errors
+    /// Returns the complete graph validator's error for invalid source controls
+    /// or retained effects that cannot apply to the proposed source window.
+    #[allow(clippy::too_many_arguments)]
+    pub fn with_source_edits(
+        &self,
+        source_duration_millis: u64,
+        trim_start_millis: u64,
+        trim_end_millis: u64,
+        fade_in_millis: u64,
+        fade_out_millis: u64,
+        replacement: Option<EditTimeline>,
+    ) -> Result<Self, AdjustmentGraphError> {
+        let timeline = if replacement.is_some() {
+            replacement
         } else {
-            Some(self.edit_timeline.clone())
+            let identity = EditTimeline::identity(self.trim_start_millis, self.trim_end_millis)
+                .map_err(|_| AdjustmentGraphError::InvalidEditTimeline)?;
+            if self.edit_timeline == identity {
+                None
+            } else {
+                Some(self.edit_timeline.clone())
+            }
         };
         Self::new(
             source_duration_millis,

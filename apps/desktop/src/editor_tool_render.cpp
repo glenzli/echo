@@ -13,6 +13,7 @@
 #include <QJsonDocument>
 #include <QStringList>
 #include <QTemporaryFile>
+#include <QVariant>
 #include <stdexcept>
 
 QJsonObject renderEditorToolJob(DesktopBackend& backend, const QJsonObject& job) {
@@ -40,10 +41,45 @@ QJsonObject renderEditorToolJob(DesktopBackend& backend, const QJsonObject& job)
             asset.insert("trimEndMillis", controls.value("trim_end_millis").toInteger());
             asset.insert("fadeInMillis", controls.value("fade_in_millis").toInteger());
             asset.insert("fadeOutMillis", controls.value("fade_out_millis").toInteger());
-            // Rust validated that the proposed timeline is still identity. The
-            // existing projection creates exactly that single source segment.
-            if (controls.value("identity_timeline").toBool())
+            // New jobs carry the complete proposed timeline, including preview
+            // changes that have not been saved. Legacy jobs retain saved regions
+            // unless they explicitly request the historical identity projection.
+            if (controls.contains("segments")) {
+                if (!controls.value("segments").isArray())
+                    throw std::runtime_error("source segments must be an array");
+                const auto segments = controls.value("segments").toArray();
+                if (segments.isEmpty() || segments.size() > 128)
+                    throw std::runtime_error("source timeline must contain 1 to 128 segments");
+                const QStringList states{"audible", "muted", "hidden"};
+                const QStringList curves{"linear", "smooth", "equal_power"};
+                QVariantList values;
+                for (const auto& value : segments) {
+                    const auto segment = value.toObject();
+                    const auto state = states.indexOf(segment.value("state").toString());
+                    const auto fade_in = curves.indexOf(segment.value("fade_in_curve").toString());
+                    const auto fade_out =
+                        curves.indexOf(segment.value("fade_out_curve").toString());
+                    if (state < 0 || fade_in < 0 || fade_out < 0)
+                        throw std::runtime_error("unknown source segment state or fade curve");
+                    values.append(
+                        QVariantMap{
+                            {"sourceStartMillis",
+                             segment.value("source_start_millis").toInteger(-1)},
+                            {"sourceEndMillis", segment.value("source_end_millis").toInteger(-1)},
+                            {"state", static_cast<int>(state)},
+                            {"gainCentibels", segment.value("gain_centibels").toInt()},
+                            {"fadeInMillis", segment.value("fade_in_millis").toInteger(-1)},
+                            {"fadeOutMillis", segment.value("fade_out_millis").toInteger(-1)},
+                            {"fadeInCurve", static_cast<int>(fade_in)},
+                            {"fadeOutCurve", static_cast<int>(fade_out)},
+                            {"gapAfterMillis", segment.value("gap_after_millis").toInteger(-1)},
+                        }
+                    );
+                }
+                asset.insert("editSegments", values);
+            } else if (controls.value("identity_timeline").toBool()) {
                 asset.insert("editSegments", QVariantList{});
+            }
         }
         auto adjustment = PlaybackAdjustmentProjection::fromAssetMap(asset);
         if (!adjustment)
