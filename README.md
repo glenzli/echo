@@ -10,9 +10,15 @@
 
 > **开发预览。** Echo 仍在快速迭代，功能、交互和持久化格式都可能调整。建议使用独立测试声音库体验，并为重要录音保留备份。
 
-Echo 是一款 local-first 的声音记忆与非破坏性编辑应用。记忆库保存想留下的原录音、处理版本和多轨作品；素材提供配乐、环境声与音效。每个作品保留原始来源和准确的处理版本。
+Echo 是一款 local-first 的声音记忆与收藏库。记忆库保存想留下的原录音、处理版本和声音作品；素材提供配乐、环境声与音效。独立的 [Wave](https://github.com/glenzli/wave) 负责精细剪辑与编排，[Vox](https://github.com/glenzli/vox) 负责配音制作。
 
 Echo 与 [Shadow](../shadow) 属于同一系列：Shadow 面向照片与 RAW，Echo 面向声音与录音。长期方向是在用户控制下，把原始录音、可追溯的机器理解、聆听历史和用户校准组织成声音记忆。当前开发版提供记忆库、全局与项目素材、渐进式本地理解，以及非破坏性处理和多轨编排。
+
+### 与 Wave 协作
+
+- 在记忆库、素材库选中录音后，点击在 Wave 中编辑。Echo 复制所选声音及其已保存的处理版本和来源声明，生成独立工程；原音频和收藏库保留。
+- 多选原始录音可以按顺序或分层编排；已有混音可打开固定的来源工程版本。已有 Echo 工程入口可打开 Wave 副本，也提供旧编辑器恢复入口。Wave 能将旧 `.echo` 工程另存为 `.wave`。
+- 在 Wave 中导出完成的声音，再用 Echo 的收录 Wave 音频入口选择记忆库或素材库。Echo 保留自有音频副本及文件内的来源声明，按内容身份去重。
 
 ### 设计方向
 
@@ -23,9 +29,9 @@ Echo 与 [Shadow](../shadow) 属于同一系列：Shadow 面向照片与 RAW，E
 - **创作边界明确**：Creative VFX 只处理用户显式选择的既有录音，默认可旁路且不覆盖 Original；生成补充采用显式采纳、来源披露和重温筛选的方向，当前支持短旁白候选生成、分别试听和显式采纳，生成身份保留。
 - **编排保持可追溯**：每个片段标明记忆或素材用途，并固定 Original 与处理版本；项目内精细编辑只更新该片段。收进记忆库时固定一个已完成的混音版本，后续项目编辑不会自动替换它。
 
-### 当前可体验
+### 当前可体验与旧工程兼容
 
-- **独立编辑**：直接打开音频，使用单音处理或多轨编排，保存包含素材的 `.echo` 工程或导出音频；此入口使用隔离会话，不启动记忆库维护和自动分析。`./scripts/run_debug.sh --edit` 可启动。
+- **旧工程独立编辑**：保留单音处理、多轨编排、`.echo` 工程和音频导出用于历史工程恢复与兼容验证。`./scripts/run_debug.sh --edit` 可进入旧独立编辑器，日常编辑入口为 Wave。
 
 - **记忆库与重温**：导入本地文件夹，通过声音墙、声音带、单音详情、搜索、复合筛选、Like、评分和声音集整理录音；磁带可切换记忆、素材或原录音，将当前结果虚拟首尾相接以连续试听，不生成新的拼接文件；继续聆听、往年今日、最近聆听和新内容由可追溯的本地状态生成。
 - **来源标记**：可给原始时间选区或整份来源声明 AI 处理、生成补充或对白重建，并保留修改历史。标记随工程和可听的编排引用传递；磁带默认排除已标记的生成来源，也可显式包含。未标记不代表已验证实录。
@@ -80,9 +86,15 @@ Echo 与 [Shadow](../shadow) 属于同一系列：Shadow 面向照片与 RAW，E
 
 > **Development preview.** Echo is evolving quickly, and features, interactions, and persistent formats may change. Use a separate test Library and keep backups of important recordings.
 
-Echo is a local-first sound-memory and non-destructive editing application. The memory library holds original recordings, adjusted versions, and multitrack works the user wants to keep. Materials supply music, ambience, and effects. Each work retains its original sources and exact processing revisions.
+Echo is a local-first sound-memory library. It collects original recordings, adjusted versions and sound works; materials supply music, ambience and effects. [Wave](https://github.com/glenzli/wave) is the independent audio editor, and [Vox](https://github.com/glenzli/vox) produces voice recordings.
 
 Echo is the audio sibling of [Shadow](../shadow): Shadow works with photographs and RAW files, while Echo works with sound and recordings. The long-term direction is to organize immutable recordings, traceable machine understanding, listening history, and user calibration into a sound-memory system under the user's control. The current build provides a memory library, global and project materials, progressive local understanding, non-destructive processing, and multitrack arrangement.
+
+### Working with Wave
+
+- Select a recording in the memory or materials library and choose Edit selected sound in Wave. Echo creates a private project with the selected source, saved processing revision and source disclosure; the existing recordings and collection are preserved.
+- Arrange multiple selected originals in sequence or layers, or open the pinned project behind a retained mix. Existing Echo projects can be copied to Wave or recovered in the legacy editor. Wave can save old `.echo` projects as `.wave`.
+- Export finished audio in Wave and use Collect audio from Wave in Echo, choosing the memory library or materials. Echo retains its own copy and reads embedded source disclosures, with content-identity deduplication.
 
 ### Design direction
 
@@ -93,9 +105,9 @@ Echo is the audio sibling of [Shadow](../shadow): Shadow works with photographs 
 - **Explicit creative boundary**: Creative VFX process only recordings the user selected, remain bypassable, and never overwrite the Original. Generated additions require explicit acceptance, source disclosure, and revisit controls. Short narration candidates can be generated, auditioned separately, and explicitly accepted with their generation identity retained.
 - **Traceable assembly**: each clip identifies its memory or material role and pins an Original and processing revision. Precision editing inside a project changes only that clip. Keeping a mix in memory pins a completed listening edition; subsequent project edits do not replace it.
 
-### Available in the current build
+### Available in the current build and legacy compatibility
 
-- **Independent editing**: open audio directly, use the shared single-source and multitrack editors, save a portable `.echo` project with its sources, or export audio. This session starts no library maintenance or automatic analysis. Launch with `./scripts/run_debug.sh --edit`.
+- **Legacy independent editing**: the existing single-source and multitrack engine remains available for recovery of older `.echo` projects and compatibility checks via `./scripts/run_debug.sh --edit`. Wave is the everyday editing entry.
 
 - **Memory library and Revisit**: import local folders and organize recordings through the Sound Wall, Sound Tape, single-sound detail, search, compound filters, Likes, ratings, and sound collections. Sound Tape switches between memories, materials, and originals and virtually joins the results for continuous listening without creating a concatenated file. Continue Listening, On This Day, Recently Played, and new additions are derived from traceable local state.
 - **Source labels**: Declare AI processing, generated additions, or reconstructed speech for Original-time intervals or entire sources, with correction history. Labels travel with projects and audible arrangement references. Tape excludes declared generated sources by default and offers explicit inclusion. Unmarked sources are not verified recordings.

@@ -3,7 +3,8 @@
 
 fn main() {
     println!("cargo:rerun-if-changed=src/lib.rs");
-    let mut build = cxx_build::bridge("src/lib.rs");
+    println!("cargo:rerun-if-changed=src/editor_session/wave_library.rs");
+    let mut build = cxx_build::bridges(["src/lib.rs", "src/editor_session/wave_library.rs"]);
     if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
         build.flag("/W4").flag("/permissive-");
     } else {

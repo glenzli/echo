@@ -2597,6 +2597,10 @@
             <source>Sound sequence</source>
             <translation>声音序列</translation>
         </message>
+        <message>
+            <source>Audio editor</source>
+            <translation>音频编辑器</translation>
+        </message>
     </context>
     <context>
         <name>MainTitleBar</name>
@@ -2626,16 +2630,6 @@
             <translation>记忆库</translation>
         </message>
         <message>
-            <location filename="../qml/MainTitleBar.qml" line="78" />
-            <source>Edit sound</source>
-            <translation>编辑声音</translation>
-        </message>
-        <message>
-            <location filename="../qml/MainTitleBar.qml" line="86" />
-            <source>Projects</source>
-            <translation>项目</translation>
-        </message>
-        <message>
             <location filename="../qml/MainTitleBar.qml" line="94" />
             <source>Materials</source>
             <translation>素材</translation>
@@ -2661,9 +2655,24 @@
             <translation>保存版本</translation>
         </message>
         <message>
-            <location filename="../qml/MainTitleBar.qml" line="49" />
-            <source>Independent editing…</source>
-            <translation>独立编辑…</translation>
+            <source>Collect audio from Wave</source>
+            <translation>收录 Wave 音频</translation>
+        </message>
+        <message>
+            <source>Edit selected sound in Wave</source>
+            <translation>在 Wave 中编辑所选声音</translation>
+        </message>
+        <message>
+            <source>Existing Echo projects</source>
+            <translation>已有 Echo 工程</translation>
+        </message>
+        <message>
+            <source>Open Wave</source>
+            <translation>打开 Wave</translation>
+        </message>
+        <message>
+            <source>Open Wave project</source>
+            <translation>打开 Wave 工程</translation>
         </message>
     </context>
     <context>
@@ -9106,6 +9115,104 @@ Text job: %4</source>
             <location filename="../qml/GeneratedMaterialMenu.qml" line="29" />
             <source>A local generation is still finishing…</source>
             <translation>本地生成任务仍在收尾…</translation>
+        </message>
+    </context>
+    <context>
+        <name>WaveLibraryActions</name>
+        <message>
+            <source>All files (*)</source>
+            <translation>所有文件 (*)</translation>
+        </message>
+        <message>
+            <source>Choose exported audio to preserve as a new library recording or reusable material.</source>
+            <translation>选择导出的音频，将其保存为新的声音记忆或可复用素材。</translation>
+        </message>
+        <message>
+            <source>Collect audio from Wave</source>
+            <translation>收录 Wave 音频</translation>
+        </message>
+        <message>
+            <source>Existing Echo projects</source>
+            <translation>已有 Echo 工程</translation>
+        </message>
+        <message>
+            <source>Materials</source>
+            <translation>素材库</translation>
+        </message>
+        <message>
+            <source>Memory library</source>
+            <translation>记忆库</translation>
+        </message>
+        <message>
+            <source>No saved Echo projects.</source>
+            <translation>没有已保存的 Echo 工程。</translation>
+        </message>
+        <message>
+            <source>Open Wave project</source>
+            <translation>打开 Wave 工程</translation>
+        </message>
+        <message>
+            <source>Open a saved project as a private editing copy in Wave.</source>
+            <translation>在 Wave 中打开已保存工程的独立编辑副本。</translation>
+        </message>
+        <message>
+            <source>Open in Wave</source>
+            <translation>在 Wave 中打开</translation>
+        </message>
+        <message>
+            <source>Recover in Echo</source>
+            <translation>在 Echo 中恢复</translation>
+        </message>
+        <message>
+            <source>Select exported audio</source>
+            <translation>选择已导出的音频</translation>
+        </message>
+        <message>
+            <source>Wave and Echo projects (*.wave *.echo)</source>
+            <translation>Wave 和 Echo 工程 (*.wave *.echo)</translation>
+        </message>
+    </context>
+    <context>
+        <name>WaveLibraryController</name>
+        <message>
+            <source>Choose a local audio file.</source>
+            <translation>请选择本地音频文件。</translation>
+        </message>
+        <message>
+            <source>Choose a local editing project.</source>
+            <translation>请选择本地编辑工程。</translation>
+        </message>
+        <message>
+            <source>Could not prepare the Wave editing copy: %1</source>
+            <translation>无法准备 Wave 编辑副本：%1</translation>
+        </message>
+        <message>
+            <source>Editing copy</source>
+            <translation>编辑副本</translation>
+        </message>
+        <message>
+            <source>Opened Wave. Export finished audio and collect it here.</source>
+            <translation>已打开 Wave。可以在完成后导出音频并收录到这里。</translation>
+        </message>
+        <message>
+            <source>Preparing a private editing copy…</source>
+            <translation>正在准备独立编辑副本…</translation>
+        </message>
+        <message>
+            <source>Queued %1 audio file(s) for the collection.</source>
+            <translation>已将 %1 个音频文件加入收录队列。</translation>
+        </message>
+        <message>
+            <source>Select available source recordings to arrange in Wave.</source>
+            <translation>请选择可用的原始录音并在 Wave 中编排。</translation>
+        </message>
+        <message>
+            <source>Wave could not be opened.</source>
+            <translation>无法打开 Wave。</translation>
+        </message>
+        <message>
+            <source>Wave is unavailable. Install Wave or set ECHO_WAVE_BINARY.</source>
+            <translation>Wave 不可用。请安装 Wave 或设置 ECHO_WAVE_BINARY。</translation>
         </message>
     </context>
 </TS>

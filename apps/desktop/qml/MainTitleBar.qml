@@ -16,6 +16,9 @@ EchoWindowChrome {
     required property bool jobsActive
     required property int activeJobCount
 
+    signal waveRequested()
+    signal collectRequested()
+    signal openWaveProjectRequested()
     signal soundWallRequested()
     signal soundEditorRequested()
     signal soundAssemblyRequested()
@@ -46,8 +49,9 @@ EchoWindowChrome {
                 objectName: "independentEditorButton"
                 Layout.alignment: Qt.AlignVCenter
                 source: "qrc:/EchoDesktop/icons/edit.svg"
-                toolTipText: qsTr("Independent editing…")
-                onClicked: independentEditor.launchEditor([])
+                toolTipText: qsTr("Open Wave")
+                enabled: !waveLibrary.busy
+                onClicked: titleBar.waveRequested()
             }
             Rectangle {
                 Layout.preferredWidth: 1
@@ -73,17 +77,18 @@ EchoWindowChrome {
                 onClicked: titleBar.soundWallRequested()
             }
             EchoWorkspaceTab {
+                objectName: "editSelectedInWaveButton"
                 height: parent.height
                 source: "qrc:/EchoDesktop/icons/edit.svg"
-                toolTipText: qsTr("Edit sound")
+                toolTipText: qsTr("Edit selected sound in Wave")
                 selected: titleBar.workspaceIndex === 1
-                enabled: titleBar.editorAvailable
+                enabled: titleBar.editorAvailable && !waveLibrary.busy
                 onClicked: titleBar.soundEditorRequested()
             }
             EchoWorkspaceTab {
                 height: parent.height
                 source: "qrc:/EchoDesktop/icons/assembly.svg"
-                toolTipText: qsTr("Projects")
+                toolTipText: qsTr("Existing Echo projects")
                 selected: titleBar.workspaceIndex === 3
 
                 onClicked: titleBar.soundAssemblyRequested()
@@ -103,6 +108,21 @@ EchoWindowChrome {
             anchors.verticalCenter: parent.verticalCenter
             spacing: 4
 
+            Text {
+                visible: waveLibrary.notice.length > 0 && titleBar.workspaceIndex !== 1 && titleBar.workspaceIndex !== 3
+                Layout.maximumWidth: 200
+                elide: Text.ElideRight
+                color: Theme.textSecondary
+                text: waveLibrary.notice
+                font.pixelSize: Theme.fontMeta
+                ToolTip.visible: waveNoticeHover.hovered
+                ToolTip.text: waveLibrary.notice
+                HoverHandler { id: waveNoticeHover }
+            }
+            BusyIndicator {
+                visible: waveLibrary.busy; running: visible
+                Layout.preferredWidth: 18; Layout.preferredHeight: 18
+            }
             Rectangle {
                 visible: titleBar.jobsActive
                 Layout.preferredWidth: jobLabel.implicitWidth + 18
@@ -185,6 +205,18 @@ EchoWindowChrome {
                 onClicked: activeEditor.save()
             }
 
+            EchoIconButton {
+                source: "qrc:/EchoDesktop/icons/folder.svg"
+                toolTipText: qsTr("Open Wave project")
+                enabled: !waveLibrary.busy
+                onClicked: titleBar.openWaveProjectRequested()
+            }
+            EchoIconButton {
+                objectName: "collectWaveAudioButton"
+                source: "qrc:/EchoDesktop/icons/plus.svg"
+                toolTipText: qsTr("Collect audio from Wave")
+                onClicked: titleBar.collectRequested()
+            }
             EchoIconButton {
                 source: "qrc:/EchoDesktop/icons/tune.svg"
                 toolTipText: qsTr("Settings")

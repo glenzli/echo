@@ -24,6 +24,7 @@
 #include "spectrogram_preview_controller.hpp"
 #include "transcript_export_controller.hpp"
 #include "ui_preferences.hpp"
+#include "wave_library_controller.hpp"
 
 #if defined(Q_OS_MACOS)
 #include "mac_titlebar.hpp"
@@ -103,6 +104,10 @@ int main(int argc, char* argv[]) {
                                              : echo::desktop::open_session(catalog, cache_root);
 
         DesktopBackend backend(std::move(session));
+        WaveLibraryController wave_library(
+            QString::fromStdString(catalog),
+            QString::fromStdString(cache_root)
+        );
         PlaybackController player;
         PlaybackController material_player;
         SoundAssemblyController sound_assembly(backend, player);
@@ -171,6 +176,7 @@ int main(int argc, char* argv[]) {
             &audio_stream_import
         );
         engine.rootContext()->setContextProperty(QStringLiteral("backend"), &backend);
+        engine.rootContext()->setContextProperty(QStringLiteral("waveLibrary"), &wave_library);
         engine.rootContext()->setContextProperty(
             QStringLiteral("transcriptExporter"),
             &transcript_exporter
@@ -426,6 +432,65 @@ int main(int argc, char* argv[]) {
             );
             timer->start();
             QTimer::singleShot(90'000, &application, [] { QGuiApplication::exit(2); });
+        }
+        // Isolated Library exchange fixture: exercise the normal QML selection
+        // route, native Wave launcher and explicit collection queue.
+        const QString waveSmokeExport = qEnvironmentVariable("ECHO_DEBUG_WAVE_COLLECTION");
+        const QString waveSmokeReport = qEnvironmentVariable("ECHO_DEBUG_WAVE_COLLECTION_REPORT");
+        if (!independent_editor.independent() && argc > 2 && !waveSmokeExport.isEmpty()
+            && !waveSmokeReport.isEmpty()) {
+            auto* shell = engine.rootObjects().first();
+            auto* poll = new QTimer(shell);
+            poll->setInterval(250);
+            QObject::connect(
+                poll,
+                &QTimer::timeout,
+                shell,
+                [&wave_library,
+                 &application,
+                 poll,
+                 waveSmokeExport,
+                 waveSmokeReport,
+                 shell,
+                 stage = 0,
+                 ticks = 0,
+                 launchNotice = QString()]() mutable {
+                    if (++ticks > 120) {
+                        application.exit(2);
+                        return;
+                    }
+                    if (stage == 0) {
+                        QMetaObject::invokeMethod(shell, "openSelectedInWave");
+                        stage = 1;
+                        return;
+                    }
+                    if (stage == 1 && !wave_library.busy()) {
+                        launchNotice = wave_library.notice();
+                        wave_library.collect({QUrl::fromLocalFile(waveSmokeExport)}, true);
+                        stage = 2;
+                    }
+                    if (stage == 2) {
+                        QFile report(waveSmokeReport);
+                        const auto output = QJsonDocument(
+                                                QJsonObject{
+                                                    {"launch_notice", launchNotice},
+                                                    {"collection_notice", wave_library.notice()}
+                                                }
+                        ).toJson();
+                        if (!report.open(QIODevice::WriteOnly)
+                            || report.write(output) != output.size()) {
+                            application.exit(1);
+                            return;
+                        }
+                        poll->stop();
+                        // Let the normal background intake worker process the job.
+                        QTimer::singleShot(7000, &application, [&application] {
+                            application.exit(0);
+                        });
+                    }
+                }
+            );
+            poll->start();
         }
         // Headless smoke aids: ECHO_DEBUG_SCREENSHOT=/path.png captures the
         // first window after the shell settles; ECHO_DEBUG_AUTOPLAY=/file.wav

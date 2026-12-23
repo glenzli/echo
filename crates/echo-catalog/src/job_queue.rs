@@ -423,12 +423,16 @@ impl FileJobPayload {
     }
 }
 
-/// Persistent material intake intent; an empty project requires global collection.
+/// Persistent intake intent for project materials or the library.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct MaterialImportPayload {
     pub path: PathBuf,
     pub assembly_id: String,
     pub collect_globally: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub collect_as_memory: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub preserve_existing_source: bool,
     pub category: String,
 }
 
@@ -439,7 +443,7 @@ impl MaterialImportPayload {
     /// Rejects unowned intake and unknown categories or project identifiers.
     pub fn validate(&self) -> Result<(), CatalogError> {
         if !self.path.is_absolute()
-            || (!self.collect_globally && self.assembly_id.is_empty())
+            || (!self.collect_globally && !self.collect_as_memory && self.assembly_id.is_empty())
             || !["", "music", "ambience", "effects", "voice"].contains(&self.category.as_str())
             || (!self.assembly_id.is_empty()
                 && self

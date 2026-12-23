@@ -1,5 +1,8 @@
 //! Explicit source admission for a private editing session. No library jobs,
 //! root scans, semantic indexing, or automatic inference are admitted here.
+pub mod wave_handoff;
+mod wave_library;
+
 use crate::session::LibrarySession;
 use echo_catalog::{AssetRegistrationInput, RegisterAsset};
 use std::{fs, path::Path};

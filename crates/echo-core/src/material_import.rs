@@ -5,7 +5,7 @@ use std::{fs, path::Path};
 
 use crate::{CoreError, CoreErrorKind};
 use echo_catalog::{
-    AssetRegistrationInput, Catalog, JobKind, MaterialImportPayload, RegisterAsset,
+    AssetLookup, AssetRegistrationInput, Catalog, JobKind, MaterialImportPayload, RegisterAsset,
 };
 
 pub(crate) fn import_material(
@@ -64,19 +64,40 @@ fn import_staged(
         .map_err(io_error)?;
     let now = crate::util::now_millis();
     catalog.with_transaction(|tx| -> Result<(), CoreError> {
-        let registration = echo_catalog::register_asset(
-            tx,
-            &AssetRegistrationInput {
-                content_hash: hash,
-                path: &destination,
-                size_bytes: size,
-                codec: Some(&probe.codec_name),
-                duration_millis: Some(probe.duration_millis),
-                recorded_at_millis: (probe.recorded_at_millis > 0)
-                    .then_some(probe.recorded_at_millis),
-                imported_at_millis: now,
-            },
-        )?;
+        // An exact Wave return can already be a Library recording. Preserve
+        // its available original path and identity; recover a missing source
+        // from the verified managed copy. Ordinary material intake retains its
+        // established owned-copy behavior.
+        let existing = if request.preserve_existing_source {
+            match echo_catalog::find_by_content_hash(tx, hash)? {
+                AssetLookup::Found(asset)
+                    if crate::hash_file(&asset.original.path)
+                        .is_ok_and(|actual| actual == hash) =>
+                {
+                    Some(asset)
+                }
+                _ => None,
+            }
+        } else {
+            None
+        };
+        let registration = if let Some(asset) = existing {
+            RegisterAsset::Existed(asset)
+        } else {
+            echo_catalog::register_asset(
+                tx,
+                &AssetRegistrationInput {
+                    content_hash: hash,
+                    path: &destination,
+                    size_bytes: size,
+                    codec: Some(&probe.codec_name),
+                    duration_millis: Some(probe.duration_millis),
+                    recorded_at_millis: (probe.recorded_at_millis > 0)
+                        .then_some(probe.recorded_at_millis),
+                    imported_at_millis: now,
+                },
+            )?
+        };
         let (asset, created) = match registration {
             RegisterAsset::Created(a) => (a, true),
             RegisterAsset::Existed(a) => (a, false),
@@ -86,7 +107,7 @@ fn import_staged(
         echo_catalog::set_sound_membership(
             tx,
             &asset.id.to_string(),
-            !created && previous.in_memory,
+            request.collect_as_memory || (!created && previous.in_memory),
             request.collect_globally || previous.in_materials,
             if request.category.is_empty() {
                 &previous.material_category

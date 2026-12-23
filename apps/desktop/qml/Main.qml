@@ -187,6 +187,59 @@ ApplicationWindow {
         soundAssembly.loadRevision(created);
     }
 
+    // Normal editing uses a private Wave project. The retained workspace is
+    // available for recovering pre-split Echo drafts and existing smoke tests.
+    readonly property bool legacyValidation: independentDisclosureValidation
+        || memorySmokeMaterial !== "" || multitrackSmokeRoot !== "" || spectralSmokeRoot !== "" || noiseSmokeRoot !== ""
+
+    function openSelectedInWave(): void {
+        const selected = workspaceIndex === 4 ? materialsLibrary.selectedAsset : audioSpace.selectedAsset;
+        if (selected)
+            waveLibrary.openSelection([selected], "", "");
+    }
+
+    function openSavedAssemblyInWave(id: string, selected: var): void {
+        if (selected && selected.assemblyId === id && Number(selected.assemblyRevisionId) > 0) {
+            waveLibrary.openAssembly(id, Number(selected.assemblyRevisionId));
+            return;
+        }
+        const saved = backend.soundAssembly(id);
+        if (saved.error) {
+            legacyNotice.text = saved.error;
+            legacyNotice.open();
+            return;
+        }
+        waveLibrary.openAssembly(id, Number(saved.revisionId));
+    }
+
+    function arrangeInWave(assetIds: var, layout: string): void {
+        const assets = backend.listAssets();
+        const ordered = assetIds.map(id => audioSpace.assetForId(id) || assets.find(a => a.id === id)).filter(a => !!a);
+        if (ordered.length === assetIds.length)
+            waveLibrary.openSelection(ordered, layout, layout === "layered" ? qsTr("Layered assembly") : qsTr("Sound sequence"));
+    }
+
+    Dialog {
+        id: legacyNotice
+        modal: true
+        property alias text: legacyNoticeText.text
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        title: qsTr("Audio editor")
+        standardButtons: Dialog.Ok
+        Text {
+            id: legacyNoticeText
+            width: 340
+            wrapMode: Text.WordWrap
+            color: Theme.textPrimary
+        }
+    }
+
+    WaveLibraryActions {
+        id: waveActions
+        onRecoverLegacyRequested: id => { window.showSoundAssembly(); soundAssembly.openAssembly(id); }
+    }
+
     function debugReplaySoundEditor(): void {
         if (audioSpace.selectedAsset === null)
             return;
@@ -273,17 +326,21 @@ ApplicationWindow {
         editor: soundEditor
         assembly: soundAssembly
         workspaceIndex: window.workspaceIndex
-        editorAvailable: audioSpace.selectedAsset !== null
+        editorAvailable: window.workspaceIndex === 4 ? materialsLibrary.selectedAsset !== null : audioSpace.selectedAsset !== null
+        onWaveRequested: waveLibrary.openEditor()
+        onCollectRequested: waveActions.collect()
+        onOpenWaveProjectRequested: waveActions.openProject()
         jobsActive: window.jobsActive
         activeJobCount: window.jobSnapshot.pending + window.jobSnapshot.running
         onSoundWallRequested: window.showAudioSpace()
-        onSoundEditorRequested: window.showSoundEditor()
-        onSoundAssemblyRequested: window.showSoundAssembly()
+        onSoundEditorRequested: window.legacyValidation ? window.showSoundEditor() : window.openSelectedInWave()
+        onSoundAssemblyRequested: window.legacyValidation ? window.showSoundAssembly() : waveActions.openLegacyProjects()
         onMaterialsRequested: window.showMaterials()
         onSettingsRequested: window.openSettings()
     }
 
-    Shortcut { sequence: "Ctrl+Shift+E"; onActivated: independentEditor.launchEditor([]) }
+    Shortcut { sequence: "Ctrl+Shift+E"; onActivated: waveLibrary.openEditor() }
+    Shortcut { sequence: "Ctrl+Shift+I"; onActivated: waveActions.collect() }
 
     StackLayout {
         anchors.fill: parent
@@ -296,7 +353,10 @@ ApplicationWindow {
             Layout.fillHeight: true
             jobStats: window.jobSnapshot
             onOpenLibraryRequested: window.openLibrary()
-            onOpenProjectRequested: id => { window.showSoundAssembly(); soundAssembly.openAssembly(id); }
+            onOpenProjectRequested: id => {
+                if (window.legacyValidation) { window.showSoundAssembly(); soundAssembly.openAssembly(id); }
+                else window.openSavedAssemblyInWave(id, audioSpace.selectedAsset);
+            }
         }
 
         SoundEditingWorkspace {
@@ -359,7 +419,10 @@ ApplicationWindow {
             id: materialsLibrary
             Layout.fillWidth: true
             Layout.fillHeight: true
-            onOpenAssemblyRequested: id => { window.showSoundAssembly(); soundAssembly.openAssembly(id); }
+            onOpenAssemblyRequested: id => {
+                if (window.legacyValidation) { window.showSoundAssembly(); soundAssembly.openAssembly(id); }
+                else window.openSavedAssemblyInWave(id, materialsLibrary.selectedAsset);
+            }
         }
     }
 
@@ -368,7 +431,8 @@ ApplicationWindow {
         target: audioSpace
 
         function onAssemblyRequested(assetIds, layout): void {
-            window.createSoundAssembly(assetIds, layout);
+            if (window.legacyValidation) window.createSoundAssembly(assetIds, layout);
+            else window.arrangeInWave(assetIds, layout);
         }
     }
 

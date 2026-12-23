@@ -1,5 +1,32 @@
 # Echo desktop
 
+## Wave library boundary
+
+The main library shell opens Wave for selected recordings, a set of sources or a
+saved assembly revision through `WaveLibraryController`. The Rust private editor
+owner copies the exact selected source bytes, saved processing and disclosure into
+a new portable project. Existing `.echo` files remain readable by Wave; the legacy
+editor can recover saved projects. `Collect audio from Wave` queues the established
+owned-media intake with an explicit memory/material destination. It retains the
+source identity of available byte-identical recordings and imports the embedded
+source disclosure from exported media. Wave never opens the Echo Library database.
+
+The isolated Qt integration check exercised the normal selected-recording route and
+native `WaveLibraryController` against a test Library and an actual Wave mixdown
+containing accepted Vox speech. The launched Wave opened the private `.echo`
+project with a distinct asset identity and byte-identical Original. Echo's
+background intake completed, kept the original path and bytes, retained the mix
+as a second memory and read its `ai_generated` disclosure. Regression tests
+also cover transferring a pinned adjustment and assembly revision and retaining
+existing membership and paths on byte-identical return. Set
+`ECHO_DEBUG_WAVE_COLLECTION` to the exported audio and
+`ECHO_DEBUG_WAVE_COLLECTION_REPORT` to a new report path when launching the Debug
+app with an explicit isolated catalog and cache for this check. The test uses
+Wave's independent editing root and a test-only Runtime endpoint.
+
+The remaining editor documentation describes the retained historical engine and
+its compatibility/recovery surfaces.
+
 The first macOS shell is a native Qt Quick application backed by the Rust memory
 engine and the C++ audio engine:
 

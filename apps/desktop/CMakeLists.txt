@@ -135,6 +135,8 @@ qt_add_executable(
     src/generated_audio_controller.cpp
     src/generated_audio_controller.hpp
     src/desktop_sound_library.cpp
+    src/wave_library_controller.cpp
+    src/wave_library_controller.hpp
         src/desktop_source_disclosure.cpp
         src/desktop_memory_info.cpp
     src/desktop_backend.cpp
@@ -262,6 +264,7 @@ qt_add_qml_module(
         qml/LoudnessTargetControl.qml
         qml/ListeningProgressTracker.qml
         qml/MainTitleBar.qml
+        qml/WaveLibraryActions.qml
         qml/UnsavedEditDialog.qml
         qml/AssemblyHistoryDialog.qml
         qml/AssemblyVersionComparison.js

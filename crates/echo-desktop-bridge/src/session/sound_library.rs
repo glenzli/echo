@@ -41,6 +41,8 @@ impl LibrarySession {
             path: Path::new(path).to_owned(),
             assembly_id: assembly_id.to_owned(),
             collect_globally: global,
+            collect_as_memory: false,
+            preserve_existing_source: false,
             category: category.to_owned(),
         };
         request.validate()?;
