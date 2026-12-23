@@ -1,8 +1,9 @@
 //! CLAP audio evidence: short, ASR-empty originals and ephemeral text queries.
 
 use echo_catalog::{
-    Catalog, ClaimedJob, JobState, enqueue_job, job_by_id, list_audio_sources_needing_embedding,
-    retry_job, search_audio_semantic_segments, upsert_audio_semantic_segment,
+    Catalog, ClaimedJob, JobState, audio_source_needing_embedding, enqueue_job, job_by_id,
+    list_audio_sources_needing_embedding, retry_job, search_audio_semantic_segments,
+    upsert_audio_semantic_segment,
 };
 use echo_domain::AssetId;
 
@@ -77,13 +78,7 @@ pub(crate) fn dispatch_document(
         .parse::<AssetId>()
         .map_err(|e| CoreError::new(CoreErrorKind::Other, e.to_string()))?;
     let source = catalog
-        .with_transaction(|transaction| {
-            Ok::<_, echo_catalog::CatalogError>(
-                list_audio_sources_needing_embedding(transaction)?
-                    .into_iter()
-                    .find(|s| s.asset_id == asset_id),
-            )
-        })?
+        .with_transaction(|transaction| audio_source_needing_embedding(transaction, asset_id))?
         .ok_or_else(|| {
             CoreError::new(
                 CoreErrorKind::Other,

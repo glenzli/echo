@@ -3,6 +3,7 @@
 use echo_domain::AssetId;
 use rusqlite::Transaction;
 
+use crate::ranked_search::{SearchRank, TopResults};
 use crate::{CatalogError, CatalogErrorKind};
 
 const CLAP_DIMENSIONS: usize = 512;
@@ -24,11 +25,49 @@ pub struct AudioSemanticSearchHit {
     pub score: f64,
 }
 
+impl SearchRank for AudioSemanticSearchHit {
+    fn compare_rank(&self, other: &Self) -> std::cmp::Ordering {
+        other
+            .score
+            .total_cmp(&self.score)
+            .then_with(|| self.asset_id.cmp(&other.asset_id))
+            .then_with(|| self.start_millis.cmp(&other.start_millis))
+    }
+}
+
 /// Finds present, speech-empty short assets that still need a CLAP vector.
 pub fn list_audio_sources_needing_embedding(
     transaction: &Transaction<'_>,
 ) -> Result<Vec<AudioSemanticSource>, CatalogError> {
-    let mut statement = transaction.prepare(
+    audio_sources_needing_embedding(transaction, None)
+}
+
+/// Rechecks one queued source without scanning the rest of the Library.
+///
+/// # Errors
+///
+/// Returns a catalog failure when the stored source evidence cannot be read.
+pub fn audio_source_needing_embedding(
+    transaction: &Transaction<'_>,
+    asset_id: AssetId,
+) -> Result<Option<AudioSemanticSource>, CatalogError> {
+    Ok(
+        audio_sources_needing_embedding(transaction, Some(asset_id))?
+            .into_iter()
+            .next(),
+    )
+}
+
+fn audio_sources_needing_embedding(
+    transaction: &Transaction<'_>,
+    asset_id: Option<AssetId>,
+) -> Result<Vec<AudioSemanticSource>, CatalogError> {
+    let asset_filter = if asset_id.is_some() {
+        "AND a.id = ?1"
+    } else {
+        ""
+    };
+    let sql = format!(
         "SELECT a.id, a.content_hash, a.path, a.duration_millis \
          FROM assets a WHERE a.path_status = 'present' \
          AND a.duration_millis > 0 AND a.duration_millis <= 10000 \
@@ -40,9 +79,14 @@ pub fn list_audio_sources_needing_embedding(
          AND NOT EXISTS(SELECT 1 FROM audio_semantic_segments s \
              WHERE s.asset_id = a.id AND s.source_revision = \
              ('echo:clap-audio:v1:' || a.content_hash)) \
-         ORDER BY a.imported_at_millis, a.id",
-    )?;
-    let mut rows = statement.query([])?;
+         {asset_filter} ORDER BY a.imported_at_millis, a.id",
+    );
+    let mut statement = transaction.prepare(&sql)?;
+    let mut rows = if let Some(asset_id) = asset_id {
+        statement.query([asset_id.to_string()])?
+    } else {
+        statement.query([])?
+    };
     let mut sources = Vec::new();
     while let Some(row) = rows.next()? {
         let id: String = row.get(0)?;
@@ -93,6 +137,10 @@ pub fn upsert_audio_semantic_segment(
 }
 
 /// Searches only vectors from the supplied exact CLAP embedding space.
+///
+/// # Errors
+/// Returns a catalog failure for an invalid query, corrupt eligible segment,
+/// or an unreadable index, including when the requested result limit is zero.
 pub fn search_audio_semantic_segments(
     transaction: &Transaction<'_>,
     query: &[f32],
@@ -112,7 +160,7 @@ pub fn search_audio_semantic_segments(
          AND segment.source_revision = ('echo:clap-audio:v1:' || asset.content_hash)",
     )?;
     let mut rows = statement.query([embedding_space])?;
-    let mut hits = Vec::new();
+    let mut hits = TopResults::new(limit);
     while let Some(row) = rows.next()? {
         let bytes: Vec<u8> = row.get(2)?;
         if bytes.len() != CLAP_DIMENSIONS * 4 {
@@ -121,10 +169,14 @@ pub fn search_audio_semantic_segments(
         let score = bytes
             .chunks_exact(4)
             .zip(query)
-            .map(|(chunk, q)| {
-                f64::from(f32::from_le_bytes(chunk.try_into().expect("four bytes"))) * f64::from(*q)
-            })
-            .sum();
+            // Match Iterator::sum's identity, including an all-negative-zero dot product.
+            .try_fold(-0.0_f64, |score, (chunk, q)| {
+                let value = f32::from_le_bytes(chunk.try_into().expect("four bytes"));
+                if !value.is_finite() {
+                    return Err(invalid("stored CLAP vector contains a non-finite value"));
+                }
+                Ok(score + f64::from(value) * f64::from(*q))
+            })?;
         hits.push(AudioSemanticSearchHit {
             asset_id: row.get(0)?,
             start_millis: u64::try_from(row.get::<_, i64>(1)?)
@@ -132,13 +184,7 @@ pub fn search_audio_semantic_segments(
             score,
         });
     }
-    hits.sort_by(|a, b| {
-        b.score
-            .total_cmp(&a.score)
-            .then_with(|| a.asset_id.cmp(&b.asset_id))
-    });
-    hits.truncate(usize::try_from(limit).unwrap_or(usize::MAX));
-    Ok(hits)
+    Ok(hits.into_sorted_vec())
 }
 
 fn invalid(message: &str) -> CatalogError {

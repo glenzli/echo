@@ -2557,6 +2557,21 @@ QVariantList DesktopBackend::search(const QString& query) const {
     return results;
 }
 
+QStringList DesktopBackend::literalSearchIds(const QString& query) const {
+    QStringList results;
+    if (query.trimmed().isEmpty()) {
+        return results;
+    }
+    try {
+        for (const auto& id : session_->session_literal_search_ids(query.toStdString(), 20)) {
+            results.append(QString::fromUtf8(id.data(), id.size()));
+        }
+    } catch (const rust::Error& error) {
+        qWarning("search failed: %s", error.what());
+    }
+    return results;
+}
+
 quint64 DesktopBackend::assetCount() const {
     return session_->session_asset_count();
 }

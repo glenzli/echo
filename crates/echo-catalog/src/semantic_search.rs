@@ -6,6 +6,7 @@
 use echo_domain::AssetId;
 use rusqlite::Transaction;
 
+use crate::ranked_search::{SearchRank, TopResults};
 use crate::{CatalogError, segment_cjk};
 
 const MAX_DOCUMENT_BYTES: usize = 4_096;
@@ -34,6 +35,15 @@ pub struct UpsertSemanticDocument<'a> {
 pub struct SemanticSearchHit {
     pub asset_id: String,
     pub score: f64,
+}
+
+impl SearchRank for SemanticSearchHit {
+    fn compare_rank(&self, other: &Self) -> std::cmp::Ordering {
+        other
+            .score
+            .total_cmp(&self.score)
+            .then_with(|| self.asset_id.cmp(&other.asset_id))
+    }
 }
 
 /// Replaces the literal index row for one current semantic source without
@@ -275,7 +285,7 @@ pub fn search_semantic_documents(
             row.get::<_, i64>(2)?,
         ))
     })?;
-    let mut hits = Vec::new();
+    let mut hits = TopResults::new(limit);
     for row in rows {
         let (asset_id, vector, norm_sq) = row?;
         if vector.len() != query.len() || norm_sq <= 0 {
@@ -294,14 +304,7 @@ pub fn search_semantic_documents(
         let score = dot as f64 / denominator;
         hits.push(SemanticSearchHit { asset_id, score });
     }
-    hits.sort_by(|left, right| {
-        right
-            .score
-            .total_cmp(&left.score)
-            .then_with(|| left.asset_id.cmp(&right.asset_id))
-    });
-    hits.truncate(usize::try_from(limit).unwrap_or(usize::MAX));
-    Ok(hits)
+    Ok(hits.into_sorted_vec())
 }
 
 #[allow(clippy::cast_possible_truncation)]

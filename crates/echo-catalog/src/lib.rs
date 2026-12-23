@@ -14,6 +14,7 @@
 //! in Catalog metadata; callers commit them with their authored mutation.
 //! [`memory_info`] owns append-only personal context for originals and assemblies.
 //! [`delivery_formats`] owns the transactional export-format schema expansion, preserving export IDs and references.
+//! [`ranked_search`] owns bounded top-k retention for the independent vector indexes.
 
 mod adjustment_graph;
 mod analysis;
@@ -39,6 +40,7 @@ mod memory_info;
 mod metadata_calibration;
 pub use memory_info::{MemoryInfoRevision, memory_info, record_memory_info};
 mod processing_recipe;
+mod ranked_search;
 mod render_export;
 mod rendered_spectral_working_copy;
 mod revisit;
@@ -84,8 +86,9 @@ pub use asset_registration::{
     list_assets, register_asset,
 };
 pub use audio_semantic_index::{
-    AudioSemanticSearchHit, AudioSemanticSource, list_audio_sources_needing_embedding,
-    search_audio_semantic_segments, upsert_audio_semantic_segment,
+    AudioSemanticSearchHit, AudioSemanticSource, audio_source_needing_embedding,
+    list_audio_sources_needing_embedding, search_audio_semantic_segments,
+    upsert_audio_semantic_segment,
 };
 pub use audio_space::{AudioSpaceAsset, list_audio_space};
 pub use catalog::{

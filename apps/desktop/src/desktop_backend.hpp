@@ -4,6 +4,7 @@
 #pragma once
 
 #include <QObject>
+#include <QStringList>
 #include <QTimer>
 #include <QUrl>
 #include <QVariantList>
@@ -280,6 +281,7 @@ class DesktopBackend : public QObject {
         qint64 expectedAdjustmentRevision = -1
     );
     Q_INVOKABLE QVariantList search(const QString& query) const;
+    Q_INVOKABLE QStringList literalSearchIds(const QString& query) const;
     Q_INVOKABLE QVariantMap analysisStatusForAsset(const QString& id) const;
     Q_INVOKABLE QVariantList analysisStatuses() const;
     Q_INVOKABLE bool retryAnalysis(const QString& id);

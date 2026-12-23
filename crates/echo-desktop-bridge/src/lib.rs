@@ -1014,6 +1014,12 @@ mod ffi {
         fn session_add_root(self: &LibrarySession, root: &str) -> Result<()>;
         /// Removes a scan root by id.
         fn session_remove_root(self: &LibrarySession, id: i64) -> Result<()>;
+        /// Returns identities for Library filtering from both literal indexes.
+        fn session_literal_search_ids(
+            self: &LibrarySession,
+            query: &str,
+            limit: u64,
+        ) -> Result<Vec<String>>;
         /// Full-text search over indexed transcripts.
         fn session_search(
             self: &LibrarySession,
@@ -1786,6 +1792,11 @@ impl LibrarySession {
     /// Returns the session error message when the write fails.
     fn session_remove_root(&self, id: i64) -> Result<(), String> {
         self.remove_root(id).map_err(|error| error.message)
+    }
+
+    fn session_literal_search_ids(&self, query: &str, limit: u64) -> Result<Vec<String>, String> {
+        self.literal_search_ids(query, limit)
+            .map_err(|error| error.message)
     }
 
     /// Full-text search over indexed transcripts.

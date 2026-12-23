@@ -146,6 +146,20 @@ fn compact_vectors_rank_only_inside_the_exact_space() {
     assert_eq!(hits.len(), 2);
     assert_eq!(hits[0].asset_id, assets[0].id.to_string());
     assert!(hits[0].score > hits[1].score);
+    let top_hit = catalog
+        .with_transaction(|transaction| {
+            search_semantic_documents(transaction, &[1.0, 0.0, 0.0], "space-a", 1)
+        })
+        .expect("limited search succeeds");
+    assert_eq!(top_hit, hits[..1]);
+    assert!(
+        catalog
+            .with_transaction(|transaction| {
+                search_semantic_documents(transaction, &[1.0, 0.0, 0.0], "space-a", 0)
+            })
+            .expect("empty requested result")
+            .is_empty()
+    );
 
     catalog
         .with_transaction(|transaction| {

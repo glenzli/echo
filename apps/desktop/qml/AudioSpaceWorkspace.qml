@@ -328,8 +328,8 @@ Item {
         if (query.length === 0) {
             return ids;
         }
-        for (const hit of backend.search(query)) {
-            ids[hit.id] = 2;
+        for (const id of backend.literalSearchIds(query)) {
+            ids[id] = 2;
         }
         if (semanticSearch.resultsQuery === query) {
             for (const hit of semanticSearch.results) {
