@@ -27,6 +27,8 @@ ToolBar {
     signal processingRecipeManagementRequested
     signal processingHistoryRequested
     signal batchExportRequested
+    signal listeningRequested
+    required property bool listeningAvailable
 
     implicitHeight: 46
     leftPadding: 14
@@ -102,6 +104,17 @@ ToolBar {
 
         Item {
             Layout.fillWidth: true
+        }
+
+        EchoIconButton {
+            objectName: "enterListeningMode"
+            source: "qrc:/EchoDesktop/icons/play.svg"
+            enabled: toolbar.listeningAvailable
+            toolTipText: qsTr("Listening mode")
+            accessibleName: toolTipText
+            buttonSize: 32
+            iconSize: 18
+            onClicked: toolbar.listeningRequested()
         }
 
         Rectangle {

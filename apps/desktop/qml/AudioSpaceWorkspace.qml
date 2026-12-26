@@ -27,6 +27,7 @@ Item {
     property string analysisFilter: "all"
     property var allAssets: []
     property var filteredAssets: []
+    property var tapeExcludedAssets: []
     property var processingRecipes: []
     property int processingRecipeModelRevision: 0
     property var processingHistory: []
@@ -42,6 +43,7 @@ Item {
 
     readonly property bool revisitActive: selectedFilter === "revisit" && viewMode === "grid" && normalizedSearchText().length === 0
     readonly property int visibleAssetCount: revisitActive ? revisitState.visibleAssetCount : filteredAssets.length
+    readonly property bool listeningAvailable: filteredAssets.length > 0 || (tapeScope !== "originals" && tapeExcludedAssets.length > 0)
     readonly property string cardDensity: preferredCardWidth <= 205 ? "overview" : preferredCardWidth <= 330 ? "browse" : "rich"
     readonly property int incompleteAnalysisCount: allAssets.filter(asset => !asset.assemblyId && asset.analysisState !== "done").length
     readonly property int failedAnalysisCount: allAssets.filter(asset => asset.analysisState === "failed" || asset.analysisState === "cancelled").length
@@ -51,6 +53,7 @@ Item {
     signal openProjectRequested(string assemblyId)
     signal openLibraryRequested
     signal assemblyRequested(var assetIds, string layout)
+    signal relatedSoundsRequested(string id)
 
     SoundFilterState {
         id: advancedFilterState
@@ -97,8 +100,16 @@ Item {
         const selectedId = selectedAsset !== null ? selectedAsset.id : "";
         const inTape = viewMode === "tape";
         const scoped = backend.listAssets(inTape && tapeScope === "originals").filter(asset => inTape && tapeScope === "materials" ? asset.inMaterials : asset.inMemory);
-        const assets = inTape ? scoped.filter(asset => Disclosure.eligible(asset,tapeScope,includeGeneratedSources)) : scoped;
-        excludedGeneratedCount = scoped.length-assets.length;
+        const assets = [];
+        const excluded = [];
+        for (const sound of scoped) {
+            if (inTape && !Disclosure.eligible(sound, tapeScope, includeGeneratedSources))
+                excluded.push(sound);
+            else
+                assets.push(sound);
+        }
+        tapeExcludedAssets = excluded;
+        excludedGeneratedCount = excluded.length;
         allAssets = assets;
         albumState.refresh();
         revisitState.refresh();
@@ -116,13 +127,13 @@ Item {
     function refreshAnalysisStatuses(): void {
         jobStats = backend.jobStats();
         const projected = backend.analysisStatuses();
-        if (projected.length === 0 || allAssets.length === 0)
+        if (projected.length === 0 || (allAssets.length === 0 && tapeExcludedAssets.length === 0))
             return;
         const byId = {};
         for (const status of projected)
             byId[status.assetId] = status;
         const selectedId = selectedAsset !== null ? selectedAsset.id : "";
-        allAssets = allAssets.map(asset => {
+        const update = asset => {
             const status = byId[asset.id];
             if (status === undefined)
                 return asset;
@@ -134,7 +145,9 @@ Item {
                 analysisProgress: status.progress,
                 analysisAttempts: status.attempts
             });
-        });
+        };
+        allAssets = allAssets.map(update);
+        tapeExcludedAssets = tapeExcludedAssets.map(update);
         refilter();
         const refreshed = assetForId(selectedId);
         if (refreshed !== null)
@@ -152,6 +165,40 @@ Item {
     function selectAssetOnly(asset: var): void {
         selectedAsset = asset;
         soundSelection.selectOnly(asset !== null ? asset.id : "");
+    }
+
+    function revealLibraryAsset(id: string): void {
+        setSearchText("");
+        selectFilter("all");
+        clearAllFilters();
+        const sound = assetForId(id);
+        if (sound !== null)
+            selectAssetOnly(sound);
+    }
+
+    function openListeningMode(): void {
+        const selected = new Set(soundSelection.selectedIds);
+        const multiple = selected.size > 1;
+        let sounds = filteredAssets;
+        if (multiple)
+            sounds = filteredAssets.filter(asset => selected.has(asset.id));
+        else if (viewMode === "tape" && tapeScope !== "originals" && tapeExcludedAssets.length > 0)
+            sounds = projectResults(filteredAssets.concat(tapeExcludedAssets));
+        listeningMode.present(sounds, multiple ? qsTr("Selected sounds") : collectionTitle(),
+                              viewMode === "tape" ? tapeScope : "memories",
+                              viewMode === "tape" && includeGeneratedSources);
+    }
+
+    ListeningMode {
+        id: listeningMode
+        transport: player
+        catalogBackend: backend
+    }
+
+    Shortcut {
+        sequence: "Ctrl+Shift+L"
+        enabled: workspace.visible && workspace.listeningAvailable && !listeningMode.visible
+        onActivated: workspace.openListeningMode()
     }
 
     function activateAsset(asset: var, modifiers: int): void {
@@ -286,6 +333,10 @@ Item {
             if (album !== null)
                 return album.label;
         }
+        if (viewMode === "tape" && tapeScope === "materials")
+            return qsTr("Materials");
+        if (viewMode === "tape" && tapeScope === "originals")
+            return qsTr("Original tape");
         return qsTr("Memory library");
     }
 
@@ -366,10 +417,10 @@ Item {
         return analysisMatches && (!likedOnly || asset.liked) && (minimumRating === 0 || asset.rating >= minimumRating) && (!speechOnly || asset.textPreview.length > 0) && advancedFilterState.matches(asset);
     }
 
-    function refilter(): void {
+    function projectResults(candidates: var): var {
         const indexedScores = matchingSearchScores();
         const admitted = [];
-        for (const asset of allAssets) {
+        for (const asset of candidates) {
             if (matchesCollection(asset) && matchesFacets(asset) && matchesSearch(asset, indexedScores)) {
                 admitted.push(asset);
             }
@@ -393,6 +444,11 @@ Item {
             const rightTime = right.recordedAtMillis > 0 ? right.recordedAtMillis : right.importedAtMillis;
             return rightTime - leftTime;
         });
+        return admitted;
+    }
+
+    function refilter(): void {
+        const admitted = projectResults(allAssets);
         filteredAssets = admitted;
         soundSelection.reconcile();
         if (soundSelection.selectedCount > 0) {
@@ -420,6 +476,7 @@ Item {
                 resumePositionMillis: resumePositionMillis
             }) : asset;
         allAssets = allAssets.map(update);
+        tapeExcludedAssets = tapeExcludedAssets.map(update);
         revisitState.refresh();
         if (selectedFilter === "listened")
             refilter();
@@ -688,6 +745,8 @@ Item {
                     onProcessingRecipesRequested: workspace.presentProcessingRecipes()
                     onProcessingRecipeManagementRequested: workspace.presentProcessingRecipeManager()
                     onProcessingHistoryRequested: workspace.presentProcessingHistory()
+                    listeningAvailable: workspace.listeningAvailable
+                    onListeningRequested: workspace.openListeningMode()
                 }
 
                 StackLayout {
@@ -749,7 +808,7 @@ Item {
                         assets: workspace.filteredAssets
                         selectedAsset: workspace.selectedAsset
                         jobStats: workspace.jobStats
-                        active: workspace.viewMode === "tape" && !workspace.revisitActive
+                        active: workspace.visible && workspace.viewMode === "tape" && !workspace.revisitActive
                         onAssetSelected: asset => workspace.selectAssetOnly(asset)
                         onAssetOpened: asset => workspace.openAsset(asset)
                         onAssemblyRequested: function (assetIds, layout) {
@@ -780,6 +839,7 @@ Item {
 
             SoundInspector {
                 onOpenProjectRequested: id => workspace.openProjectRequested(id)
+                onRelatedSoundsRequested: id => workspace.relatedSoundsRequested(id)
                 Layout.preferredWidth: 390
                 Layout.minimumWidth: 350
                 Layout.fillHeight: true

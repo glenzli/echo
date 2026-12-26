@@ -25,6 +25,7 @@ class PlaybackController : public QObject {
     Q_PROPERTY(bool playing READ isPlaying NOTIFY stateChanged)
     Q_PROPERTY(bool paused READ isPaused NOTIFY stateChanged)
     Q_PROPERTY(bool active READ isActive NOTIFY stateChanged)
+    Q_PROPERTY(quint64 sessionId READ sessionId NOTIFY stateChanged)
     Q_PROPERTY(qint64 position READ position NOTIFY positionChanged)
     Q_PROPERTY(qint64 duration READ duration NOTIFY stateChanged)
     Q_PROPERTY(qreal volume READ volume WRITE setVolume NOTIFY volumeChanged)
@@ -149,6 +150,7 @@ class PlaybackController : public QObject {
     bool isPlaying() const;
     bool isPaused() const;
     bool isActive() const;
+    quint64 sessionId() const;
     qint64 position() const;
     qint64 duration() const;
     qreal volume() const;
@@ -160,6 +162,7 @@ class PlaybackController : public QObject {
 
   signals:
     void stateChanged();
+    void playbackFinished(quint64 sessionId);
     void positionChanged();
     void volumeChanged();
     void meterChanged();
@@ -183,5 +186,6 @@ class PlaybackController : public QObject {
     qreal gain_reduction_db_ = 0.0;
     qreal limiter_reduction_db_ = 0.0;
     bool ended_ = false;
+    quint64 session_serial_ = 0;
     QVariantList assembly_track_peaks_;
 };

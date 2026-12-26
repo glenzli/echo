@@ -22,7 +22,7 @@ Rectangle {
     property var entries: []
     property real totalDurationMillis: 0
     property real cueGlobalMillis: 0
-    property bool advanceArmed: false
+    property int cueRequest: 0
 
     readonly property int currentIndex: indexForAsset(selectedAsset)
     readonly property var currentEntry: currentIndex >= 0 ? entries[currentIndex] : null
@@ -125,7 +125,7 @@ Rectangle {
     function selectIndex(index: int, offsetMillis: real): void {
         if (index < 0 || index >= entries.length)
             return;
-        advanceArmed = false;
+        cueRequest += 1;
         const entry = entries[index];
         if (!selectedAsset || selectedAsset.id !== entry.asset.id)
             assetSelected(entry.asset);
@@ -140,14 +140,12 @@ Rectangle {
         if (index < 0 || index >= entries.length)
             return;
         selectIndex(index, offsetMillis);
-        advanceArmed = true;
+        const request = cueRequest;
         const assetId = entries[index].asset.id;
         const sourceMillis = entries[index].trimStartMillis + Math.max(0, Math.min(entries[index].durationMillis, offsetMillis));
         Qt.callLater(() => {
-            if (!tape.active || !tape.selectedAsset || tape.selectedAsset.id !== assetId) {
-                tape.advanceArmed = false;
+            if (!tape.active || request !== tape.cueRequest || !tape.selectedAsset || tape.selectedAsset.id !== assetId)
                 return;
-            }
             playback.playFrom(sourceMillis);
         });
     }
@@ -176,7 +174,7 @@ Rectangle {
             player.togglePause();
             return;
         }
-        startIndex(currentIndex, currentLocalMillis);
+        startIndex(currentIndex, currentLocalMillis >= currentEntry.durationMillis ? 0 : currentLocalMillis);
     }
 
     function formatDuration(millis: real): string {
@@ -190,40 +188,25 @@ Rectangle {
     }
 
     onAssetsChanged: Qt.callLater(rebuild)
-    onSelectedAssetChanged: {
-        advanceArmed = false;
-        Qt.callLater(() => syncSelection(true));
-    }
+    onSelectedAssetChanged: Qt.callLater(() => syncSelection(true))
     onActiveChanged: {
         if (active)
             Qt.callLater(() => syncSelection(true));
         else
-            advanceArmed = false;
+            cueRequest += 1;
     }
     Component.onCompleted: Qt.callLater(rebuild)
 
     Connections {
         target: player
 
-        function onPositionChanged(): void {
-            if (tape.active && playback.ownsActivePlayback())
-                tape.advanceArmed = true;
-        }
-
-        function onStateChanged(): void {
-            if (!tape.active)
-                return;
-            if (player.active)
+        function onPlaybackFinished(id): void {
+            if (!tape.active || !playback.ownsPlaybackId(id) || tape.currentEntry === null)
                 return;
             const entry = tape.currentEntry;
-            if (tape.advanceArmed && entry !== null && Number(player.position) >= entry.trimEndMillis - 120) {
-                tape.advanceArmed = false;
-                tape.cueGlobalMillis = entry.startMillis + entry.durationMillis;
-                if (tape.currentIndex + 1 < tape.entries.length)
-                    tape.startIndex(tape.currentIndex + 1, 0);
-                return;
-            }
-            tape.advanceArmed = false;
+            tape.cueGlobalMillis = entry.startMillis + entry.durationMillis;
+            if (tape.currentIndex + 1 < tape.entries.length)
+                tape.startIndex(tape.currentIndex + 1, 0);
         }
     }
 
@@ -357,7 +340,7 @@ Rectangle {
                     buttonSize: 30
                     iconSize: 14
                     onClicked: {
-                        tape.advanceArmed = false;
+                        tape.cueRequest += 1;
                         player.stop();
                     }
                 }

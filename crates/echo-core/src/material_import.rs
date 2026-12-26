@@ -34,6 +34,15 @@ fn import_staged(
 ) -> Result<(), CoreError> {
     fs::copy(&request.path, staging).map_err(io_error)?;
     let hash = crate::hash_file(staging)?;
+    if request
+        .wave_return
+        .as_ref()
+        .is_some_and(|wave| wave.output_hash != hash)
+    {
+        return Err(failure(
+            "the selected Wave export changed before collection",
+        ));
+    }
     let probe = echo_bridge::probe(staging).map_err(|e| failure(&e.message))?;
     if !probe.has_audio || probe.duration_millis == 0 {
         return Err(failure("material has no decodable audio"));
@@ -102,11 +111,12 @@ fn import_staged(
             RegisterAsset::Created(a) => (a, true),
             RegisterAsset::Existed(a) => (a, false),
         };
-        let memberships = echo_catalog::sound_memberships(tx)?;
-        let previous = &memberships[&asset.id.to_string()];
+        let asset_id = asset.id.to_string();
+        let previous = echo_catalog::sound_membership(tx, &asset_id)?
+            .ok_or_else(|| failure("registered material has no sound item"))?;
         echo_catalog::set_sound_membership(
             tx,
-            &asset.id.to_string(),
+            &asset_id,
             request.collect_as_memory || (!created && previous.in_memory),
             request.collect_globally || previous.in_materials,
             if request.category.is_empty() {
@@ -117,6 +127,9 @@ fn import_staged(
         )?;
         if !request.assembly_id.is_empty() {
             echo_catalog::attach_project_material(tx, &request.assembly_id, &asset.id.to_string())?;
+        }
+        if let Some(wave) = &request.wave_return {
+            echo_catalog::record_wave_return(tx, asset.id, wave, now)?;
         }
         echo_catalog::record_source_metadata(
             tx,

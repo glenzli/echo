@@ -15,6 +15,7 @@ Rectangle {
     property var waveformLevels: []
     property string loadedPath: ""
     property string loadedAdjustmentKey: ""
+    property double loadedSessionId: 0
     property var jobStats: ({
             pending: 0,
             running: 0,
@@ -214,7 +215,11 @@ Rectangle {
         if (!asset || asset.pathStatus === "missing") {
             return;
         }
+        const previous = player.sessionId;
         player.playAdjusted(asset.path, trimStartMillis, trimEndMillis, fadeInMillis, fadeOutMillis, fadeInCurve, fadeOutCurve, gainCentibels, lowCutHertz, restorationValue, deHumValue, deClickValue, channelRepairValue, equalizerEnabled, equalizerBands, compressorEnabled, compressorThresholdCentibels, compressorRatioTenths, compressorAttackMillis, compressorReleaseMillis, compressorMakeupCentibels, reverbValue, limiterEnabled, limiterCeilingCentibels, limiterReleaseMillis, effectChain, editSegments, effectMasks, creativeVfx, (asset.spectralRepair || {}));
+        if (!player.active || player.sessionId === previous)
+            return;
+        loadedSessionId = player.sessionId;
         loadedPath = asset.path;
         loadedAdjustmentKey = adjustmentKey();
         const start = Math.max(trimStartMillis, Math.min(millis, trimEndMillis));
@@ -229,7 +234,11 @@ Rectangle {
     }
 
     function ownsActivePlayback(): bool {
-        return player.active && hasAsset && loadedPath === asset.path && loadedAdjustmentKey === adjustmentKey();
+        return player.active && ownsPlaybackId(player.sessionId);
+    }
+
+    function ownsPlaybackId(id: double): bool {
+        return id > 0 && id === loadedSessionId && hasAsset && loadedPath === asset.path && loadedAdjustmentKey === adjustmentKey();
     }
 
     ListeningProgressTracker {
@@ -238,17 +247,18 @@ Rectangle {
         loadedPath: preview.loadedPath
         playbackStartMillis: preview.trimStartMillis
         playbackEndMillis: preview.trimEndMillis
-        active: preview.active
+        active: preview.active && preview.loadedSessionId > 0 && preview.loadedSessionId === player.sessionId
     }
 
     onAssetChanged: {
         const nextPath = asset && asset.path ? asset.path : "";
-        if (active && loadedPath.length > 0 && loadedPath !== nextPath) {
+        if (active && loadedSessionId > 0 && loadedSessionId === player.sessionId && loadedPath !== nextPath) {
             player.stop();
         }
         if (loadedPath !== nextPath) {
             loadedPath = "";
             loadedAdjustmentKey = "";
+            loadedSessionId = 0;
         }
         Qt.callLater(refreshAsset);
     }
@@ -262,6 +272,7 @@ Rectangle {
             }
             loadedPath = "";
             loadedAdjustmentKey = "";
+            loadedSessionId = 0;
         }
     }
 

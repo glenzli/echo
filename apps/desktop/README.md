@@ -9,7 +9,12 @@ a new portable project. Existing `.echo` files remain readable by Wave; the lega
 editor can recover saved projects. `Collect audio from Wave` queues the established
 owned-media intake with an explicit memory/material destination. It retains the
 source identity of available byte-identical recordings and imports the embedded
-source disclosure from exported media. Wave never opens the Echo Library database.
+source disclosure from exported media. Echo can associate the result with the saved
+versions selected in the library when the user confirms the link. Linked intake
+checks the selected output's byte identity again when staging it. The library
+records both sides of the link with the collection update and analysis intent.
+The Related sounds view resolves either side and can unlink the pair. Wave never
+opens the Echo Library database.
 
 The isolated Qt integration check exercised the normal selected-recording route and
 native `WaveLibraryController` against a test Library and an actual Wave mixdown
@@ -23,6 +28,17 @@ existing membership and paths on byte-identical return. Set
 `ECHO_DEBUG_WAVE_COLLECTION_REPORT` to a new report path when launching the Debug
 app with an explicit isolated catalog and cache for this check. The test uses
 Wave's independent editing root and a test-only Runtime endpoint.
+
+## Listening mode
+
+`ListeningMode.qml` presents the selected library results, order, interval and
+keyboard transport. `ListeningSession.qml` freezes a pass and owns pause, manual
+navigation and automatic advancement. `PlaybackController` reports the identity
+of a stream only when its decoded frames have drained. Stop, replacement and
+device failure leave the queue parked. Tape uses the same completion contract.
+The existing `ListeningProgressTracker` writes per-sound continuity.
+
+## Compatibility engine
 
 The remaining editor documentation describes the retained historical engine and
 its compatibility/recovery surfaces.

@@ -230,6 +230,8 @@ void PlaybackController::playAdjusted(
     );
     if (!adjustment.has_value()) {
         qWarning("invalid playback adjustment");
+        error_text_ = tr("The saved playback settings could not be used.");
+        emit stateChanged();
         return;
     }
     startSession(path, *adjustment);
@@ -410,6 +412,8 @@ void PlaybackController::startSession(
         session = std::make_shared<echo::audio::PlaybackSession>(path.toStdString(), adjustment);
     } catch (const std::exception& error) {
         qWarning("cannot open %s: %s", qPrintable(path), error.what());
+        error_text_ = tr("Could not open the audio file for playback.");
+        emit stateChanged();
         return;
     }
 
@@ -468,6 +472,7 @@ bool PlaybackController::startStream(std::shared_ptr<echo::audio::PlaybackStream
     }
 
     ended_ = false;
+    ++session_serial_;
     momentary_lufs_ = -70.0;
     output_peak_db_ = -70.0;
     gain_reduction_db_ = 0.0;
@@ -557,6 +562,10 @@ bool PlaybackController::isActive() const {
     return current_session_ != nullptr && !ended_;
 }
 
+quint64 PlaybackController::sessionId() const {
+    return current_session_ != nullptr ? session_serial_ : 0;
+}
+
 qint64 PlaybackController::position() const {
     const auto session = current_session_;
     return session != nullptr ? static_cast<qint64>(session->position_millis()) : 0;
@@ -601,6 +610,11 @@ void PlaybackController::setVolume(qreal volume) {
 
 void PlaybackController::pumpPosition() {
     const auto session = current_session_;
+    if (session && sink_ && sink_->error() != QAudio::NoError) {
+        error_text_ = tr("The audio output device stopped playback.");
+        stop();
+        return;
+    }
     if (session && !session->error().empty()) {
         qWarning("assembly playback failed: %s", session->error().c_str());
         error_text_ = tr("Could not play the mix. Check that its sources are available.");
@@ -637,9 +651,12 @@ void PlaybackController::pumpPosition() {
         }
     }
     if (session != nullptr && session->is_ended() && session->buffered_frames() == 0 && !ended_) {
+        const auto completed = sessionId();
         ended_ = true;
         position_timer_.stop();
+        emit positionChanged();
         emit stateChanged();
+        emit playbackFinished(completed);
         return;
     }
     emit positionChanged();

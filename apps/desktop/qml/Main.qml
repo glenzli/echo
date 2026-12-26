@@ -198,6 +198,28 @@ ApplicationWindow {
             waveLibrary.openSelection([selected], "", "");
     }
 
+    function collectFromWave(): void {
+        if (workspaceIndex === 4 && materialsLibrary.selectedAsset)
+            waveActions.collect([materialsLibrary.selectedAsset]);
+        else if (workspaceIndex === 0)
+            waveActions.collect(audioSpace.selectedAssetIds.map(id => audioSpace.assetForId(id)).filter(sound => !!sound));
+        else
+            waveActions.collect([]);
+    }
+
+    WaveRelationshipsDialog {
+        id: waveRelationships
+        onSoundRequested: relation => window.navigate(() => {
+            if (relation.in_memory && (window.workspaceIndex !== 4 || !relation.in_materials)) {
+                window.workspaceIndex = 0;
+                audioSpace.revealLibraryAsset(relation.id);
+            } else if (relation.in_materials) {
+                window.workspaceIndex = 4;
+                materialsLibrary.revealAsset(relation.id);
+            }
+        })
+    }
+
     function openSavedAssemblyInWave(id: string, selected: var): void {
         if (selected && selected.assemblyId === id && Number(selected.assemblyRevisionId) > 0) {
             waveLibrary.openAssembly(id, Number(selected.assemblyRevisionId));
@@ -328,7 +350,7 @@ ApplicationWindow {
         workspaceIndex: window.workspaceIndex
         editorAvailable: window.workspaceIndex === 4 ? materialsLibrary.selectedAsset !== null : audioSpace.selectedAsset !== null
         onWaveRequested: waveLibrary.openEditor()
-        onCollectRequested: waveActions.collect()
+        onCollectRequested: window.collectFromWave()
         onOpenWaveProjectRequested: waveActions.openProject()
         jobsActive: window.jobsActive
         activeJobCount: window.jobSnapshot.pending + window.jobSnapshot.running
@@ -340,7 +362,7 @@ ApplicationWindow {
     }
 
     Shortcut { sequence: "Ctrl+Shift+E"; onActivated: waveLibrary.openEditor() }
-    Shortcut { sequence: "Ctrl+Shift+I"; onActivated: waveActions.collect() }
+    Shortcut { sequence: "Ctrl+Shift+I"; enabled: !waveCollection.busy; onActivated: window.collectFromWave() }
 
     StackLayout {
         anchors.fill: parent
@@ -353,6 +375,7 @@ ApplicationWindow {
             Layout.fillHeight: true
             jobStats: window.jobSnapshot
             onOpenLibraryRequested: window.openLibrary()
+            onRelatedSoundsRequested: id => waveRelationships.present(id)
             onOpenProjectRequested: id => {
                 if (window.legacyValidation) { window.showSoundAssembly(); soundAssembly.openAssembly(id); }
                 else window.openSavedAssemblyInWave(id, audioSpace.selectedAsset);
@@ -419,6 +442,7 @@ ApplicationWindow {
             id: materialsLibrary
             Layout.fillWidth: true
             Layout.fillHeight: true
+            onRelatedSoundsRequested: id => waveRelationships.present(id)
             onOpenAssemblyRequested: id => {
                 if (window.legacyValidation) { window.showSoundAssembly(); soundAssembly.openAssembly(id); }
                 else window.openSavedAssemblyInWave(id, materialsLibrary.selectedAsset);

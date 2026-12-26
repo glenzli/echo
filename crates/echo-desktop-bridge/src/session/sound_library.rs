@@ -43,6 +43,7 @@ impl LibrarySession {
             collect_globally: global,
             collect_as_memory: false,
             preserve_existing_source: false,
+            wave_return: None,
             category: category.to_owned(),
         };
         request.validate()?;

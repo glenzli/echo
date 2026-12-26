@@ -903,6 +903,18 @@
             <source>Missing originals</source>
             <translation>原始文件缺失</translation>
         </message>
+        <message>
+            <source>Selected sounds</source>
+            <translation>选中的声音</translation>
+        </message>
+        <message>
+            <source>Materials</source>
+            <translation>素材</translation>
+        </message>
+        <message>
+            <source>Original tape</source>
+            <translation>原始磁带</translation>
+        </message>
     </context>
     <context>
         <name>AutoWahVfxPanel</name>
@@ -2538,6 +2550,121 @@
         </message>
     </context>
     <context>
+        <name>ListeningMode</name>
+        <message>
+            <source>Listening mode</source>
+            <translation>聆听模式</translation>
+        </message>
+        <message>
+            <source>Close</source>
+            <translation>关闭</translation>
+        </message>
+        <message>
+            <source>End of sequence</source>
+            <translation>本轮播放结束</translation>
+        </message>
+        <message>
+            <source>%1 sounds ready to play</source>
+            <translation>%1 段声音可播放</translation>
+        </message>
+        <message>
+            <source>Play order</source>
+            <translation>播放顺序</translation>
+        </message>
+        <message>
+            <source>Newest first</source>
+            <translation>从近到远</translation>
+        </message>
+        <message>
+            <source>Oldest first</source>
+            <translation>从远到近</translation>
+        </message>
+        <message>
+            <source>Current order</source>
+            <translation>当前顺序</translation>
+        </message>
+        <message>
+            <source>Between sounds</source>
+            <translation>段间留白</translation>
+        </message>
+        <message>
+            <source>Continuous</source>
+            <translation>连续播放</translation>
+        </message>
+        <message>
+            <source>2 seconds</source>
+            <translation>2 秒</translation>
+        </message>
+        <message>
+            <source>5 seconds</source>
+            <translation>5 秒</translation>
+        </message>
+        <message>
+            <source>Include sounds with generated sources</source>
+            <translation>纳入含生成来源的声音</translation>
+        </message>
+        <message>
+            <source>%1 unavailable or excluded</source>
+            <translation>%1 段声音不可用或已排除</translation>
+        </message>
+        <message>
+            <source>Paused between sounds</source>
+            <translation>已在段间暂停</translation>
+        </message>
+        <message>
+            <source>This sound could not be played.</source>
+            <translation>无法播放这段声音。</translation>
+        </message>
+        <message>
+            <source>Playback interrupted</source>
+            <translation>播放已中断</translation>
+        </message>
+        <message>
+            <source>Current sound progress</source>
+            <translation>当前声音的播放进度</translation>
+        </message>
+        <message>
+            <source>%1 of %2</source>
+            <translation>第 %1 段，共 %2 段</translation>
+        </message>
+        <message>
+            <source>Recorded %1</source>
+            <translation>录制于 %1</translation>
+        </message>
+        <message>
+            <source>Added %1</source>
+            <translation>入库于 %1</translation>
+        </message>
+        <message>
+            <source>Previous sound</source>
+            <translation>上一段</translation>
+        </message>
+        <message>
+            <source>Start listening</source>
+            <translation>开始聆听</translation>
+        </message>
+        <message>
+            <source>Pause</source>
+            <translation>暂停</translation>
+        </message>
+        <message>
+            <source>Play again</source>
+            <translation>再听一遍</translation>
+        </message>
+        <message>
+            <source>Play</source>
+            <translation>播放</translation>
+        </message>
+        <message>
+            <source>Next sound</source>
+            <translation>下一段</translation>
+        </message>
+        <message>
+            <source>Space  Play or pause    ·    ← / →  Previous or next    ·    Esc  Close</source>
+            <translation>空格  播放或暂停    ·    ← / →  上一段或下一段    ·    Esc  退出</translation>
+        </message>
+    </context>
+    <context>
         <name>LoudnessTargetControl</name>
         <message>
             <location filename="../qml/LoudnessTargetControl.qml" line="40" />
@@ -3154,6 +3281,18 @@
             <location filename="../src/playback_controller.cpp" line="459" />
             <source>The audio output device does not support this format.</source>
             <translation>音频输出设备不支持此格式。</translation>
+        </message>
+        <message>
+            <source>The saved playback settings could not be used.</source>
+            <translation>无法使用保存的播放设置。</translation>
+        </message>
+        <message>
+            <source>Could not open the audio file for playback.</source>
+            <translation>无法打开音频文件。</translation>
+        </message>
+        <message>
+            <source>The audio output device stopped playback.</source>
+            <translation>音频输出设备已停止播放。</translation>
         </message>
     </context>
     <context>
@@ -5125,10 +5264,10 @@
     </context>
     <context>
         <name>SoundEditingWorkspace</name>
-    <message>
-      <source>This sound changed elsewhere. Your edits are still here; reload the saved sound to continue.</source>
-      <translation>这段声音已在别处更改。你的编辑仍保留在此；请重新载入已保存的声音后继续。</translation>
-    </message>
+        <message>
+            <source>This sound changed elsewhere. Your edits are still here; reload the saved sound to continue.</source>
+            <translation>这段声音已在别处更改。你的编辑仍保留在此；请重新载入已保存的声音后继续。</translation>
+        </message>
         <message>
             <source>Reload the latest saved sound?</source>
             <translation>重新载入最新保存的声音？</translation>
@@ -5154,7 +5293,7 @@
             <translation>重新载入最新工程版本？</translation>
         </message>
         <message>
-            <source>Reloading discards this clip&#x27;s unsaved edits and opens the latest project version. Cancel keeps your edits here.</source>
+            <source>Reloading discards this clip's unsaved edits and opens the latest project version. Cancel keeps your edits here.</source>
             <translation>重新载入会丢弃此片段未保存的编辑，并打开最新工程版本。取消则会保留当前编辑。</translation>
         </message>
         <message>
@@ -5801,6 +5940,10 @@
             <source>ORIGINAL</source>
             <translation>原始文件</translation>
         </message>
+        <message>
+            <source>Related sounds</source>
+            <translation>关联声音</translation>
+        </message>
     </context>
     <context>
         <name>SoundMultiSelectionToolbar</name>
@@ -5926,6 +6069,10 @@
             <location filename="../qml/SoundPresentationToolbar.qml" line="221" />
             <source>Sound card size</source>
             <translation>声音卡片大小</translation>
+        </message>
+        <message>
+            <source>Listening mode</source>
+            <translation>聆听模式</translation>
         </message>
     </context>
     <context>
@@ -6302,6 +6449,10 @@
             <location filename="../qml/SoundSourceBrowser.qml" line="152" />
             <source>Generate a sound</source>
             <translation>生成声音</translation>
+        </message>
+        <message>
+            <source>Related sounds</source>
+            <translation>关联声音</translation>
         </message>
     </context>
     <context>
@@ -9118,7 +9269,42 @@ Text job: %4</source>
         </message>
     </context>
     <context>
+        <name>WaveCollectionController</name>
+        <message>
+            <source>Preparing audio from Wave…</source>
+            <translation>正在准备收录 Wave 音频…</translation>
+        </message>
+        <message>
+            <source>Choose a local audio file.</source>
+            <translation>请选择本地音频文件。</translation>
+        </message>
+        <message>
+            <source>Could not collect %1: %2</source>
+            <translation>无法收录 %1（%2）</translation>
+        </message>
+        <message>
+            <source>Collection did not finish.</source>
+            <translation>收录未完成。</translation>
+        </message>
+        <message>
+            <source>Collected %1 audio file(s).</source>
+            <translation>已收录 %1 个音频文件。</translation>
+        </message>
+        <message>
+            <source>Collecting %1 audio file(s)…</source>
+            <translation>正在收录 %1 个音频文件…</translation>
+        </message>
+    </context>
+    <context>
         <name>WaveLibraryActions</name>
+        <message>
+            <source>Cancel</source>
+            <translation>取消</translation>
+        </message>
+        <message>
+            <source>Choose files…</source>
+            <translation>选择文件…</translation>
+        </message>
         <message>
             <source>All files (*)</source>
             <translation>所有文件 (*)</translation>
@@ -9171,13 +9357,17 @@ Text job: %4</source>
             <source>Wave and Echo projects (*.wave *.echo)</source>
             <translation>Wave 和 Echo 工程 (*.wave *.echo)</translation>
         </message>
+        <message>
+            <source>Link to the selected version of %1</source>
+            <translation>与所选的「%1」版本建立关联</translation>
+        </message>
+        <message>
+            <source>Link to %1 selected sound versions</source>
+            <translation>与选中的 %1 个声音版本建立关联</translation>
+        </message>
     </context>
     <context>
         <name>WaveLibraryController</name>
-        <message>
-            <source>Choose a local audio file.</source>
-            <translation>请选择本地音频文件。</translation>
-        </message>
         <message>
             <source>Choose a local editing project.</source>
             <translation>请选择本地编辑工程。</translation>
@@ -9199,10 +9389,6 @@ Text job: %4</source>
             <translation>正在准备独立编辑副本…</translation>
         </message>
         <message>
-            <source>Queued %1 audio file(s) for the collection.</source>
-            <translation>已将 %1 个音频文件加入收录队列。</translation>
-        </message>
-        <message>
             <source>Select available source recordings to arrange in Wave.</source>
             <translation>请选择可用的原始录音并在 Wave 中编排。</translation>
         </message>
@@ -9213,6 +9399,65 @@ Text job: %4</source>
         <message>
             <source>Wave is unavailable. Install Wave or set ECHO_WAVE_BINARY.</source>
             <translation>Wave 不可用。请安装 Wave 或设置 ECHO_WAVE_BINARY。</translation>
+        </message>
+    </context>
+    <context>
+        <name>WaveRelationshipsDialog</name>
+        <message>
+            <source>Close</source>
+            <translation>关闭</translation>
+        </message>
+        <message>
+            <source>Cancel</source>
+            <translation>取消</translation>
+        </message>
+        <message>
+            <source>Related sounds</source>
+            <translation>关联声音</translation>
+        </message>
+        <message>
+            <source>No Wave relationships for this sound.</source>
+            <translation>这段声音还没有关联的 Wave 来源或返回结果。</translation>
+        </message>
+        <message>
+            <source>Unavailable sound</source>
+            <translation>声音不可用</translation>
+        </message>
+        <message>
+            <source>Wave return · User linked</source>
+            <translation>Wave 返回结果 · 用户关联</translation>
+        </message>
+        <message>
+            <source>Source revision %1 · User linked</source>
+            <translation>来源版本 %1 · 用户关联</translation>
+        </message>
+        <message>
+            <source>Original source · User linked</source>
+            <translation>原始录音 · 用户关联</translation>
+        </message>
+        <message>
+            <source>Show sound</source>
+            <translation>查看声音</translation>
+        </message>
+        <message>
+            <source>Unlink</source>
+            <translation>解除关联</translation>
+        </message>
+        <message>
+            <source>Load more</source>
+            <translation>加载更多</translation>
+        </message>
+        <message>
+            <source>Unlink sounds</source>
+            <translation>解除声音关联</translation>
+        </message>
+        <message>
+            <source>Remove this relationship and keep both sounds?</source>
+            <translation>要解除关联并保留两段声音吗？</translation>
+        </message>
+        <message>
+            <source>The relationship could not be removed.</source>
+            <translation>无法解除关联。</translation>
         </message>
     </context>
 </TS>

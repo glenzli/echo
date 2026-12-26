@@ -137,6 +137,8 @@ qt_add_executable(
     src/desktop_sound_library.cpp
     src/wave_library_controller.cpp
     src/wave_library_controller.hpp
+    src/wave_collection_controller.cpp
+    src/wave_collection_controller.hpp
         src/desktop_source_disclosure.cpp
         src/desktop_memory_info.cpp
     src/desktop_backend.cpp
@@ -263,8 +265,11 @@ qt_add_qml_module(
         qml/InspectorSection.qml
         qml/LoudnessTargetControl.qml
         qml/ListeningProgressTracker.qml
+        qml/ListeningSession.qml
+        qml/ListeningMode.qml
         qml/MainTitleBar.qml
         qml/WaveLibraryActions.qml
+        qml/WaveRelationshipsDialog.qml
         qml/UnsavedEditDialog.qml
         qml/AssemblyHistoryDialog.qml
         qml/AssemblyVersionComparison.js
@@ -464,6 +469,13 @@ qt_add_translations(
 )
 
 if(BUILD_TESTING)
+    find_program(ECHO_QMLTESTRUNNER NAMES qmltestrunner qmltestrunner6)
+    if(ECHO_QMLTESTRUNNER)
+        add_test(NAME echo-listening-mode-test
+            COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/listening_mode_test.py"
+                "${ECHO_QMLTESTRUNNER}" "${CMAKE_CURRENT_BINARY_DIR}/EchoDesktop")
+        set_tests_properties(echo-listening-mode-test PROPERTIES TIMEOUT 30)
+    endif()
     add_executable(echo-playback-session-handoff-test tests/playback_session_handoff_test.cpp)
     target_include_directories(echo-playback-session-handoff-test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
     target_compile_features(echo-playback-session-handoff-test PRIVATE cxx_std_20)

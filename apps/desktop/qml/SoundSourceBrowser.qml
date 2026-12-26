@@ -40,6 +40,7 @@ Rectangle {
     }
     signal addRequested(var asset, string role)
     signal openAssemblyRequested(string assemblyId)
+    signal relatedSoundsRequested(string id)
     color: Theme.panel
     border.color: Theme.border
 
@@ -346,6 +347,11 @@ Rectangle {
     }
     Menu {
         id: sourceMenu
+        MenuItem {
+            visible: !browser.editorMode
+            text: qsTr("Related sounds")
+            onTriggered: browser.relatedSoundsRequested(browser.selectedAsset.id)
+        }
         MenuItem {
             text: browser.selectedAsset && browser.selectedAsset.inMemory ? qsTr("Remove from memory library") : qsTr("Keep in memory library")
             onTriggered: browser.setMembership(!browser.selectedAsset.inMemory,browser.selectedAsset.inMaterials,browser.selectedAsset.materialCategory)

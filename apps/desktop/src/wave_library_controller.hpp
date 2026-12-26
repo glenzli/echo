@@ -1,4 +1,4 @@
-//! Native library-to-editor handoff and explicit intake owner.
+//! Native library-to-editor handoff owner.
 #pragma once
 
 #include <QFutureWatcher>
@@ -27,7 +27,6 @@ class WaveLibraryController final : public QObject {
     openSelection(const QVariantList& assets, const QString& layout = {}, const QString& name = {});
     Q_INVOKABLE void openAssembly(const QString& id, qint64 revision);
     Q_INVOKABLE void openProject(const QUrl& path);
-    Q_INVOKABLE void collect(const QList<QUrl>& files, bool memory);
   signals:
     void stateChanged();
 

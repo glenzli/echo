@@ -15,6 +15,7 @@ EchoWindowChrome {
     required property bool editorAvailable
     required property bool jobsActive
     required property int activeJobCount
+    property string waveNotice: ""
 
     signal waveRequested()
     signal collectRequested()
@@ -26,6 +27,15 @@ EchoWindowChrome {
     signal materialsRequested()
 
     Accessible.name: qsTr("Echo toolbar")
+
+    Connections {
+        target: waveLibrary
+        function onStateChanged(): void { titleBar.waveNotice = waveLibrary.notice; }
+    }
+    Connections {
+        target: waveCollection
+        function onStateChanged(): void { titleBar.waveNotice = waveCollection.notice; }
+    }
 
     contentItem: Item {
         RowLayout {
@@ -109,18 +119,18 @@ EchoWindowChrome {
             spacing: 4
 
             Text {
-                visible: waveLibrary.notice.length > 0 && titleBar.workspaceIndex !== 1 && titleBar.workspaceIndex !== 3
+                visible: titleBar.waveNotice.length > 0 && titleBar.workspaceIndex !== 1 && titleBar.workspaceIndex !== 3
                 Layout.maximumWidth: 200
                 elide: Text.ElideRight
                 color: Theme.textSecondary
-                text: waveLibrary.notice
+                text: titleBar.waveNotice.split("\n")[0]
                 font.pixelSize: Theme.fontMeta
                 ToolTip.visible: waveNoticeHover.hovered
-                ToolTip.text: waveLibrary.notice
+                ToolTip.text: titleBar.waveNotice
                 HoverHandler { id: waveNoticeHover }
             }
             BusyIndicator {
-                visible: waveLibrary.busy; running: visible
+                visible: waveLibrary.busy || waveCollection.busy; running: visible
                 Layout.preferredWidth: 18; Layout.preferredHeight: 18
             }
             Rectangle {
@@ -215,6 +225,7 @@ EchoWindowChrome {
                 objectName: "collectWaveAudioButton"
                 source: "qrc:/EchoDesktop/icons/plus.svg"
                 toolTipText: qsTr("Collect audio from Wave")
+                enabled: !waveCollection.busy
                 onClicked: titleBar.collectRequested()
             }
             EchoIconButton {

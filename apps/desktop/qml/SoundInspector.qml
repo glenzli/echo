@@ -14,9 +14,11 @@ Rectangle {
     property var waveformLevels: []
     property var longAudioChapters: []
     property string loadedPath: ""
+    property double loadedSessionId: 0
     property bool calibratingMetadata: false
 
     readonly property bool hasAsset: asset !== null && asset !== undefined
+    readonly property bool ownsPlayback: hasAsset && player.active && loadedSessionId === player.sessionId && loadedPath === asset.path
     readonly property bool isAssemblyMemory: hasAsset && !!asset.assemblyId
     readonly property string analysisStage: hasAsset ? String(asset.analysisStage || "text") : "text"
     readonly property string analysisState: hasAsset ? String(asset.analysisState || "missing") : "missing"
@@ -26,6 +28,7 @@ Rectangle {
     signal openProjectRequested(string assemblyId)
     signal affinityRequested(var asset, bool liked, int rating)
     signal retryAnalysisRequested(var asset)
+    signal relatedSoundsRequested(string id)
 
     color: Theme.panelRaised
 
@@ -95,8 +98,12 @@ Rectangle {
         if (!asset || asset.pathStatus === "missing") {
             return;
         }
-        if (loadedPath !== asset.path) {
+        if (!ownsPlayback) {
+            const previous = player.sessionId;
             savedSound.play();
+            if (!player.active || player.sessionId === previous)
+                return;
+            loadedSessionId = player.sessionId;
             loadedPath = asset.path;
             const resume = listeningProgress.resumePositionMillis;
             if (resume > 0 && resume < Number(asset.durationMillis))
@@ -112,7 +119,7 @@ Rectangle {
         loadedPath: inspector.loadedPath
         playbackStartMillis: 0
         playbackEndMillis: inspector.hasAsset ? Number(inspector.asset.durationMillis) : 0
-        active: inspector.visible
+        active: inspector.visible && inspector.loadedSessionId > 0 && player.sessionId === inspector.loadedSessionId
     }
 
     function keywordTags(): var {
@@ -375,7 +382,7 @@ Rectangle {
                         normalize: true
                         normalizationFloor: 0.24
                         amplitudeExponent: 0.8
-                        progress: inspector.hasAsset && Number(inspector.asset.durationMillis) > 0 ? Math.max(0, Math.min(1, (inspector.loadedPath === inspector.asset.path ? player.position : listeningProgress.resumePositionMillis) / Number(inspector.asset.durationMillis))) : 0
+                        progress: inspector.hasAsset && Number(inspector.asset.durationMillis) > 0 ? Math.max(0, Math.min(1, (inspector.ownsPlayback ? player.position : listeningProgress.resumePositionMillis) / Number(inspector.asset.durationMillis))) : 0
                     }
 
                     EchoIconButton {
@@ -383,8 +390,8 @@ Rectangle {
                         anchors.bottom: parent.bottom
                         anchors.leftMargin: 9
                         anchors.bottomMargin: 7
-                        source: inspector.hasAsset && player.playing && inspector.loadedPath === inspector.asset.path ? "qrc:/EchoDesktop/icons/pause.svg" : "qrc:/EchoDesktop/icons/play.svg"
-                        toolTipText: player.playing ? qsTr("Pause") : qsTr("Play")
+                        source: player.playing && inspector.ownsPlayback ? "qrc:/EchoDesktop/icons/pause.svg" : "qrc:/EchoDesktop/icons/play.svg"
+                        toolTipText: player.playing && inspector.ownsPlayback ? qsTr("Pause") : qsTr("Play")
                         enabled: inspector.hasAsset && inspector.asset.pathStatus !== "missing"
                         buttonSize: 27
                         iconSize: 14
@@ -396,7 +403,7 @@ Rectangle {
                         anchors.bottom: parent.bottom
                         anchors.rightMargin: 10
                         anchors.bottomMargin: 12
-                        text: inspector.hasAsset && inspector.loadedPath === inspector.asset.path ? inspector.formatDuration(player.position) + " / " + inspector.formatDuration(player.duration) : listeningProgress.resumePositionMillis > 0 ? qsTr("Continue at %1").arg(inspector.formatDuration(listeningProgress.resumePositionMillis)) : inspector.hasAsset ? inspector.formatDuration(inspector.asset.durationMillis) : "—"
+                        text: inspector.ownsPlayback ? inspector.formatDuration(player.position) + " / " + inspector.formatDuration(player.duration) : listeningProgress.resumePositionMillis > 0 ? qsTr("Continue at %1").arg(inspector.formatDuration(listeningProgress.resumePositionMillis)) : inspector.hasAsset ? inspector.formatDuration(inspector.asset.durationMillis) : "—"
                         color: Theme.textSecondary
                         font.pixelSize: Theme.fontMeta
                     }
@@ -408,6 +415,15 @@ Rectangle {
                     Layout.rightMargin: 16
                     asset: inspector.asset
                     onOpenProjectRequested: id => inspector.openProjectRequested(id)
+                }
+
+                EchoButton {
+                    objectName: "showRelatedSounds"
+                    Layout.leftMargin: 16
+                    visible: inspector.hasAsset
+                    text: qsTr("Related sounds")
+                    ghost: true
+                    onClicked: inspector.relatedSoundsRequested(inspector.asset.id)
                 }
 
                 InspectorSection {
@@ -581,8 +597,12 @@ Rectangle {
                                     hoverEnabled: true
                                     cursorShape: Qt.PointingHandCursor
                                     onClicked: {
-                                        if (inspector.loadedPath !== inspector.asset.path) {
+                                        if (!inspector.ownsPlayback) {
+                                            const previous = player.sessionId;
                                             player.play(inspector.asset.path);
+                                            if (!player.active || player.sessionId === previous)
+                                                return;
+                                            inspector.loadedSessionId = player.sessionId;
                                             inspector.loadedPath = inspector.asset.path;
                                         }
                                         player.seek(modelData.startMillis);

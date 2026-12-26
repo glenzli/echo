@@ -8,6 +8,7 @@ import EchoDesktop
 Item {
     id: actions
     visible: false
+    property var chosenSources: []
     signal recoverLegacyRequested(string assemblyId)
 
     function openLegacyProjects(): void {
@@ -15,16 +16,41 @@ Item {
         legacyPicker.open();
     }
     function openProject(): void { projectDialog.open(); }
-    function collect(): void { intakeDialog.open(); }
+    function collect(selected: var): void {
+        if (waveCollection.busy)
+            return;
+        chosenSources = selected.map(sound => ({
+            label: SoundSemantics.sourceTitle(sound),
+            kind: sound.assemblyId ? "assembly" : "recording",
+            id: sound.id,
+            revision: sound.assemblyId ? Number(sound.assemblyRevisionId) : Number(sound.adjustmentRevision || 0)
+        }));
+        link.checked = false;
+        intakeDialog.open();
+    }
     Dialog {
         id: intakeDialog
         parent: Overlay.overlay
         anchors.centerIn: parent
-        width: 400
+        width: 440
         modal: true
         title: qsTr("Collect audio from Wave")
-        standardButtons: Dialog.Cancel | Dialog.Open
-        onAccepted: fileDialog.open()
+        footer: DialogButtonBox {
+            EchoButton {
+                text: qsTr("Cancel")
+                ghost: true
+                DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
+            }
+            EchoButton {
+                text: qsTr("Choose files…")
+                DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
+            }
+        }
+        onAccepted: {
+            fileDialog.collectAsMemory = memory.checked;
+            fileDialog.sources = link.checked ? actions.chosenSources.map(sound => ({kind: sound.kind, id: sound.id, revision: sound.revision})) : [];
+            fileDialog.open();
+        }
         ColumnLayout {
             anchors.fill: parent
             Text {
@@ -35,6 +61,21 @@ Item {
             }
             RadioButton { id: memory; text: qsTr("Memory library"); checked: true }
             RadioButton { text: qsTr("Materials") }
+            CheckBox {
+                id: link
+                objectName: "waveReturnLinkSelected"
+                Layout.fillWidth: true
+                visible: actions.chosenSources.length > 0 && actions.chosenSources.length <= 256
+                text: actions.chosenSources.length === 1
+                    ? qsTr("Link to the selected version of %1").arg(actions.chosenSources[0].label)
+                    : qsTr("Link to %1 selected sound versions").arg(actions.chosenSources.length)
+                contentItem: Text {
+                    text: link.text
+                    color: Theme.textPrimary
+                    wrapMode: Text.Wrap
+                    leftPadding: link.indicator.width + link.spacing
+                }
+            }
         }
     }
     Dialog {
@@ -86,10 +127,12 @@ Item {
     }
     FileDialog {
         id: fileDialog
+        property bool collectAsMemory: true
+        property var sources: []
         title: qsTr("Select exported audio")
         fileMode: FileDialog.OpenFiles
         nameFilters: [backend.audioFileFilter, qsTr("All files (*)")]
-        onAccepted: waveLibrary.collect(selectedFiles, memory.checked)
+        onAccepted: waveCollection.collect(selectedFiles, collectAsMemory, sources)
     }
     FileDialog {
         id: projectDialog

@@ -111,18 +111,31 @@ pub fn sound_memberships(
     let mut statement = transaction.prepare(
         "SELECT id, in_memory, in_materials, material_category, assembly_id FROM sound_items",
     )?;
-    let rows = statement.query_map([], |row| {
-        Ok((
-            row.get(0)?,
-            SoundMembership {
-                in_memory: row.get(1)?,
-                in_materials: row.get(2)?,
-                material_category: row.get(3)?,
-                assembly_id: row.get(4)?,
-            },
-        ))
-    })?;
+    let rows = statement.query_map([], |row| Ok((row.get(0)?, membership_row(row)?)))?;
     rows.collect::<Result<_, _>>().map_err(CatalogError::from)
+}
+
+/// Reads one sound's current library membership by its indexed identity.
+///
+/// # Errors
+/// Returns a catalog error when membership cannot be read.
+pub fn sound_membership(
+    transaction: &Transaction<'_>,
+    id: &str,
+) -> Result<Option<SoundMembership>, CatalogError> {
+    transaction.query_row(
+        "SELECT id, in_memory, in_materials, material_category, assembly_id FROM sound_items WHERE id = ?1",
+        [id], membership_row,
+    ).optional().map_err(CatalogError::from)
+}
+
+fn membership_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<SoundMembership> {
+    Ok(SoundMembership {
+        in_memory: row.get(1)?,
+        in_materials: row.get(2)?,
+        material_category: row.get(3)?,
+        assembly_id: row.get(4)?,
+    })
 }
 
 /// Changes collection membership without deleting media, revisions or references.

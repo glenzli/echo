@@ -18,7 +18,11 @@ Echo 与 [Shadow](../shadow) 属于同一系列：Shadow 面向照片与 RAW，E
 
 - 在记忆库、素材库选中录音后，点击在 Wave 中编辑。Echo 复制所选声音及其已保存的处理版本和来源声明，生成独立工程；原音频和收藏库保留。
 - 多选原始录音可以按顺序或分层编排；已有混音可打开固定的来源工程版本。已有 Echo 工程入口可打开 Wave 副本，也提供旧编辑器恢复入口。Wave 能将旧 `.echo` 工程另存为 `.wave`。
-- 在 Wave 中导出完成的声音，再用 Echo 的收录 Wave 音频入口选择记忆库或素材库。Echo 保留自有音频副本及文件内的来源声明，按内容身份去重。
+- 在 Wave 中导出完成的声音，再用 Echo 的「收录 Wave 音频」选择记忆库或素材库。可勾选关联当前选中的库内声音版本，在「关联声音」中往返查看或解除关联。Echo 按内容身份去重，保留文件内的来源声明，并为新音频排队生成波形和识别。
+
+### 聆听模式
+
+在记忆库工具栏点击播放图标，或按 `⌘⇧L`，可把当前声音集、搜索结果或多选固定成一轮。选择从近到远、从远到近或当前顺序，再设置段间留白。开始后，空格暂停或继续，左右方向键切换声音，Esc 退出。录制时间缺失时使用入库时间。
 
 ### 设计方向
 
@@ -94,7 +98,11 @@ Echo is the audio sibling of [Shadow](../shadow): Shadow works with photographs 
 
 - Select a recording in the memory or materials library and choose Edit selected sound in Wave. Echo creates a private project with the selected source, saved processing revision and source disclosure; the existing recordings and collection are preserved.
 - Arrange multiple selected originals in sequence or layers, or open the pinned project behind a retained mix. Existing Echo projects can be copied to Wave or recovered in the legacy editor. Wave can save old `.echo` projects as `.wave`.
-- Export finished audio in Wave and use Collect audio from Wave in Echo, choosing the memory library or materials. Echo retains its own copy and reads embedded source disclosures, with content-identity deduplication.
+- Export finished audio from Wave, then use **Collect audio from Wave** to choose memories or materials. Optionally link the selected library versions. Open **Related sounds** to inspect or unlink either side. Echo deduplicates by content, retains embedded source disclosures, and queues waveform preparation and recognition for new audio.
+
+### Listening mode
+
+Use the play icon in the memory library toolbar or press `⌘⇧L` to capture the current collection, search results, or multi-selection. Choose newest first, oldest first, or the current order and set the pause between sounds. Press Space to play or pause, Left or Right to change sounds, and Esc to close. The sort uses the date added when the recording date is unavailable.
 
 ### Design direction
 

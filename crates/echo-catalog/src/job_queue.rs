@@ -433,6 +433,8 @@ pub struct MaterialImportPayload {
     pub collect_as_memory: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub preserve_existing_source: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wave_return: Option<crate::WaveReturnEvidence>,
     pub category: String,
 }
 
@@ -444,6 +446,12 @@ impl MaterialImportPayload {
     pub fn validate(&self) -> Result<(), CatalogError> {
         if !self.path.is_absolute()
             || (!self.collect_globally && !self.collect_as_memory && self.assembly_id.is_empty())
+            || self.wave_return.as_ref().is_some_and(|evidence| {
+                !self.preserve_existing_source
+                    || !self.assembly_id.is_empty()
+                    || evidence.sources.is_empty()
+                    || evidence.sources.len() > 256
+            })
             || !["", "music", "ambience", "effects", "voice"].contains(&self.category.as_str())
             || (!self.assembly_id.is_empty()
                 && self

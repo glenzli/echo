@@ -429,31 +429,5 @@ pub fn export_wave_project(
     outcome
 }
 
-/// Explicitly queue a user-selected export as a new owned collection source.
-/// No inference is dispatched here. The existing background intake verifies
-/// decodable audio and the returned portable source disclosure.
-pub(crate) fn queue_wave_collection(catalog: &str, path: &str, memory: bool) -> Result<()> {
-    let path = Path::new(path);
-    if !path.is_absolute() || !path.is_file() {
-        return Err("choose an available local audio file".into());
-    }
-    let request = echo_catalog::MaterialImportPayload {
-        path: path.to_owned(),
-        assembly_id: String::new(),
-        collect_globally: !memory,
-        collect_as_memory: memory,
-        preserve_existing_source: true,
-        category: String::new(),
-    };
-    mapped(request.validate())?;
-    let db = mapped(echo_catalog::open_catalog(Path::new(catalog)))?;
-    mapped(db.with_transaction(|tx|->std::result::Result<(),echo_catalog::CatalogError>{
-        let private:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM catalog_meta WHERE key='session_kind' AND value='independent-editor-v1')",[],|r|r.get(0))?;
-        if private{return Err(catalog_error("collection intake requires an Echo library"));}
-        let payload=serde_json::to_value(&request).map_err(|_|catalog_error("cannot encode collection intake"))?;
-        echo_catalog::enqueue_job(tx,&format!("material-{}",uuid::Uuid::now_v7()),echo_catalog::JobKind::ImportMaterial,&payload,now_millis())
-    }))
-}
-
 #[cfg(test)]
 mod tests;

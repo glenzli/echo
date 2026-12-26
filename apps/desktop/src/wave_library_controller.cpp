@@ -186,29 +186,3 @@ void WaveLibraryController::exportSelection(const QVariantMap& request) {
     }));
     updateNotice(tr("Preparing a private editing copy…"));
 }
-void WaveLibraryController::collect(const QList<QUrl>& files, bool memory) {
-    if (files.isEmpty())
-        return;
-    QStringList failures;
-    int count = 0;
-    for (const auto& file : files) {
-        if (!file.isLocalFile()) {
-            failures.append(tr("Choose a local audio file."));
-            continue;
-        }
-        try {
-            echo::wave_library::queue_wave_collection(
-                catalog_.toStdString(),
-                file.toLocalFile().toStdString(),
-                memory
-            );
-            ++count;
-        } catch (const rust::Error& error) {
-            failures.append(QString::fromUtf8(error.what()));
-        }
-    }
-    QString status = tr("Queued %1 audio file(s) for the collection.").arg(count);
-    if (!failures.isEmpty())
-        status += "\n" + failures.join("\n");
-    updateNotice(status);
-}

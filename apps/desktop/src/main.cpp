@@ -24,6 +24,7 @@
 #include "spectrogram_preview_controller.hpp"
 #include "transcript_export_controller.hpp"
 #include "ui_preferences.hpp"
+#include "wave_collection_controller.hpp"
 #include "wave_library_controller.hpp"
 
 #if defined(Q_OS_MACOS)
@@ -104,6 +105,13 @@ int main(int argc, char* argv[]) {
                                              : echo::desktop::open_session(catalog, cache_root);
 
         DesktopBackend backend(std::move(session));
+        WaveCollectionController wave_collection(QString::fromStdString(catalog));
+        QObject::connect(
+            &wave_collection,
+            &WaveCollectionController::libraryChanged,
+            &backend,
+            &DesktopBackend::refresh
+        );
         WaveLibraryController wave_library(
             QString::fromStdString(catalog),
             QString::fromStdString(cache_root)
@@ -177,6 +185,10 @@ int main(int argc, char* argv[]) {
         );
         engine.rootContext()->setContextProperty(QStringLiteral("backend"), &backend);
         engine.rootContext()->setContextProperty(QStringLiteral("waveLibrary"), &wave_library);
+        engine.rootContext()->setContextProperty(
+            QStringLiteral("waveCollection"),
+            &wave_collection
+        );
         engine.rootContext()->setContextProperty(
             QStringLiteral("transcriptExporter"),
             &transcript_exporter
@@ -447,6 +459,7 @@ int main(int argc, char* argv[]) {
                 &QTimer::timeout,
                 shell,
                 [&wave_library,
+                 &wave_collection,
                  &application,
                  poll,
                  waveSmokeExport,
@@ -466,15 +479,15 @@ int main(int argc, char* argv[]) {
                     }
                     if (stage == 1 && !wave_library.busy()) {
                         launchNotice = wave_library.notice();
-                        wave_library.collect({QUrl::fromLocalFile(waveSmokeExport)}, true);
+                        wave_collection.collect({QUrl::fromLocalFile(waveSmokeExport)}, true);
                         stage = 2;
                     }
-                    if (stage == 2) {
+                    if (stage == 2 && !wave_collection.busy()) {
                         QFile report(waveSmokeReport);
                         const auto output = QJsonDocument(
                                                 QJsonObject{
                                                     {"launch_notice", launchNotice},
-                                                    {"collection_notice", wave_library.notice()}
+                                                    {"collection_notice", wave_collection.notice()}
                                                 }
                         ).toJson();
                         if (!report.open(QIODevice::WriteOnly)
