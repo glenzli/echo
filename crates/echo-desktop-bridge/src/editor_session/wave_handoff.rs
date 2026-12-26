@@ -1,11 +1,12 @@
 //! Creates a portable editing copy of explicitly selected Library sources.
 //! The original catalog supplies a bounded revision snapshot; Wave owns all
 //! subsequent edits in a separate private project.
+use super::wave_library::require_library;
 use super::{import, open};
 use crate::{editor_project, session::now_millis};
 use echo_catalog::{
     AssetAdjustmentRevision, AssetLookup, ImpulseResponseRecord, RenderedSpectralWorkingCopy,
-    SourceDisclosureRevision,
+    SourceDisclosureRevision, WaveEditingCopy, WaveReturnSource,
 };
 use echo_domain::{AssetId, AudioAsset, SoundAssembly, SoundAssemblyId};
 use rusqlite::Connection;
@@ -54,6 +55,7 @@ fn snapshot(catalog: &str, request: &Request) -> Result<Snapshot> {
         rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
     ))?;
     let tx = mapped(db.transaction())?;
+    mapped(require_library(&tx))?;
     let mut selected = BTreeSet::new();
     let assembly = match (request.assembly_id, request.assembly_revision) {
         (Some(id), Some(revision)) if request.sources.is_empty() && revision > 0 => {
@@ -407,26 +409,80 @@ pub fn export_wave_project(
         return Err("Wave handoff requires a new empty private directory".into());
     }
     let snapshot = snapshot(catalog, &request)?;
+    let library_root = mapped(
+        Path::new(catalog)
+            .parent()
+            .ok_or("Library has no storage directory")?
+            .canonicalize(),
+    )?;
+    let directory = mapped(directory.canonicalize())?;
+    if directory.parent() != Some(library_root.join("wave-handoffs").as_path()) {
+        return Err("Wave copy must be prepared inside the library's handoff directory".into());
+    }
     let workspace = directory.join("work");
     let destination = directory.join("Editing copy.echo");
+    let record = editing_copy(
+        &request,
+        &snapshot,
+        mapped(destination.strip_prefix(&library_root))?,
+    );
     let outcome = (|| {
         populate(
             snapshot,
             &request,
             &workspace,
-            Path::new(catalog)
-                .parent()
-                .ok_or("Library has no storage directory")?,
+            &library_root,
             Path::new(cache),
         )?;
         editor_project::save_handoff_candidate(&workspace, &destination)?;
         editor_project::verify_saved_project(&destination)?;
+        let db = mapped(echo_catalog::open_catalog(Path::new(catalog)))?;
+        mapped(db.with_transaction(|tx| echo_catalog::record_wave_editing_copy(tx, &record)))?;
         Ok(destination.to_string_lossy().into_owned())
     })();
     if workspace.exists() {
         let _ = fs::remove_dir_all(&workspace);
     }
     outcome
+}
+
+fn editing_copy(request: &Request, snapshot: &Snapshot, path: &Path) -> WaveEditingCopy {
+    let (label, sources) = if let Some(assembly) = &snapshot.assembly {
+        (
+            assembly.name().to_owned(),
+            vec![WaveReturnSource::Assembly {
+                id: assembly.id(),
+                revision: request
+                    .assembly_revision
+                    .expect("validated saved assembly revision"),
+            }],
+        )
+    } else {
+        let label = request
+            .sources
+            .first()
+            .and_then(|first| snapshot.assets[&first.id].original.path.file_name())
+            .map_or_else(
+                || request.name.clone(),
+                |name| name.to_string_lossy().into_owned(),
+            );
+        let sources = request
+            .sources
+            .iter()
+            .map(|source| WaveReturnSource::Recording {
+                id: source.id,
+                revision: source.revision,
+            })
+            .collect();
+        (label, sources)
+    };
+    WaveEditingCopy {
+        id: uuid::Uuid::now_v7(),
+        label,
+        created_at_millis: now_millis(),
+        project_path: path.to_owned(),
+        sources,
+    }
 }
 
 #[cfg(test)]

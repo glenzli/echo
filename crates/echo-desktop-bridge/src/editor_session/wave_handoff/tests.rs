@@ -9,7 +9,7 @@ use echo_domain::{
 fn fixture() -> std::path::PathBuf {
     let dir = std::env::temp_dir().join(format!("echo-wave-test-{}", uuid::Uuid::new_v4()));
     fs::create_dir(&dir).unwrap();
-    dir
+    dir.canonicalize().unwrap()
 }
 fn sound(path: &Path) {
     let count = 4800u32 * 2;
@@ -118,8 +118,10 @@ fn selected_library_sources_become_private_revision_pinned_projects() {
     let catalog = dir.join("catalog.sqlite");
     let cache = dir.join("cache");
     fs::create_dir(&cache).unwrap();
+    let handoffs = dir.join("wave-handoffs");
+    fs::create_dir(&handoffs).unwrap();
     for assembly in [false, true] {
-        let result_dir = dir.join(if assembly { "multi" } else { "single" });
+        let result_dir = handoffs.join(if assembly { "multi" } else { "single" });
         fs::create_dir(&result_dir).unwrap();
         let request = if assembly {
             serde_json::json!({"sources":[],"assembly_id":original_assembly.assembly.id(),"assembly_revision":original_assembly.revision_id,"name":"Fixture"})
@@ -133,6 +135,26 @@ fn selected_library_sources_become_private_revision_pinned_projects() {
             &request.to_string(),
         )
         .unwrap();
+        let history = db
+            .with_transaction(|tx| echo_catalog::recent_wave_editing_copies(tx, 0))
+            .unwrap();
+        let copy = history
+            .iter()
+            .find(|copy| dir.join(&copy.project_path) == Path::new(&project))
+            .unwrap();
+        let expected = if assembly {
+            WaveReturnSource::Assembly {
+                id: original_assembly.assembly.id(),
+                revision: original_assembly.revision_id,
+            }
+        } else {
+            WaveReturnSource::Recording {
+                id: asset.id,
+                revision: saved.revision_id,
+            }
+        };
+        assert_eq!(copy.sources, vec![expected]);
+        assert_eq!(history.len(), if assembly { 2 } else { 1 });
         let work = result_dir.join("reopened");
         editor_project::open(Path::new(&project), &work).unwrap();
         let session = open(&work).unwrap();
@@ -182,6 +204,7 @@ fn selected_library_sources_become_private_revision_pinned_projects() {
                         tx.query_row("SELECT COUNT(*) FROM jobs", [], |r| r.get::<_, i64>(0))?,
                         0
                     );
+                    assert!(echo_catalog::recent_wave_editing_copies(tx, 0)?.is_empty());
                     Ok(())
                 },
             )

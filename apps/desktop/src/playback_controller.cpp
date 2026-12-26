@@ -28,6 +28,11 @@ PlaybackController::PlaybackController(QObject* parent) : QObject(parent) {
         if (callback_sessions_.collectRetired())
             session_cleanup_timer_.stop();
     });
+    connect(&media_devices_, &QMediaDevices::audioOutputsChanged, this, [this] {
+        if (current_session_ && sink_ && QMediaDevices::defaultAudioOutput().id() != sink_device_) {
+            failStream(tr("The audio output changed. Resume when your device is ready."), false);
+        }
+    });
 }
 
 PlaybackController::~PlaybackController() {
@@ -230,6 +235,7 @@ void PlaybackController::playAdjusted(
     );
     if (!adjustment.has_value()) {
         qWarning("invalid playback adjustment");
+        source_failed_ = true;
         error_text_ = tr("The saved playback settings could not be used.");
         emit stateChanged();
         return;
@@ -412,6 +418,7 @@ void PlaybackController::startSession(
         session = std::make_shared<echo::audio::PlaybackSession>(path.toStdString(), adjustment);
     } catch (const std::exception& error) {
         qWarning("cannot open %s: %s", qPrintable(path), error.what());
+        source_failed_ = true;
         error_text_ = tr("Could not open the audio file for playback.");
         emit stateChanged();
         return;
@@ -425,6 +432,7 @@ bool PlaybackController::playAssembly(const echo::audio::AssemblyMixPlan& plan) 
         return startStream(std::make_shared<echo::audio::AssemblyPlaybackSession>(plan));
     } catch (const std::exception& error) {
         qWarning("cannot start assembly playback: %s", error.what());
+        source_failed_ = true;
         error_text_ = tr("Could not play the mix. Check that its sources are available.");
         emit stateChanged();
         return false;
@@ -439,7 +447,12 @@ bool PlaybackController::updateAssemblyMix(const echo::audio::AssemblyMixControl
 
 bool PlaybackController::startStream(std::shared_ptr<echo::audio::PlaybackStream> session) {
     assembly_track_peaks_.clear();
-    error_text_.clear();
+    clearFailure();
+    const QAudioDevice output = QMediaDevices::defaultAudioOutput();
+    if (sink_ && output.id() != sink_device_) {
+        sink_->stop();
+        sink_.reset();
+    }
     // Stop its producer before publication. The handoff preserves an old
     // session only while an in-flight callback might still read from it.
     if (current_session_ != nullptr) {
@@ -448,7 +461,6 @@ bool PlaybackController::startStream(std::shared_ptr<echo::audio::PlaybackStream
     publishSession(session);
 
     if (sink_ == nullptr) {
-        const QAudioDevice output = QMediaDevices::defaultAudioOutput();
         QAudioFormat format;
         format.setSampleRate(static_cast<int>(session->sample_rate()));
         format.setChannelCount(static_cast<int>(session->channel_count()));
@@ -459,13 +471,14 @@ bool PlaybackController::startStream(std::shared_ptr<echo::audio::PlaybackStream
                 format.sampleRate(),
                 format.channelCount()
             );
-            publishSession(nullptr);
-            error_text_ = tr("The audio output device does not support this format.");
-            emit stateChanged();
+            failStream(tr("The audio output device does not support this format."), false);
             return false;
         }
+        sink_device_ = output.id();
         sink_ = std::make_unique<QAudioSink>(output, format);
         sink_->setVolume(volume_);
+    }
+    if (sink_->state() == QAudio::StoppedState) {
         sink_->start([this](QSpan<float> buffer) { fillBuffer(buffer); });
     } else if (sink_->state() == QAudio::SuspendedState) {
         sink_->resume();
@@ -523,9 +536,27 @@ void PlaybackController::togglePause() {
 }
 
 void PlaybackController::stop() {
+    clearFailure();
+    stopStream();
+}
+
+void PlaybackController::failStream(const QString& message, bool sourceFailure) {
+    error_text_ = message;
+    source_failed_ = sourceFailure;
+    failed_position_ = position();
+    stopStream();
+}
+
+void PlaybackController::clearFailure() {
+    error_text_.clear();
+    source_failed_ = false;
+    failed_position_ = 0;
+}
+
+void PlaybackController::stopStream() {
     assembly_track_peaks_.clear();
     position_timer_.stop();
-    if (sink_ != nullptr) {
+    if (sink_ && sink_->state() != QAudio::StoppedState) {
         sink_->suspend();
     }
     if (current_session_ != nullptr) {
@@ -610,16 +641,23 @@ void PlaybackController::setVolume(qreal volume) {
 
 void PlaybackController::pumpPosition() {
     const auto session = current_session_;
-    if (session && sink_ && sink_->error() != QAudio::NoError) {
-        error_text_ = tr("The audio output device stopped playback.");
-        stop();
+    if (session && sink_ && sink_->state() == QAudio::StoppedState) {
+        failStream(tr("The audio output device stopped playback."), false);
         return;
     }
-    if (session && !session->error().empty()) {
-        qWarning("assembly playback failed: %s", session->error().c_str());
-        error_text_ = tr("Could not play the mix. Check that its sources are available.");
-        stop();
-        return;
+    if (session) {
+        const auto error = session->error();
+        if (!error.empty()) {
+            qWarning("playback failed: %s", error.c_str());
+            const auto mix =
+                std::dynamic_pointer_cast<echo::audio::AssemblyPlaybackSession>(session);
+            failStream(
+                mix ? tr("Could not play the mix. Check that its sources are available.")
+                    : tr("Could not read this sound during playback."),
+                true
+            );
+            return;
+        }
     }
     if (session != nullptr) {
         QVariantList track_peaks;

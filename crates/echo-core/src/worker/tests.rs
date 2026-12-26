@@ -2,10 +2,9 @@ use std::path::Path;
 
 use echo_catalog::{
     AssetLookup, AssetRegistrationInput, ClaimedJob, JobKind, JobState, enqueue_job,
-    find_by_content_hash, inference_run, job_by_id, open_catalog, query_analysis, record_analysis,
-    register_asset,
+    find_by_content_hash, inference_run, job_by_id, open_catalog, register_asset,
 };
-use echo_domain::{AnalysisKind, AnalysisRecord, ContentHash, ModelIdentity};
+use echo_domain::ContentHash;
 
 use super::*;
 
@@ -130,103 +129,6 @@ fn runtime_completion_links_the_local_job_to_sanitized_provenance() {
     assert_eq!(run.runtime_job_id.as_deref(), Some("runtime-job-1"));
     assert_eq!(run.state, InferenceRunState::Succeeded);
     assert_eq!(run.snapshot.unwrap()["physical_model"], "Qwen3-ASR-1.7B");
-    let _ = std::fs::remove_dir_all(root);
-}
-
-#[test]
-fn audio_event_job_without_credentials_fails_without_publishing_evidence() {
-    let root =
-        std::env::temp_dir().join(format!("echo-worker-audio-events-{}", std::process::id()));
-    let source = crate::infer_runtime::tests::audio_fixture();
-    let catalog = open_catalog(&root.join("catalog.sqlite")).expect("catalog opens");
-    let asset_id = catalog
-        .with_transaction(|transaction| -> Result<_, echo_catalog::CatalogError> {
-            let registered = register_asset(
-                transaction,
-                &AssetRegistrationInput {
-                    content_hash: ContentHash::new([23; 32]),
-                    path: &source,
-                    size_bytes: std::fs::metadata(&source).expect("source stats").len(),
-                    codec: Some("pcm"),
-                    duration_millis: Some(2_000),
-                    recorded_at_millis: None,
-                    imported_at_millis: 1,
-                },
-            )?;
-            let asset_id = match registered {
-                echo_catalog::RegisterAsset::Created(asset)
-                | echo_catalog::RegisterAsset::Existed(asset) => asset.id,
-            };
-            record_analysis(
-                transaction,
-                &echo_catalog::AppendAnalysisRecord {
-                    asset_id,
-                    record: AnalysisRecord::new(
-                        AnalysisKind::Transcript,
-                        serde_json::json!({ "text": "" }),
-                        ModelIdentity::new("fixture-asr".into(), "1".into()),
-                        None,
-                        2,
-                    ),
-                },
-            )?;
-            echo_catalog::enqueue_job(
-                transaction,
-                "detect-audio-events-worker",
-                JobKind::DetectAudioEvents,
-                &serde_json::json!({ "asset_id": asset_id.to_string() }),
-                3,
-            )?;
-            Ok(asset_id)
-        })
-        .expect("fixture writes");
-    let job = ClaimedJob {
-        id: "detect-audio-events-worker".to_owned(),
-        kind: JobKind::DetectAudioEvents,
-        payload: serde_json::json!({ "asset_id": asset_id.to_string() }),
-    };
-    let config = WorkerConfig {
-        cache_root: root.join("cache"),
-        infer_runtime: crate::InferRuntimeConfig {
-            base_url: String::new(),
-            credential_path: root.join("missing-infer-runtime.token"),
-        },
-    };
-
-    let error = dispatch_analysis(&catalog, &config, &job).expect_err("missing credential fails");
-    assert_eq!(
-        error.kind,
-        crate::CoreErrorKind::InferenceRejected,
-        "{error}"
-    );
-
-    let records = catalog
-        .with_transaction(|transaction| {
-            query_analysis(transaction, asset_id).map_err(|error| {
-                echo_catalog::CatalogError::new(
-                    echo_catalog::CatalogErrorKind::Other,
-                    error.to_string(),
-                )
-            })
-        })
-        .expect("analysis reads");
-    assert!(!records.iter().any(|record| matches!(
-        record.kind,
-        AnalysisKind::AudioEvents | AnalysisKind::Contextual
-    )));
-    let run = catalog
-        .with_transaction(|transaction| inference_run(transaction, &job.id))
-        .expect("inference run reads")
-        .expect("inference run exists");
-    assert_eq!(run.state, InferenceRunState::Failed);
-    assert_eq!(run.intent, crate::AUDIO_EVENT_DETECTION_INTENT);
-    assert_eq!(
-        run.error_code.as_deref(),
-        Some("runtime_credential_unavailable")
-    );
-    assert!(run.snapshot.is_none());
-
-    std::fs::remove_file(source).expect("source removes");
     let _ = std::fs::remove_dir_all(root);
 }
 

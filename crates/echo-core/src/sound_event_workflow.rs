@@ -19,6 +19,16 @@ pub(crate) fn dispatch(
     config: &WorkerConfig,
     job: &ClaimedJob,
 ) -> Result<(), CoreError> {
+    let client = InferRuntimeClient::new(config.infer_runtime.clone());
+    dispatch_with_client(catalog, config, job, &client)
+}
+
+fn dispatch_with_client(
+    catalog: &Catalog,
+    config: &WorkerConfig,
+    job: &ClaimedJob,
+    client: &InferRuntimeClient,
+) -> Result<(), CoreError> {
     let asset_id = asset_id_of(&job.payload)?;
     let asset =
         catalog.with_transaction(|transaction| match find_by_id(transaction, asset_id) {
@@ -29,14 +39,13 @@ pub(crate) fn dispatch(
             )),
             Err(error) => Err(CoreError::from(error)),
         })?;
+    let sources = bounded_sources(catalog, config, &asset)?;
     super::worker::record_inference_submitting(
         catalog,
         job,
         asset_id,
         crate::AUDIO_EVENT_DETECTION_INTENT,
     )?;
-    let sources = bounded_sources(catalog, config, &asset)?;
-    let client = InferRuntimeClient::new(config.infer_runtime.clone());
     let mut chunks = Vec::with_capacity(sources.len());
     for source in sources {
         let detection =

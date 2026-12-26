@@ -8,6 +8,7 @@
 #include <QUrl>
 #include <QVariantList>
 #include <QVariantMap>
+#include <functional>
 
 class WaveLibraryController final : public QObject {
     Q_OBJECT
@@ -17,7 +18,7 @@ class WaveLibraryController final : public QObject {
     WaveLibraryController(QString catalog, QString cache, QObject* parent = nullptr);
     ~WaveLibraryController() override;
     bool busy() const {
-        return watcher_.isRunning();
+        return busy_;
     }
     QString notice() const {
         return notice_;
@@ -27,18 +28,21 @@ class WaveLibraryController final : public QObject {
     openSelection(const QVariantList& assets, const QString& layout = {}, const QString& name = {});
     Q_INVOKABLE void openAssembly(const QString& id, qint64 revision);
     Q_INVOKABLE void openProject(const QUrl& path);
+    Q_INVOKABLE QVariantList recentEditingCopies(int offset = 0) const;
+    Q_INVOKABLE void reopenEditingCopy(const QString& id);
   signals:
     void stateChanged();
 
   private:
     struct Reply {
-        QString path;
+        QString binary;
+        QStringList arguments;
         QString error;
     };
     void exportSelection(const QVariantMap& request);
-    void start(const QStringList& arguments);
+    void launch(QStringList arguments, std::function<QString()> prepareProject = {});
     void updateNotice(const QString& text);
-    bool available();
-    QString catalog_, cache_, binary_, notice_;
+    QString catalog_, cache_, notice_;
     QFutureWatcher<Reply> watcher_;
+    bool busy_ = false;
 };

@@ -37,7 +37,8 @@ WaveCollectionController::~WaveCollectionController() {
 void WaveCollectionController::collect(
     const QList<QUrl>& files,
     bool memory,
-    const QVariantList& sources
+    const QVariantList& sources,
+    const QString& editingCopy
 ) {
     if (busy_ || files.isEmpty())
         return;
@@ -47,32 +48,35 @@ void WaveCollectionController::collect(
     failures_.clear();
     notice_ = tr("Preparing audio from Wave…");
     emit stateChanged();
-    admission_.setFuture(QtConcurrent::run([catalog = catalog_, files, memory, encoded] {
-        Admission result;
-        for (const auto& file : files) {
-            if (!file.isLocalFile()) {
-                result.failures.append(tr("Choose a local audio file."));
-                continue;
+    admission_.setFuture(
+        QtConcurrent::run([catalog = catalog_, files, memory, encoded, editingCopy] {
+            Admission result;
+            for (const auto& file : files) {
+                if (!file.isLocalFile()) {
+                    result.failures.append(tr("Choose a local audio file."));
+                    continue;
+                }
+                const auto name = file.fileName();
+                try {
+                    const auto id = echo::wave_library::queue_wave_collection(
+                        catalog.toStdString(),
+                        file.toLocalFile().toStdString(),
+                        memory,
+                        encoded.toStdString(),
+                        editingCopy.toStdString()
+                    );
+                    result.jobs.append(
+                        {QString::fromUtf8(id.data(), static_cast<qsizetype>(id.size())), name}
+                    );
+                } catch (const rust::Error& error) {
+                    result.failures.append(
+                        tr("Could not collect %1: %2").arg(name, QString::fromUtf8(error.what()))
+                    );
+                }
             }
-            const auto name = file.fileName();
-            try {
-                const auto id = echo::wave_library::queue_wave_collection(
-                    catalog.toStdString(),
-                    file.toLocalFile().toStdString(),
-                    memory,
-                    encoded.toStdString()
-                );
-                result.jobs.append(
-                    {QString::fromUtf8(id.data(), static_cast<qsizetype>(id.size())), name}
-                );
-            } catch (const rust::Error& error) {
-                result.failures.append(
-                    tr("Could not collect %1: %2").arg(name, QString::fromUtf8(error.what()))
-                );
-            }
-        }
-        return result;
-    }));
+            return result;
+        })
+    );
 }
 
 void WaveCollectionController::checkJobs() {

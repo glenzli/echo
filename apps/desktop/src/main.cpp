@@ -449,6 +449,7 @@ int main(int argc, char* argv[]) {
         // route, native Wave launcher and explicit collection queue.
         const QString waveSmokeExport = qEnvironmentVariable("ECHO_DEBUG_WAVE_COLLECTION");
         const QString waveSmokeReport = qEnvironmentVariable("ECHO_DEBUG_WAVE_COLLECTION_REPORT");
+        const QString waveSmokeCopy = qEnvironmentVariable("ECHO_DEBUG_WAVE_COLLECTION_COPY");
         if (!independent_editor.independent() && argc > 2 && !waveSmokeExport.isEmpty()
             && !waveSmokeReport.isEmpty()) {
             auto* shell = engine.rootObjects().first();
@@ -464,8 +465,9 @@ int main(int argc, char* argv[]) {
                  poll,
                  waveSmokeExport,
                  waveSmokeReport,
+                 waveSmokeCopy,
                  shell,
-                 stage = 0,
+                 stage = waveSmokeCopy.isEmpty() ? 0 : 1,
                  ticks = 0,
                  launchNotice = QString()]() mutable {
                     if (++ticks > 120) {
@@ -479,7 +481,12 @@ int main(int argc, char* argv[]) {
                     }
                     if (stage == 1 && !wave_library.busy()) {
                         launchNotice = wave_library.notice();
-                        wave_collection.collect({QUrl::fromLocalFile(waveSmokeExport)}, true);
+                        wave_collection.collect(
+                            {QUrl::fromLocalFile(waveSmokeExport)},
+                            true,
+                            {},
+                            waveSmokeCopy
+                        );
                         stage = 2;
                     }
                     if (stage == 2 && !wave_collection.busy()) {
@@ -501,6 +508,50 @@ int main(int argc, char* argv[]) {
                             application.exit(0);
                         });
                     }
+                }
+            );
+            poll->start();
+        }
+        const QString listeningReport = qEnvironmentVariable("ECHO_DEBUG_LISTENING_REPORT");
+        if (!independent_editor.independent() && argc > 2 && !listeningReport.isEmpty()) {
+            auto* shell = engine.rootObjects().first();
+            auto* poll = new QTimer(shell);
+            poll->setInterval(150);
+            QObject::connect(
+                poll,
+                &QTimer::timeout,
+                shell,
+                [shell, poll, listeningReport, &player, started = false, ticks = 0]() mutable {
+                    auto* session =
+                        shell->findChild<QObject*>(QStringLiteral("libraryListeningSession"));
+                    if (!started && session) {
+                        if (auto* button =
+                                shell->findChild<QObject*>(QStringLiteral("enterListeningMode"))) {
+                            QMetaObject::invokeMethod(button, "click");
+                            player.setVolume(0);
+                            session->setProperty("gapMillis", 0);
+                            started = QMetaObject::invokeMethod(session, "start");
+                        }
+                    }
+                    const QString phase =
+                        session ? session->property("phase").toString() : QString();
+                    if (phase != "ended" && phase != "unavailable" && ++ticks < 200)
+                        return;
+                    poll->stop();
+                    const auto bytes =
+                        QJsonDocument(
+                            QJsonObject{
+                                {"phase", phase},
+                                {"skipped",
+                                 session ? session->property("skippedCount").toInt() : 0},
+                                {"last_index", session ? session->property("index").toInt() : -1},
+                                {"error", player.errorText()}
+                            }
+                        ).toJson();
+                    QFile report(listeningReport);
+                    const bool written =
+                        report.open(QIODevice::WriteOnly) && report.write(bytes) == bytes.size();
+                    QGuiApplication::exit(written && phase == "ended" ? 0 : 1);
                 }
             );
             poll->start();

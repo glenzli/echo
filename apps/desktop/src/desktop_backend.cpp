@@ -2300,7 +2300,13 @@ bool DesktopBackend::setAssetAdjustment(
 
 QVariantList DesktopBackend::waveformForAsset(const QString& id) const {
     QVariantList levels;
-    const auto artifact = session_->session_waveform_artifact(id.toStdString());
+    echo::desktop::WaveformArtifactWire artifact{};
+    try {
+        artifact = session_->session_waveform_artifact(id.toStdString());
+    } catch (const rust::Error& error) {
+        qWarning("waveform unavailable for %s: %s", qPrintable(id), error.what());
+        return levels;
+    }
     for (const auto& level : artifact.levels) {
         QVariantList mins;
         QVariantList maxs;

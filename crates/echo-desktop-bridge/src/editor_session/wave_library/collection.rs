@@ -2,12 +2,11 @@
 use std::path::Path;
 
 use echo_catalog::{
-    CatalogError, CatalogErrorKind, JobKind, JobState, MaterialImportPayload, WaveReturnEvidence,
-    WaveReturnSource,
+    CatalogError, JobKind, JobState, MaterialImportPayload, WaveReturnEvidence, WaveReturnSource,
 };
-use rusqlite::{Connection, OpenFlags, Transaction};
 use serde::Serialize;
 
+use super::{encode, history, mapped, read_library, require_library};
 use crate::session::now_millis;
 
 pub(super) fn queue_wave_collection(
@@ -15,12 +14,19 @@ pub(super) fn queue_wave_collection(
     path: &str,
     memory: bool,
     sources: &str,
+    editing_copy: &str,
 ) -> Result<String, String> {
     let path = Path::new(path);
     if !path.is_absolute() || !path.is_file() {
         return Err("choose an available local audio file".into());
     }
-    let sources: Vec<WaveReturnSource> = mapped(serde_json::from_str(sources))?;
+    let mut sources: Vec<WaveReturnSource> = mapped(serde_json::from_str(sources))?;
+    if !editing_copy.is_empty() {
+        if !sources.is_empty() {
+            return Err("choose one origin for the Wave return".into());
+        }
+        sources = history::find_copy(catalog, editing_copy)?.sources;
+    }
     if sources.len() > 256 {
         return Err("choose at most 256 library source versions".into());
     }
@@ -114,38 +120,5 @@ pub(super) fn remove_wave_return(catalog: &str, result: &str, source: &str) -> R
     }))
 }
 
-fn read_library(
-    catalog: &str,
-    read: impl FnOnce(&Transaction<'_>) -> Result<String, CatalogError>,
-) -> Result<String, String> {
-    let mut db = mapped(Connection::open_with_flags(
-        catalog,
-        OpenFlags::SQLITE_OPEN_READ_ONLY,
-    ))?;
-    let tx = mapped(db.transaction())?;
-    mapped(require_library(&tx))?;
-    mapped(read(&tx))
-}
-
-fn require_library(tx: &Transaction<'_>) -> Result<(), CatalogError> {
-    let private: bool = tx.query_row(
-        "SELECT EXISTS(SELECT 1 FROM catalog_meta WHERE key='session_kind' AND value='independent-editor-v1')",
-        [], |row| row.get(0),
-    )?;
-    if private {
-        return Err(CatalogError::new(
-            CatalogErrorKind::Other,
-            "collection requires an Echo library",
-        ));
-    }
-    Ok(())
-}
-
-fn encode(value: &impl Serialize) -> Result<String, CatalogError> {
-    serde_json::to_string(value)
-        .map_err(|error| CatalogError::new(CatalogErrorKind::Other, error.to_string()))
-}
-
-fn mapped<T, E: std::fmt::Display>(value: Result<T, E>) -> Result<T, String> {
-    value.map_err(|error| error.to_string())
-}
+#[cfg(test)]
+mod tests;

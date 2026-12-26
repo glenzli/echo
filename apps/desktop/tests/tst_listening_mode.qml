@@ -16,19 +16,32 @@ Item {
         property bool playing: false
         property int position: 0
         property string errorText: ""
+        property bool sourceFailed: false
+        property real failedPosition: 0
         property string path: ""
         property int trimStart: 0
 
         function playAdjusted(file, start) {
             path = file;
             trimStart = start;
+            if (file.endsWith("/unreadable.wav")) {
+                sourceFailed = true;
+                errorText = "File unavailable";
+                stateChanged();
+                return;
+            }
+            sourceFailed = false;
+            errorText = "";
             sessionId = ++serial;
+            position = start;
             active = true;
             playing = true;
             stateChanged();
         }
 
         function stop() {
+            errorText = "";
+            sourceFailed = false;
             sessionId = 0;
             active = false;
             playing = false;
@@ -44,6 +57,18 @@ Item {
 
         function togglePause() {
             playing = !playing;
+            stateChanged();
+        }
+
+        function seek(millis) { position = millis; }
+
+        function loseOutput(millis) {
+            failedPosition = millis;
+            errorText = "Output unavailable";
+            sourceFailed = false;
+            active = false;
+            playing = false;
+            sessionId = 0;
             stateChanged();
         }
     }
@@ -82,6 +107,16 @@ Item {
             mode.close();
             tryCompare(mode, "opened", false);
             fakePlayer.stop();
+        }
+
+        function test_space_starts_from_default_focus() {
+            const first = sound("first", 1000, 5000, "present", false);
+            mode.present([first], "Test collection", "memories", false);
+            tryCompare(mode, "opened", true);
+            compare(mode.session.phase, "ready");
+            keyClick(Qt.Key_Space);
+            compare(mode.session.phase, "clip");
+            compare(mode.session.current.id, "first");
         }
 
         function test_chronological_snapshot() {
@@ -143,6 +178,41 @@ Item {
             tryCompare(mode, "opened", false);
             compare(fakePlayer.path, "/other.wav");
             compare(fakePlayer.active, true);
+        }
+
+        function test_unreadable_source_skips_and_output_failure_parks() {
+            const first = sound("first", 1000, 5000, "present", false);
+            const unreadable = sound("unreadable", 1500, 5000, "present", false);
+            const last = sound("last", 2000, 5000, "present", false);
+            start([first, unreadable, last], "current", 0);
+            fakePlayer.finish();
+            tryCompare(mode.session, "index", 2);
+            compare(mode.session.skipped, [1]);
+            fakePlayer.loseOutput(70);
+            compare(mode.session.phase, "unavailable");
+            compare(mode.session.position, 70);
+            wait(50);
+            compare(mode.session.current.id, "last");
+            keyClick(Qt.Key_Space);
+            compare(mode.session.phase, "clip");
+            compare(fakePlayer.position, 70);
+            keyClick(Qt.Key_Left);
+            compare(mode.session.current.id, "first");
+        }
+
+        function test_output_change_in_gap_resumes_next_sound() {
+            const first = sound("first", 1000, 5000, "present", false);
+            const last = sound("last", 2000, 5000, "present", false);
+            start([first, last], "current", 120);
+            fakePlayer.finish();
+            compare(mode.session.phase, "gap");
+            fakePlayer.loseOutput(189);
+            compare(mode.session.phase, "unavailable");
+            wait(150);
+            compare(mode.session.current.id, "first");
+            keyClick(Qt.Key_Space);
+            compare(mode.session.current.id, "last");
+            compare(fakePlayer.position, 10);
         }
     }
 }

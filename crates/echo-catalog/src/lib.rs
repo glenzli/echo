@@ -15,6 +15,7 @@
 //! [`memory_info`] owns append-only personal context for originals and assemblies.
 //! [`delivery_formats`] owns the transactional export-format schema expansion, preserving export IDs and references.
 //! [`ranked_search`] owns bounded top-k retention for the independent vector indexes.
+//! [`wave_editing_copies`] owns the library's history of outbound Wave projects.
 //! [`wave_returns`] owns user-confirmed library relationships for collected Wave exports.
 
 mod adjustment_graph;
@@ -56,8 +57,12 @@ mod sound_library;
 mod source_disclosure;
 mod source_metadata;
 mod user_albums;
+mod wave_editing_copies;
 mod wave_returns;
 
+pub use wave_editing_copies::{
+    WaveEditingCopy, recent_wave_editing_copies, record_wave_editing_copy, wave_editing_copy,
+};
 pub use wave_returns::{
     RelatedWaveSound, WaveReturnEvidence, WaveReturnSource, record_wave_return,
     related_wave_sounds, remove_wave_return,

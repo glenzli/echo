@@ -28,6 +28,7 @@ Popup {
     modal: true
     focus: true
     closePolicy: Popup.CloseOnEscape
+    onOpened: body.forceActiveFocus()
     onClosed: {
         listening.reset();
         listening.candidates = [];
@@ -36,8 +37,11 @@ Popup {
     background: Rectangle { color: Theme.window }
 
     contentItem: Item {
+        id: body
+
         ListeningSession {
             id: listening
+            objectName: "libraryListeningSession"
             transport: mode.transport
             catalogBackend: mode.catalogBackend
         }
@@ -82,7 +86,7 @@ Popup {
                 text: {
                     const sound = listening.current;
                     if (listening.phase === "ended")
-                        return qsTr("End of sequence");
+                        return listening.skipped.length === listening.queue.length ? qsTr("No sounds could be played") : qsTr("End of sequence");
                     if (!sound)
                         return qsTr("%1 sounds ready to play").arg(listening.eligible.length);
                     return sound.soundCaption || sound.sourceTitle || sound.path.split(/[\\/]/).pop();
@@ -159,6 +163,15 @@ Popup {
 
             Text {
                 Layout.alignment: Qt.AlignHCenter
+                visible: listening.skipped.length > 0
+                text: qsTr("%1 sounds skipped").arg(listening.skipped.length)
+                color: Theme.textSecondary
+                Accessible.role: Accessible.StaticText
+                Accessible.name: text
+            }
+
+            Text {
+                Layout.alignment: Qt.AlignHCenter
                 visible: listening.index >= 0
                 Accessible.role: Accessible.StaticText
                 Accessible.name: text
@@ -182,10 +195,10 @@ Popup {
 
                 EchoButton {
                     visible: listening.index >= 0
-                    enabled: listening.index > 0
+                    enabled: listening.previousIndex >= 0
                     ghost: true
                     text: qsTr("Previous sound")
-                    onClicked: listening.startAt(listening.index - 1)
+                    onClicked: listening.previous()
                 }
                 EchoButton {
                     objectName: "listeningPlayPause"
@@ -200,7 +213,7 @@ Popup {
                     enabled: listening.index + 1 < listening.queue.length
                     ghost: true
                     text: qsTr("Next sound")
-                    onClicked: listening.startAt(listening.index + 1)
+                    onClicked: listening.next()
                 }
             }
         }
@@ -214,8 +227,12 @@ Popup {
             text: qsTr("Space  Play or pause    ·    ← / →  Previous or next    ·    Esc  Close")
         }
 
-        Shortcut { enabled: mode.opened && listening.index >= 0; sequence: "Space"; onActivated: listening.toggle() }
-        Shortcut { enabled: mode.opened && listening.index >= 0; sequence: "Left"; onActivated: listening.startAt(listening.index - 1) }
-        Shortcut { enabled: mode.opened && listening.index >= 0; sequence: "Right"; onActivated: listening.startAt(listening.index + 1) }
+        Shortcut {
+            enabled: mode.opened && (listening.index >= 0 || body.activeFocus && listening.eligible.length > 0)
+            sequence: "Space"
+            onActivated: listening.toggle()
+        }
+        Shortcut { enabled: mode.opened && listening.previousIndex >= 0; sequence: "Left"; onActivated: listening.previous() }
+        Shortcut { enabled: mode.opened && listening.index >= 0 && listening.index + 1 < listening.queue.length; sequence: "Right"; onActivated: listening.next() }
     }
 }

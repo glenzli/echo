@@ -5,7 +5,7 @@
 use std::path::Path;
 
 use echo_domain::{AssetId, ContentHash, SoundAssemblyId};
-use rusqlite::{OptionalExtension, Transaction, params};
+use rusqlite::{Transaction, params};
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -186,13 +186,13 @@ pub fn related_wave_sounds(
             _ => None,
         };
         let (appearance, in_memory, in_materials) = tx.query_row(
-            "SELECT COALESCE(revision.name, asset.path, ''), item.in_memory, item.in_materials
-             FROM sound_items item LEFT JOIN assets asset ON asset.id = item.asset_id
-             LEFT JOIN sound_assembly_revisions revision ON revision.id = ?2 AND revision.assembly_id = item.assembly_id
-             WHERE item.id = ?1",
+            "SELECT COALESCE((SELECT name FROM sound_assembly_revisions WHERE id = ?2 AND assembly_id = ?1),
+                             (SELECT path FROM assets WHERE id = ?1), ''),
+                    COALESCE((SELECT in_memory FROM sound_items WHERE id = ?1), 0),
+                    COALESCE((SELECT in_materials FROM sound_items WHERE id = ?1), 0)",
             params![other_id, assembly_revision],
             |row| Ok((row.get::<_, String>(0)?, row.get(1)?, row.get(2)?)),
-        ).optional()?.unwrap_or_default();
+        )?;
         let label = if assembly_revision.is_some() {
             appearance
         } else {

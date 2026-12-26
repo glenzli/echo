@@ -89,6 +89,7 @@ class PlaybackSession : public PlaybackStream {
     /// Frames currently buffered and ready for the audio callback.
     [[nodiscard]] std::size_t buffered_frames() const override;
     [[nodiscard]] PlaybackMeterSnapshot meter_snapshot() const override;
+    [[nodiscard]] std::string error() const override;
 
   private:
     class Impl;

@@ -2552,6 +2552,14 @@
     <context>
         <name>ListeningMode</name>
         <message>
+            <source>%1 sounds skipped</source>
+            <translation>已跳过 %1 段声音</translation>
+        </message>
+        <message>
+            <source>No sounds could be played</source>
+            <translation>这轮没有可播放的声音</translation>
+        </message>
+        <message>
             <source>Listening mode</source>
             <translation>聆听模式</translation>
         </message>
@@ -3271,6 +3279,14 @@
     </context>
     <context>
         <name>PlaybackController</name>
+        <message>
+            <source>Could not read this sound during playback.</source>
+            <translation>播放时无法读取这段声音。</translation>
+        </message>
+        <message>
+            <source>The audio output changed. Resume when your device is ready.</source>
+            <translation>音频输出已切换，设备就绪后可以继续播放。</translation>
+        </message>
         <message>
             <location filename="../src/playback_controller.cpp" line="424" />
             <location filename="../src/playback_controller.cpp" line="606" />
@@ -9298,6 +9314,26 @@ Text job: %4</source>
     <context>
         <name>WaveLibraryActions</name>
         <message>
+            <source>%1 · %2 sounds · %3</source>
+            <translation>%1 · %2 段声音 · %3</translation>
+        </message>
+        <message>
+            <source>Link a previous Wave editing copy…</source>
+            <translation>关联以前的 Wave 编辑副本…</translation>
+        </message>
+        <message>
+            <source>Previous Wave editing copy</source>
+            <translation>以前的 Wave 编辑副本</translation>
+        </message>
+        <message>
+            <source>Reopen this copy in Wave</source>
+            <translation>在 Wave 中重开此副本</translation>
+        </message>
+        <message>
+            <source>Earlier copies</source>
+            <translation>更早的副本</translation>
+        </message>
+        <message>
             <source>Cancel</source>
             <translation>取消</translation>
         </message>
@@ -9368,6 +9404,10 @@ Text job: %4</source>
     </context>
     <context>
         <name>WaveLibraryController</name>
+        <message>
+            <source>Opening Wave…</source>
+            <translation>正在打开 Wave…</translation>
+        </message>
         <message>
             <source>Choose a local editing project.</source>
             <translation>请选择本地编辑工程。</translation>

@@ -508,6 +508,10 @@ class PlaybackSession::Impl {
         return ended_.load(std::memory_order_acquire);
     }
 
+    std::string error() const {
+        return producer_failed_.load(std::memory_order_acquire) ? "source playback failed" : "";
+    }
+
     std::uint64_t position_millis() const {
         const std::uint64_t frames = position_source_frame_.load(std::memory_order_relaxed);
         return frames * 1000 / kCanonicalSampleRate;
@@ -1094,20 +1098,22 @@ class PlaybackSession::Impl {
 
     void producer_loop() {
         try {
-            effect_chain_ = std::make_unique<EffectProcessingChain>(
-                *adjustment_,
-                kCanonicalSampleRate,
-                channel_count_,
-                effect_mask_plan_.get()
-            );
-            if (!perform_seek(adjustment_->trim_start_millis(), true)) {
-                stopped_.store(true, std::memory_order_release);
-                return;
-            }
+            produce();
         } catch (...) {
+            producer_failed_.store(true, std::memory_order_release);
             stopped_.store(true, std::memory_order_release);
-            return;
         }
+    }
+
+    void produce() {
+        effect_chain_ = std::make_unique<EffectProcessingChain>(
+            *adjustment_,
+            kCanonicalSampleRate,
+            channel_count_,
+            effect_mask_plan_.get()
+        );
+        if (!perform_seek(adjustment_->trim_start_millis(), true))
+            fail("cannot seek to the initial playback position");
         std::vector<float> scratch(4096 * channel_count_);
         std::vector<std::uint64_t> source_frames(4096, kNoSourceFrame);
         while (true) {
@@ -1185,7 +1191,7 @@ class PlaybackSession::Impl {
             }
             if (read_result < 0) {
                 av_packet_unref(packet_.get());
-                continue;
+                fail("cannot read the next audio packet: " + av_error_text(read_result));
             }
             if (packet_->stream_index == stream_index_) {
                 if (avcodec_send_packet(codec_.get(), packet_.get()) == 0) {
@@ -1266,6 +1272,7 @@ class PlaybackSession::Impl {
     std::condition_variable control_cv_;
     std::atomic<bool> paused_{false};
     std::atomic<bool> stopped_{false};
+    std::atomic<bool> producer_failed_{false};
     bool seek_requested_ = false;
     std::uint64_t pending_seek_millis_ = 0;
     std::uint64_t pending_seek_generation_ = 0;
@@ -1342,6 +1349,9 @@ bool PlaybackSession::is_stopped() const {
 }
 bool PlaybackSession::is_ended() const {
     return impl_->is_ended();
+}
+std::string PlaybackSession::error() const {
+    return impl_->error();
 }
 std::uint64_t PlaybackSession::position_millis() const {
     return impl_->position_millis();

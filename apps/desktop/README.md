@@ -16,6 +16,12 @@ records both sides of the link with the collection update and analysis intent.
 The Related sounds view resolves either side and can unlink the pair. Wave never
 opens the Echo Library database.
 
+`wave_editing_copies` records each verified private copy beside the library's
+relationship ledger. The return workflow resolves the chosen copy's immutable
+source selection at admission. Reopening the copy uses the stored relative path
+under `wave-handoffs`. Both capability discovery and project preparation run off
+the GUI thread.
+
 The isolated Qt integration check exercised the normal selected-recording route and
 native `WaveLibraryController` against a test Library and an actual Wave mixdown
 containing accepted Vox speech. The launched Wave opened the private `.echo`
@@ -34,8 +40,10 @@ Wave's independent editing root and a test-only Runtime endpoint.
 `ListeningMode.qml` presents the selected library results, order, interval and
 keyboard transport. `ListeningSession.qml` freezes a pass and owns pause, manual
 navigation and automatic advancement. `PlaybackController` reports the identity
-of a stream only when its decoded frames have drained. Stop, replacement and
-device failure leave the queue parked. Tape uses the same completion contract.
+of a stream when its decoded frames have drained and distinguishes source errors
+from audio output interruptions. Listening skips failed sources and parks when
+the shared transport is stopped, replaced or loses its output. Tape uses the same
+completion contract. The driver is reused for the same output device.
 The existing `ListeningProgressTracker` writes per-sound continuity.
 
 ## Compatibility engine

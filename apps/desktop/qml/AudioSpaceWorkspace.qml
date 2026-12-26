@@ -340,7 +340,21 @@ Item {
         return qsTr("Memory library");
     }
 
-    function matchesCollection(asset: var): bool {
+    function collectionMemberIds(): var {
+        let album;
+        if (selectedFilter.startsWith("user-album:"))
+            album = albumState.userAlbum(Number(selectedFilter.substring(11)));
+        else if (selectedFilter.startsWith("suggested-album:"))
+            album = albumState.suggestedAlbum(selectedFilter.substring(16));
+        else
+            return null;
+        return new Set(album === null ? [] : album.memberIds);
+    }
+
+    function matchesCollection(asset: var, memberIds: var): bool {
+        if (memberIds !== null) {
+            return memberIds.has(asset.id);
+        }
         if (selectedFilter === "all" || selectedFilter === "revisit") {
             return true;
         }
@@ -362,20 +376,11 @@ Item {
         if (selectedFilter === "missing") {
             return asset.pathStatus === "missing";
         }
-        if (selectedFilter.startsWith("user-album:")) {
-            const album = albumState.userAlbum(Number(selectedFilter.substring(11)));
-            return album !== null && album.memberIds.includes(asset.id);
-        }
-        if (selectedFilter.startsWith("suggested-album:")) {
-            const album = albumState.suggestedAlbum(selectedFilter.substring(16));
-            return album !== null && album.memberIds.includes(asset.id);
-        }
         return false;
     }
 
-    function matchingSearchScores(): var {
-        const ids = {};
-        const query = normalizedSearchText();
+    function matchingSearchScores(query: string): var {
+        const ids = Object.create(null);
         if (query.length === 0) {
             return ids;
         }
@@ -390,44 +395,40 @@ Item {
         return ids;
     }
 
-    function matchesSearch(asset: var, indexedScores: var): bool {
-        const query = searchText.trim().toLocaleLowerCase();
-        if (query.length === 0) {
-            return true;
-        }
-        if (indexedScores[asset.id] !== undefined) {
-            return true;
-        }
-        const haystack = [fileName(asset.path), asset.soundCaption, asset.summary, asset.textPreview, asset.eventType, asset.mood, asset.language, asset.sourceTitle, asset.sourceLocation, asset.keywords.join(" ")].join(" ").toLocaleLowerCase();
-        return haystack.includes(query);
-    }
-
-    function searchRank(asset: var, indexedScores: var): real {
-        const query = normalizedSearchText().toLocaleLowerCase();
-        if (query.length === 0)
-            return 0;
-        const haystack = [fileName(asset.path), asset.soundCaption, asset.summary, asset.textPreview, asset.eventType, asset.mood, asset.language, asset.sourceTitle, asset.sourceLocation, asset.keywords.join(" ")].join(" ").toLocaleLowerCase();
-        if (haystack.includes(query))
-            return 3;
-        return indexedScores[asset.id] === undefined ? 0 : indexedScores[asset.id];
-    }
-
     function matchesFacets(asset: var): bool {
         const analysisMatches = analysisFilter === "all" || analysisFilter === "incomplete" && asset.analysisState !== "done" || analysisFilter === "failed" && (asset.analysisState === "failed" || asset.analysisState === "cancelled");
         return analysisMatches && (!likedOnly || asset.liked) && (minimumRating === 0 || asset.rating >= minimumRating) && (!speechOnly || asset.textPreview.length > 0) && advancedFilterState.matches(asset);
     }
 
     function projectResults(candidates: var): var {
-        const indexedScores = matchingSearchScores();
+        const query = normalizedSearchText();
+        const searching = query.length > 0;
+        const indexedScores = matchingSearchScores(query);
+        // Literal admission preserves interior whitespace from the search field.
+        const rankQuery = query.toLocaleLowerCase();
+        const literalQuery = searchText.trim().toLocaleLowerCase();
+        const ranks = Object.create(null);
+        const memberIds = collectionMemberIds();
         const admitted = [];
         for (const asset of candidates) {
-            if (matchesCollection(asset) && matchesFacets(asset) && matchesSearch(asset, indexedScores)) {
-                admitted.push(asset);
+            if (!matchesCollection(asset, memberIds) || !matchesFacets(asset))
+                continue;
+            if (searching) {
+                const haystack = [fileName(asset.path), asset.soundCaption, asset.summary, asset.textPreview,
+                    asset.eventType, asset.mood, asset.language, asset.sourceTitle, asset.sourceLocation,
+                    asset.keywords.join(" ")].join(" ").toLocaleLowerCase();
+                const indexedScore = indexedScores[asset.id];
+                const literalMatch = haystack.includes(literalQuery);
+                if (indexedScore === undefined && !literalMatch)
+                    continue;
+                const rankMatch = rankQuery === literalQuery ? literalMatch : haystack.includes(rankQuery);
+                ranks[asset.id] = rankMatch ? 3 : indexedScore ?? 0;
             }
+            admitted.push(asset);
         }
         admitted.sort((left, right) => {
-            if (normalizedSearchText().length > 0) {
-                const relevance = searchRank(right, indexedScores) - searchRank(left, indexedScores);
+            if (searching) {
+                const relevance = ranks[right.id] - ranks[left.id];
                 if (Math.abs(relevance) > 0.000001)
                     return relevance;
             }

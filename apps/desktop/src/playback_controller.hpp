@@ -1,6 +1,6 @@
 //! Playback controller over Qt 6.11's callback-based QAudioSink API.
 //!
-//! One sink is created for the controller lifetime and reused across plays:
+//! A sink is reused across plays on the same output device:
 //! disposing a CoreAudio audio unit on replay crashes Qt 6.11.1's CoreAudio
 //! backend, so pause uses suspend/resume and a new recording just swaps the
 //! session the callback borrows until its current read finishes.
@@ -8,6 +8,7 @@
 #pragma once
 
 #include <QAudioSink>
+#include <QMediaDevices>
 #include <QObject>
 #include <QTimer>
 #include <QVariantList>
@@ -22,6 +23,8 @@
 class PlaybackController : public QObject {
     Q_OBJECT
     Q_PROPERTY(QString errorText READ errorText NOTIFY stateChanged)
+    Q_PROPERTY(bool sourceFailed READ sourceFailed NOTIFY stateChanged)
+    Q_PROPERTY(qint64 failedPosition READ failedPosition NOTIFY stateChanged)
     Q_PROPERTY(bool playing READ isPlaying NOTIFY stateChanged)
     Q_PROPERTY(bool paused READ isPaused NOTIFY stateChanged)
     Q_PROPERTY(bool active READ isActive NOTIFY stateChanged)
@@ -47,6 +50,12 @@ class PlaybackController : public QObject {
     }
     QString errorText() const {
         return error_text_;
+    }
+    bool sourceFailed() const {
+        return source_failed_;
+    }
+    qint64 failedPosition() const {
+        return failed_position_;
     }
     Q_INVOKABLE void playNoiseResidue(
         const QString& path,
@@ -173,10 +182,17 @@ class PlaybackController : public QObject {
     void fillBuffer(QSpan<float> buffer);
     void publishSession(std::shared_ptr<echo::audio::PlaybackStream> session);
     bool startStream(std::shared_ptr<echo::audio::PlaybackStream> session);
+    void stopStream();
+    void failStream(const QString& message, bool sourceFailure);
+    void clearFailure();
 
     std::shared_ptr<echo::audio::PlaybackStream> current_session_;
     QString error_text_;
+    bool source_failed_ = false;
+    qint64 failed_position_ = 0;
     PlaybackSessionHandoff callback_sessions_;
+    QMediaDevices media_devices_;
+    QByteArray sink_device_;
     std::unique_ptr<QAudioSink> sink_;
     QTimer position_timer_;
     QTimer session_cleanup_timer_;

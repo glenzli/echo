@@ -24,8 +24,12 @@ class WaveCollectionController final : public QObject {
         return notice_;
     }
 
-    Q_INVOKABLE void
-    collect(const QList<QUrl>& files, bool memory, const QVariantList& sources = {});
+    Q_INVOKABLE void collect(
+        const QList<QUrl>& files,
+        bool memory,
+        const QVariantList& sources = {},
+        const QString& editingCopy = {}
+    );
     Q_INVOKABLE QVariantList relatedSounds(const QString& id, int offset) const;
     Q_INVOKABLE bool removeRelation(const QVariantMap& relation);
 

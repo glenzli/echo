@@ -4,13 +4,15 @@
 
 #include <QDir>
 #include <QFileInfo>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QProcess>
 #include <QProcessEnvironment>
-#include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QtConcurrent>
+#include <algorithm>
+#include <stdexcept>
 
 namespace {
 QStringList candidates() {
@@ -56,12 +58,16 @@ WaveLibraryController::WaveLibraryController(QString catalog, QString cache, QOb
     cache_(QFileInfo(cache).absoluteFilePath()) {
     connect(&watcher_, &QFutureWatcher<Reply>::finished, this, [this] {
         const auto reply = watcher_.result();
+        busy_ = false;
         if (!reply.error.isEmpty()) {
             updateNotice(tr("Could not prepare the Wave editing copy: %1").arg(reply.error));
+        } else if (reply.binary.isEmpty()) {
+            updateNotice(tr("Wave is unavailable. Install Wave or set ECHO_WAVE_BINARY."));
+        } else if (QProcess::startDetached(reply.binary, reply.arguments, QDir::tempPath())) {
+            updateNotice(tr("Opened Wave. Export finished audio and collect it here."));
         } else {
-            start({QStringLiteral("--project"), reply.path});
+            updateNotice(tr("Wave could not be opened."));
         }
-        emit stateChanged();
     });
 }
 WaveLibraryController::~WaveLibraryController() {
@@ -71,28 +77,30 @@ void WaveLibraryController::updateNotice(const QString& notice) {
     notice_ = notice;
     emit stateChanged();
 }
-bool WaveLibraryController::available() {
-    binary_.clear();
-    for (const auto& candidate : candidates()) {
-        if (compatible(candidate)) {
-            binary_ = candidate;
-            return true;
-        }
-    }
-    updateNotice(tr("Wave is unavailable. Install Wave or set ECHO_WAVE_BINARY."));
-    return false;
-}
-void WaveLibraryController::start(const QStringList& arguments) {
-    if (binary_.isEmpty() && !available())
+void WaveLibraryController::launch(QStringList arguments, std::function<QString()> prepareProject) {
+    if (busy())
         return;
-    if (QProcess::startDetached(binary_, arguments, QDir::tempPath()))
-        updateNotice(tr("Opened Wave. Export finished audio and collect it here."));
-    else
-        updateNotice(tr("Wave could not be opened."));
+    busy_ = true;
+    updateNotice(prepareProject ? tr("Preparing a private editing copy…") : tr("Opening Wave…"));
+    watcher_.setFuture(
+        QtConcurrent::run([arguments = std::move(arguments),
+                           prepareProject = std::move(prepareProject)]() mutable {
+            const auto programs = candidates();
+            const auto program = std::ranges::find_if(programs, compatible);
+            if (program == programs.end())
+                return Reply{};
+            try {
+                if (prepareProject)
+                    arguments.append(prepareProject());
+            } catch (const std::exception& error) {
+                return Reply{{}, {}, QString::fromUtf8(error.what())};
+            }
+            return Reply{*program, std::move(arguments), {}};
+        })
+    );
 }
 void WaveLibraryController::openEditor() {
-    if (!busy() && available())
-        start({QStringLiteral("--edit")});
+    launch({QStringLiteral("--edit")});
 }
 void WaveLibraryController::openProject(const QUrl& path) {
     if (busy())
@@ -101,8 +109,32 @@ void WaveLibraryController::openProject(const QUrl& path) {
         updateNotice(tr("Choose a local editing project."));
         return;
     }
-    if (available())
-        start({QStringLiteral("--project"), path.toLocalFile()});
+    launch({QStringLiteral("--project"), path.toLocalFile()});
+}
+
+QVariantList WaveLibraryController::recentEditingCopies(int offset) const {
+    if (offset < 0)
+        return {};
+    try {
+        const auto json = echo::wave_library::recent_editing_copies(
+            catalog_.toStdString(),
+            static_cast<quint32>(offset)
+        );
+        return QJsonDocument::fromJson(QByteArray(json.data(), static_cast<qsizetype>(json.size())))
+            .array()
+            .toVariantList();
+    } catch (const rust::Error& error) {
+        qWarning("Cannot read Wave editing copies: %s", error.what());
+        return {};
+    }
+}
+
+void WaveLibraryController::reopenEditingCopy(const QString& id) {
+    launch({QStringLiteral("--project")}, [catalog = catalog_, id] {
+        const auto path =
+            echo::wave_library::editing_copy_project(catalog.toStdString(), id.toStdString());
+        return QString::fromUtf8(path.data(), static_cast<qsizetype>(path.size()));
+    });
 }
 void WaveLibraryController::openSelection(
     const QVariantList& assets,
@@ -152,37 +184,24 @@ void WaveLibraryController::openAssembly(const QString& id, qint64 revision) {
     );
 }
 void WaveLibraryController::exportSelection(const QVariantMap& request) {
-    if (!available())
-        return;
     const auto payload = QJsonDocument::fromVariant(request).toJson(QJsonDocument::Compact);
     const QString catalog = catalog_, cache = cache_;
-    watcher_.setFuture(QtConcurrent::run([catalog, cache, payload] {
-        Reply reply;
+    launch({QStringLiteral("--project")}, [catalog, cache, payload] {
         // Keep the portable source copy after app exit so Wave can safely
         // recover it even if the processes open/close in a different order.
         const QString storage = QDir(QFileInfo(catalog).absolutePath()).filePath("wave-handoffs");
-        if (!QDir().mkpath(storage)) {
-            reply.error = QStringLiteral("cannot create handoff directory");
-            return reply;
-        }
+        if (!QDir().mkpath(storage))
+            throw std::runtime_error("cannot create handoff directory");
         QTemporaryDir directory(QDir(storage).filePath("project-XXXXXX"));
-        if (!directory.isValid()) {
-            reply.error = QStringLiteral("cannot create private project directory");
-            return reply;
-        }
-        try {
-            const auto output = echo::wave_library::export_wave_project(
-                catalog.toStdString(),
-                cache.toStdString(),
-                directory.path().toStdString(),
-                payload.toStdString()
-            );
-            reply.path = QString::fromUtf8(output.data(), static_cast<qsizetype>(output.size()));
-            directory.setAutoRemove(false);
-        } catch (const rust::Error& error) {
-            reply.error = QString::fromUtf8(error.what());
-        }
-        return reply;
-    }));
-    updateNotice(tr("Preparing a private editing copy…"));
+        if (!directory.isValid())
+            throw std::runtime_error("cannot create private project directory");
+        const auto output = echo::wave_library::export_wave_project(
+            catalog.toStdString(),
+            cache.toStdString(),
+            directory.path().toStdString(),
+            payload.toStdString()
+        );
+        directory.setAutoRemove(false);
+        return QString::fromUtf8(output.data(), static_cast<qsizetype>(output.size()));
+    });
 }
