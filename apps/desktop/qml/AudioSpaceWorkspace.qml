@@ -31,6 +31,8 @@ Item {
     property int searchRevision: 0
     property var searchEvidence: ({})
     property bool assistantOpen: false
+    property string assistantProvider: "local"
+    property var codexScopeIds: []
     property var processingRecipes: []
     property int processingRecipeModelRevision: 0
     property var processingHistory: []
@@ -106,12 +108,16 @@ Item {
     onTapeScopeChanged: { selectedFilter = "all"; refreshAssets(); }
     onViewModeChanged: refreshAssets()
     onIncludeGeneratedSourcesChanged: refreshAssets()
-    onSelectedAssetChanged: refreshSearchPassages()
+    onSelectedAssetChanged: {
+        refreshSearchPassages();
+        publishCodexScope();
+    }
     onVisibleChanged: {
         if (visible)
             refilter();
         else
             libraryAssistant.consider("", [], [], searchRevision, false);
+        publishCodexScope();
     }
 
     function refreshAssets(): void {
@@ -534,7 +540,26 @@ Item {
         } else {
             selectAssetOnly(admitted.length > 0 ? admitted[0] : null);
         }
+        if (libraryCodex.allowed || libraryCodex.externalConnected) {
+            codexScopeIds = candidates.map(asset => asset.id);
+            publishCodexScope();
+        }
         refreshSearchPassages();
+    }
+
+    function publishCodexScope(): void {
+        if (libraryCodex.allowed || libraryCodex.externalConnected) {
+            libraryCodex.setScope(visible ? codexScopeIds : [], searchRevision,
+                                  visible && selectedAsset ? selectedAsset.id : "");
+        }
+    }
+
+    Connections {
+        target: libraryCodex
+        function onAccessChanged(): void {
+            workspace.codexScopeIds = workspace.collectionCandidates(workspace.allAssets).map(asset => asset.id);
+            workspace.publishCodexScope();
+        }
     }
 
     function refreshSearchPassages(): void {
@@ -559,6 +584,43 @@ Item {
     function assistantRecordingName(id: string): string {
         const asset = assetForId(id);
         return asset ? (asset.soundCaption || asset.sourceTitle || fileName(asset.displayPath || asset.path)) : qsTr("Recording");
+    }
+
+    function codexRecordingName(id: string): string {
+        const asset = allAssets.find(sound => sound.id === id);
+        return asset ? (asset.soundCaption || asset.sourceTitle || fileName(asset.displayPath || asset.path)) : qsTr("Recording");
+    }
+
+    function applyCodexProposal(id: string): void {
+        const proposal = libraryCodex.takeProposal(id, true);
+        if (!proposal.id)
+            return;
+        const sounds = proposal.matches.map(match => allAssets.find(asset => asset.id === match.assetId));
+        if (sounds.some(asset => !asset)) {
+            libraryCodex.reportProposal(id, false);
+            return;
+        }
+        if (proposal.kind === "listening") {
+            listeningMode.session.order = "current";
+            listeningMode.session.gapMillis = uiPrefs.listeningGap;
+            const scope = viewMode === "tape" ? tapeScope : "memories";
+            listeningMode.present(sounds, qsTr("Codex listening sequence"), scope,
+                                  viewMode === "tape" && includeGeneratedSources);
+            libraryCodex.reportProposal(id, true);
+            return;
+        }
+        const albumId = albumState.createAlbum(proposal.name, sounds.map(asset => asset.id));
+        libraryCodex.reportProposal(id, albumId >= 0);
+        if (albumId >= 0) {
+            setSearchText("");
+            selectedFilter = "user-album:" + albumId;
+            refilter();
+        }
+    }
+
+    function openCodex(): void {
+        assistantProvider = "codex";
+        assistantOpen = true;
     }
 
     function refineSearch(hint: string): void {
@@ -1003,7 +1065,7 @@ Item {
                 Layout.preferredWidth: 390
                 Layout.minimumWidth: 350
                 Layout.fillHeight: true
-                currentIndex: workspace.assistantOpen ? 1 : 0
+                currentIndex: workspace.assistantOpen ? (workspace.assistantProvider === "codex" ? 2 : 1) : 0
 
                 SoundInspector {
                     onOpenProjectRequested: id => workspace.openProjectRequested(id)
@@ -1032,6 +1094,7 @@ Item {
                     onEnableRequested: uiPrefs.localSearchAssist = true
                     onDisableRequested: uiPrefs.localSearchAssist = false
                     onCloseRequested: workspace.assistantOpen = false
+                    onCodexRequested: workspace.openCodex()
                     onRetryRequested: libraryAssistant.retry()
                     onStopRequested: libraryAssistant.stop()
                     onHintRequested: hint => workspace.refineSearch(hint)
@@ -1045,6 +1108,22 @@ Item {
                     onCloudRequested: {
                         cloudSearchDialog.query = workspace.normalizedSearchText();
                         cloudSearchDialog.open();
+                    }
+                }
+
+                LibraryCodexPanel {
+                    controller: libraryCodex
+                    transport: player
+                    recordingName: id => workspace.codexRecordingName(id)
+                    onLocalSearchRequested: workspace.assistantProvider = "local"
+                    onCloseRequested: workspace.assistantOpen = false
+                    onApproveRequested: id => workspace.applyCodexProposal(id)
+                    onDismissRequested: id => libraryCodex.takeProposal(id, false)
+                    onRevealRequested: id => {
+                        workspace.setSearchText("");
+                        const sound = workspace.assetForId(id);
+                        if (sound)
+                            workspace.selectAssetOnly(sound);
                     }
                 }
             }

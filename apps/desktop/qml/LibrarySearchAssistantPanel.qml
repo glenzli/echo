@@ -28,6 +28,7 @@ Rectangle {
     signal hintRequested(string hint)
     signal recordingRequested(string id)
     signal cloudRequested
+    signal codexRequested
 
     color: Theme.panelRaised
 
@@ -71,6 +72,12 @@ Rectangle {
                 color: Theme.textPrimary
                 font.pixelSize: Theme.fontBody
                 font.weight: Font.DemiBold
+            }
+            EchoButton {
+                text: "Codex"
+                ghost: true
+                implicitHeight: Theme.compactControlHeight
+                onClicked: panel.codexRequested()
             }
             EchoIconButton {
                 visible: panel.assistantEnabled

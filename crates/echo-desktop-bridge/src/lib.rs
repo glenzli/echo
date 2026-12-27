@@ -11,6 +11,7 @@ mod editor_session;
 mod editor_tools;
 mod generated_audio;
 pub mod headless_editor;
+mod library_codex;
 mod library_lookup;
 mod render_exports;
 mod selection_transcription;
@@ -627,6 +628,32 @@ mod ffi {
     extern "Rust" {
         type LibrarySession;
         type LibraryAssistTask;
+        type LibraryCodex;
+
+        fn new_library_codex(catalog: &str) -> Box<LibraryCodex>;
+        fn codex_scope(
+            self: &LibraryCodex,
+            ids: &[String],
+            revision: i32,
+            selected: &str,
+            endpoint: &str,
+        );
+        fn codex_ticket(self: &LibraryCodex) -> u64;
+        fn codex_cancel(self: &LibraryCodex);
+        fn codex_run(
+            self: &LibraryCodex,
+            ticket: u64,
+            configured: &str,
+            model: &str,
+            effort: &str,
+            input: &str,
+        ) -> Result<String>;
+        fn codex_progress(self: &LibraryCodex) -> String;
+        fn codex_view(self: &LibraryCodex) -> String;
+        fn codex_take_proposal(self: &LibraryCodex, id: &str, approve: bool) -> String;
+        fn codex_report(self: &LibraryCodex, id: &str, success: bool);
+        fn codex_connect_external(self: &LibraryCodex, config: &str) -> Result<()>;
+        fn codex_disconnect_external(self: &LibraryCodex);
 
         fn new_library_assist() -> Box<LibraryAssistTask>;
         fn run(
@@ -1102,6 +1129,7 @@ mod ffi {
     }
 }
 
+pub use library_codex::{LibraryCodex, new_library_codex};
 pub use library_lookup::assistant::{LibraryAssistTask, new_library_assist};
 use library_lookup::{expand_library_query, library_search_passages, library_text_matches};
 

@@ -139,6 +139,11 @@ ApplicationWindow {
         navigate(() => { workspaceIndex = 0; });
     }
 
+    function debugOpenCodex(): void {
+        workspaceIndex = 0;
+        audioSpace.openCodex();
+    }
+
     function debugOpenSpectralSource(path: string): void {
         const asset=backend.listAssets().find(value=>value.path===path);
         if(!asset) return;

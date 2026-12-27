@@ -174,6 +174,8 @@ qt_add_executable(
     src/library_lookup_controller.hpp
     src/library_search_assistant_controller.cpp
     src/library_search_assistant_controller.hpp
+    src/library_codex_controller.cpp
+    src/library_codex_controller.hpp
     src/assembly_waveform_controller.cpp
     src/assembly_waveform_controller.hpp
     src/prepared_assembly_source_cache.cpp
@@ -239,6 +241,7 @@ qt_add_qml_module(
         qml/AudioSpaceWorkspace.qml
         qml/LibraryCloudSearchDialog.qml
         qml/LibrarySearchAssistantPanel.qml
+        qml/LibraryCodexPanel.qml
         qml/BasicAdjustmentPanel.qml
         qml/ChannelRepairPanel.qml
         qml/CreativeVfxPanel.qml

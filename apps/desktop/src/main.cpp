@@ -13,6 +13,7 @@
 #include "impulse_response_controller.hpp"
 #include "independent_editor_controller.hpp"
 #include "inference_preferences.hpp"
+#include "library_codex_controller.hpp"
 #include "library_lookup_controller.hpp"
 #include "library_search_assistant_controller.hpp"
 #include "loudness_analysis_controller.hpp"
@@ -182,6 +183,16 @@ int main(int argc, char* argv[]) {
             inference_prefs.runtimeEndpoint(),
             ui_prefs.localSearchAssist()
         );
+        LibraryCodexController library_codex(
+            QString::fromStdString(catalog),
+            inference_prefs.runtimeEndpoint()
+        );
+        QObject::connect(
+            &inference_prefs,
+            &InferencePreferences::runtimeEndpointChanged,
+            &library_codex,
+            [&] { library_codex.setRuntimeEndpoint(inference_prefs.runtimeEndpoint()); }
+        );
         QObject::connect(
             &ui_prefs,
             &UiPreferences::localSearchAssistChanged,
@@ -323,6 +334,7 @@ int main(int argc, char* argv[]) {
             &semantic_search
         );
         engine.rootContext()->setContextProperty(QStringLiteral("libraryLookup"), &library_lookup);
+        engine.rootContext()->setContextProperty(QStringLiteral("libraryCodex"), &library_codex);
         engine.rootContext()->setContextProperty(
             QStringLiteral("libraryAssistant"),
             &library_assistant
@@ -749,6 +761,27 @@ int main(int argc, char* argv[]) {
                 );
             });
         }
+        if (const char* codex_prompt = std::getenv("ECHO_DEBUG_CODEX")) {
+            QObject* root = engine.rootObjects().first();
+            const QString prompt = QString::fromUtf8(codex_prompt);
+            QTimer::singleShot(650, root, [root, prompt, &library_codex] {
+                QMetaObject::invokeMethod(root, "debugOpenCodex");
+                if (!prompt.isEmpty()) {
+                    QObject::connect(
+                        &library_codex,
+                        &LibraryCodexController::changed,
+                        root,
+                        [&library_codex, prompt, sent = false]() mutable {
+                            if (!sent && library_codex.allowed() && !library_codex.busy()
+                                && !library_codex.models().isEmpty()) {
+                                sent = true;
+                                library_codex.send(prompt);
+                            }
+                        }
+                    );
+                }
+            });
+        }
         if (std::getenv("ECHO_DEBUG_OPEN_TAPE") != nullptr) {
             QObject* root = engine.rootObjects().first();
             QTimer::singleShot(750, root, [root] {
@@ -914,7 +947,9 @@ int main(int argc, char* argv[]) {
                 const bool assistant_search =
                     std::getenv("ECHO_DEBUG_SHOW_SEARCH_ASSISTANT") != nullptr
                     && ui_prefs.localSearchAssist();
-                const int delay = replay_editor      ? 5000
+                const bool codex_visible = std::getenv("ECHO_DEBUG_CODEX") != nullptr;
+                const int delay = codex_visible      ? 28'000
+                                  : replay_editor    ? 5000
                                   : assistant_search ? 15'000
                                   : semantic_search  ? 6000
                                   : delayed          ? 3000

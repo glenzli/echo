@@ -779,6 +779,10 @@
     <context>
         <name>AudioSpaceWorkspace</name>
         <message>
+            <source>Codex listening sequence</source>
+            <translation>Codex 聆听顺序</translation>
+        </message>
+        <message>
             <location filename="../qml/AudioSpaceWorkspace.qml" line="266" />
             <source>Revisit</source>
             <translation>重温</translation>
@@ -2704,6 +2708,229 @@
             <location filename="../qml/LibraryCloudSearchDialog.qml" line="46" />
             <source>Expand query</source>
             <translation>扩展搜索词</translation>
+        </message>
+    </context>
+    <context>
+        <name>LibraryCodexPanel</name>
+        <message>
+            <location filename="../qml/LibraryCodexPanel.qml" line="41" />
+            <source>Codex was not found. Check the executable in Codex settings.</source>
+            <translation>未找到 Codex。请在 Codex 设置中检查可执行文件。</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibraryCodexPanel.qml" line="42" />
+            <source>Sign in to Codex on this Mac, then reconnect.</source>
+            <translation>请在这台 Mac 上登录 Codex，然后重新连接。</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibraryCodexPanel.qml" line="43" />
+            <source>This Codex version could not open the required isolated session.</source>
+            <translation>当前 Codex 版本无法打开所需的隔离会话。</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibraryCodexPanel.qml" line="44" />
+            <source>Codex took too long to respond. Try again.</source>
+            <translation>Codex 响应超时。请重试。</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibraryCodexPanel.qml" line="45" />
+            <source>Use up to 600 characters in a Codex message.</source>
+            <translation>发送给 Codex 的消息最多为 600 个字符。</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibraryCodexPanel.qml" line="46" />
+            <source>Codex could not complete this request.</source>
+            <translation>Codex 未能完成这次请求。</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibraryCodexPanel.qml" line="52" />
+            <source>Check the current library scope</source>
+            <translation>查看当前资料库范围</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibraryCodexPanel.qml" line="53" />
+            <source>Search the local library</source>
+            <translation>搜索本机资料库</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibraryCodexPanel.qml" line="54" />
+            <source>Prepare a listening sequence</source>
+            <translation>准备聆听顺序</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibraryCodexPanel.qml" line="55" />
+            <source>Prepare a new collection</source>
+            <translation>准备新建声音集</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibraryCodexPanel.qml" line="56" />
+            <source>Check the review status</source>
+            <translation>查看提案状态</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibraryCodexPanel.qml" line="82" />
+            <source>Local search</source>
+            <translation>本机搜索</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibraryCodexPanel.qml" line="89" />
+            <source>New Codex conversation</source>
+            <translation>新建 Codex 会话</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibraryCodexPanel.qml" line="97" />
+            <source>Codex settings</source>
+            <translation>Codex 设置</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibraryCodexPanel.qml" line="104" />
+            <source>Close assistant</source>
+            <translation>关闭助手</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibraryCodexPanel.qml" line="119" />
+            <source>Codex executable</source>
+            <translation>Codex 可执行文件</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibraryCodexPanel.qml" line="126" />
+            <source>Discover automatically</source>
+            <translation>自动发现</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibraryCodexPanel.qml" line="132" />
+            <source>Turn off Codex chat</source>
+            <translation>关闭 Codex 会话</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibraryCodexPanel.qml" line="157" />
+            <source>Use the Codex account signed in on this device. Codex receives the instructions you send and anonymous tool receipts. Recordings, transcripts, names, and file paths stay in Echo.</source>
+            <translation>使用此设备上已登录的 Codex 账号。Codex 会收到你主动发送的指令和匿名工具回执。录音、转写、资料名称和文件路径留在 Echo 本机。</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibraryCodexPanel.qml" line="165" />
+            <source>Enable Codex chat</source>
+            <translation>启用 Codex 会话</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibraryCodexPanel.qml" line="171" />
+            <source>Ask Codex to find recordings, put them in a listening order, or prepare a collection.</source>
+            <translation>让 Codex 查找录音、安排聆听顺序，或准备新建声音集。</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibraryCodexPanel.qml" line="222" />
+            <source>Connecting to Codex…</source>
+            <translation>正在连接 Codex…</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibraryCodexPanel.qml" line="223" />
+            <source>Checking the library on this device…</source>
+            <translation>正在本机核对资料库…</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibraryCodexPanel.qml" line="224" />
+            <source>Codex is working…</source>
+            <translation>Codex 正在处理…</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibraryCodexPanel.qml" line="240" />
+            <source>Reconnect Codex</source>
+            <translation>重新连接 Codex</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibraryCodexPanel.qml" line="249" />
+            <source>Echo could not verify a matching passage.</source>
+            <translation>Echo 未能核实匹配的片段。</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibraryCodexPanel.qml" line="250" />
+            <source>Echo could not finish checking the passages.</source>
+            <translation>Echo 未能完成片段核查。</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibraryCodexPanel.qml" line="306" />
+            <source>Listening sequence</source>
+            <translation>聆听顺序</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibraryCodexPanel.qml" line="307" />
+            <source>New collection</source>
+            <translation>新建声音集</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibraryCodexPanel.qml" line="337" />
+            <source>Dismiss proposal</source>
+            <translation>取消提案</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibraryCodexPanel.qml" line="344" />
+            <source>Open Listening Mode</source>
+            <translation>打开聆听模式</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibraryCodexPanel.qml" line="344" />
+            <source>Create collection</source>
+            <translation>创建声音集</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibraryCodexPanel.qml" line="354" />
+            <source>The library scope changed. Ask Codex to prepare the action again.</source>
+            <translation>资料库范围已改变。请让 Codex 重新准备这项操作。</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibraryCodexPanel.qml" line="355" />
+            <source>Echo could not apply this proposal.</source>
+            <translation>Echo 未能采用这项提案。</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibraryCodexPanel.qml" line="373" />
+            <source>Codex model</source>
+            <translation>Codex 模型</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibraryCodexPanel.qml" line="381" />
+            <source>Reasoning effort</source>
+            <translation>推理强度</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibraryCodexPanel.qml" line="411" />
+            <source>Ask Codex to search or organize this library…</source>
+            <translation>让 Codex 搜索或整理当前资料库…</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibraryCodexPanel.qml" line="430" />
+            <source>Stop Codex</source>
+            <translation>停止 Codex</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibraryCodexPanel.qml" line="436" />
+            <source>Send to Codex</source>
+            <translation>发送给 Codex</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibraryCodexPanel.qml" line="447" />
+            <source>Connected to this Echo window. Open a new Codex session to use the Echo Library tools.</source>
+            <translation>已连接当前 Echo 窗口。在 Codex 中开启新会话即可使用 Echo 资料库工具。</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibraryCodexPanel.qml" line="456" />
+            <source>Another connected Echo window is using the local port.</source>
+            <translation>另一个已连接的 Echo 窗口正在使用这个本机端口。</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibraryCodexPanel.qml" line="457" />
+            <source>Echo could not register with the local Codex configuration.</source>
+            <translation>Echo 未能写入本机 Codex 的连接配置。</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibraryCodexPanel.qml" line="465" />
+            <source>Disconnect external Codex</source>
+            <translation>断开外部 Codex</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibraryCodexPanel.qml" line="465" />
+            <source>Connect external Codex</source>
+            <translation>连接外部 Codex</translation>
         </message>
     </context>
     <context>
