@@ -1,6 +1,6 @@
 //! Collection browsing, intake and durable media destinations for the desktop.
 
-use super::{LibrarySession, SessionError, now_millis};
+use super::{LibrarySession, SessionError, now_millis, source_metadata_wire_fields};
 use echo_catalog::{
     AudioSpacePath, CatalogError, CatalogErrorKind, JobKind, MaterialImportPayload,
     SoundMembership, WaveListeningProject,
@@ -51,6 +51,11 @@ impl WaveBrowseProjects {
         previews: &'a HashMap<String, T>,
     ) -> Option<&'a T> {
         previews.get(&project?.selected.as_ref()?.asset.to_string())
+    }
+
+    pub(super) fn preview_title(project: &WaveListeningProject, resolved: bool) -> Option<&str> {
+        let edition = project.selected.as_ref()?;
+        (resolved && project.sound == Some(edition.asset)).then_some(project.label.as_str())
     }
 
     pub(super) fn path_previews<'a>(
@@ -105,6 +110,97 @@ pub(super) fn source_collection_ids(
 }
 
 impl LibrarySession {
+    pub(crate) fn memory_search_records(
+        &self,
+    ) -> Result<Vec<crate::ffi::MemorySearchRecordWire>, SessionError> {
+        self.catalog
+            .with_transaction(|tx| -> Result<_, CatalogError> {
+                let projects = WaveBrowseProjects::read(tx, !self.independent, None)?;
+                let selected = projects.selected_asset_ids();
+                let records = echo_catalog::list_memory_search_records(tx, &selected)?;
+                if records.is_empty() {
+                    return Ok(Vec::new());
+                }
+                let previews: HashMap<_, _> = if selected.is_empty() {
+                    HashMap::new()
+                } else {
+                    records
+                        .iter()
+                        .filter(|row| selected.contains(&row.id))
+                        .map(|row| {
+                            (
+                                row.id.clone(),
+                                (&row.path, row.path_status.as_str(), row.duration_millis),
+                            )
+                        })
+                        .collect()
+                };
+                let statuses: HashMap<_, _> = echo_catalog::list_asset_analysis_statuses(
+                    tx,
+                    echo_core::CONTEXTUAL_SCHEMA_VERSION,
+                    echo_core::CONTEXTUAL_JOB_REVISION,
+                    echo_core::LONG_AUDIO_PLAN_VERSION,
+                )?
+                .into_iter()
+                .map(|status| (status.asset_id.to_string(), status))
+                .collect();
+
+                Ok(records
+                    .iter()
+                    .filter(|row| row.in_memory)
+                    .map(|row| {
+                        let project = projects.project(&row.id);
+                        let preview = WaveBrowseProjects::preview(project, &previews);
+                        let (path, path_status, duration_millis) = preview.copied().unwrap_or((
+                            &row.path,
+                            row.path_status.as_str(),
+                            row.duration_millis,
+                        ));
+                        let metadata = &row.metadata;
+                        let source = source_metadata_wire_fields(row.source_metadata.as_ref());
+                        let source_title = project
+                            .and_then(|project| {
+                                WaveBrowseProjects::preview_title(project, preview.is_some())
+                            })
+                            .map_or(source.title, str::to_owned);
+                        let status = statuses.get(&row.id);
+                        let analysis_state = if row.is_assembly {
+                            "not_applicable"
+                        } else {
+                            status.map_or("missing", echo_catalog::AssetAnalysisStatus::state_str)
+                        };
+                        crate::ffi::MemorySearchRecordWire {
+                            id: row.id.clone(),
+                            path: path.to_string_lossy().into_owned(),
+                            display_path: row.path.to_string_lossy().into_owned(),
+                            path_status: path_status.to_owned(),
+                            duration_millis,
+                            recorded_at_millis: row.recorded_at_millis,
+                            imported_at_millis: row.imported_at_millis,
+                            liked: row.liked,
+                            rating: row.rating,
+                            last_listened_at_millis: row.last_listened_at_millis,
+                            is_assembly: row.is_assembly,
+                            sound_caption: metadata.sound_caption.clone(),
+                            summary: metadata.summary.clone(),
+                            event_type: metadata.event_type.clone(),
+                            mood: metadata.mood.clone(),
+                            keywords: metadata.keywords.clone(),
+                            text_preview: metadata.transcript_text.clone(),
+                            language: metadata.language.clone(),
+                            source_title,
+                            source_location: source.location,
+                            analysis_state: analysis_state.to_owned(),
+                            analysis_recovery: status
+                                .map_or("none", |status| status.recovery.as_str())
+                                .to_owned(),
+                        }
+                    })
+                    .collect())
+            })
+            .map_err(SessionError::from)
+    }
+
     pub(crate) fn missing_recording_paths(&self) -> Result<Vec<String>, SessionError> {
         self.catalog
             .with_transaction(|tx| -> Result<_, CatalogError> {

@@ -125,8 +125,8 @@ pub use audio_semantic_index::{
     upsert_audio_semantic_segment,
 };
 pub use audio_space::{
-    AudioSpaceAsset, AudioSpacePath, list_audio_space, list_audio_space_for_ids,
-    list_audio_space_paths,
+    AudioSpaceAsset, AudioSpacePath, MemorySearchRecord, list_audio_space,
+    list_audio_space_for_ids, list_audio_space_paths, list_memory_search_records,
 };
 pub use catalog::{
     Catalog, CatalogStats, ReadOnlyCatalogError, open_catalog, open_catalog_read_only,

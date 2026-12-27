@@ -28,6 +28,8 @@ Item {
     property var allAssets: []
     property bool catalogInitialized: false
     property bool fullProjectionLoaded: false
+    property var searchRecords: null
+    property var searchDetail: null
     property var filteredAssets: []
     property var tapeExcludedAssets: []
     property int searchRevision: 0
@@ -49,6 +51,8 @@ Item {
 
     readonly property bool revisitActive: selectedFilter === "revisit" && viewMode === "grid" && normalizedSearchText().length === 0
     readonly property bool searching: normalizedSearchText().length > 0
+    readonly property bool searchProjectionActive: searching && viewMode === "grid" && !fullProjectionLoaded
+    readonly property var catalogRows: fullProjectionLoaded ? allAssets : (searchRecords ?? [])
     readonly property bool assistantCurrent: uiPrefs.localSearchAssist && workspace.searching
         && libraryAssistant.query === normalizedSearchText()
     readonly property bool assistantReviewed: assistantCurrent
@@ -56,13 +60,13 @@ Item {
     readonly property bool assistantBusy: assistantCurrent
         && (libraryAssistant.status === "pending" || libraryAssistant.status === "running")
     readonly property int visibleAssetCount: revisitActive ? revisitState.visibleAssetCount : filteredAssets.length
-    readonly property bool listeningAvailable: fullProjectionLoaded
+    readonly property bool listeningAvailable: fullProjectionLoaded || searchProjectionActive
         ? filteredAssets.length > 0 || (tapeScope !== "originals" && tapeExcludedAssets.length > 0)
         : (revisitState.navigation?.counts?.all ?? 0) > 0
     readonly property string cardDensity: preferredCardWidth <= 205 ? "overview" : preferredCardWidth <= 330 ? "browse" : "rich"
-    readonly property int incompleteAnalysisCount: allAssets.filter(asset => !asset.assemblyId && asset.analysisState !== "done").length
-    readonly property int failedAnalysisCount: allAssets.filter(asset => asset.analysisState === "failed" || asset.analysisState === "cancelled").length
-    readonly property int manualAnalysisCount: allAssets.filter(asset => asset.analysisRecovery === "manual").length
+    readonly property int incompleteAnalysisCount: catalogRows.filter(asset => !(asset.assemblyId || asset.isAssembly) && asset.analysisState !== "done").length
+    readonly property int failedAnalysisCount: catalogRows.filter(asset => asset.analysisState === "failed" || asset.analysisState === "cancelled").length
+    readonly property int manualAnalysisCount: catalogRows.filter(asset => asset.analysisRecovery === "manual").length
     readonly property var selectedAssetIds: soundSelection.selectedIds
 
     signal openProjectRequested(string assemblyId)
@@ -73,7 +77,7 @@ Item {
 
     SoundFilterState {
         id: advancedFilterState
-        assets: workspace.allAssets
+        assets: workspace.catalogRows
     }
 
     SoundAlbumState {
@@ -93,9 +97,8 @@ Item {
         assets: workspace.filteredAssets
 
         onPrimaryIdChanged: {
-            const primary = workspace.assetForId(primaryId);
-            if (primary !== null)
-                workspace.selectedAsset = primary;
+            if (primaryId)
+                workspace.syncSelectedRecording();
         }
     }
 
@@ -135,12 +138,17 @@ Item {
         if (fullProjectionLoaded || needsFullProjection()) {
             loadCatalogAssets();
         } else {
+            searchRecords = null;
+            searchDetail = null;
+            searchMetadata = Object.create(null);
             searchRevision += 1;
         }
         albumState.refresh();
     }
 
     function needsFullProjection(): bool {
+        if (searchProjectionActive)
+            return false;
         return !revisitActive || sortMode !== "date" || likedOnly || minimumRating > 0
             || speechOnly || analysisFilter !== "all" || advancedFilterState.activeCount > 0
             || libraryCodex.externalConnected
@@ -163,6 +171,8 @@ Item {
         excludedGeneratedCount = excluded.length;
         allAssets = assets;
         fullProjectionLoaded = true;
+        searchRecords = null;
+        searchDetail = null;
         searchRevision += 1;
     }
 
@@ -182,41 +192,57 @@ Item {
         jobStats = backend.jobStats();
         if (!catalogInitialized)
             return;
-        if (!fullProjectionLoaded) {
+        const compact = searchProjectionActive && searchRecords !== null;
+        if (!fullProjectionLoaded && !compact) {
             refreshRevisit();
             refilter();
             return;
         }
         const projected = backend.analysisStatuses();
-        if (projected.length === 0 || (allAssets.length === 0 && tapeExcludedAssets.length === 0))
+        if (projected.length === 0)
             return;
         const byId = {};
         for (const status of projected)
             byId[status.assetId] = status;
         const selectedId = selectedAsset !== null ? selectedAsset.id : "";
         let changed = false;
-        const update = asset => {
+        const update = (asset, summary) => {
             const status = byId[asset.id];
             if (status === undefined
-                    || (asset.analysisStage === status.stage
-                        && asset.analysisState === status.state
+                    || (asset.analysisState === status.state
                         && asset.analysisRecovery === status.recovery
-                        && asset.analysisErrorCode === status.errorCode
-                        && asset.analysisProgress === status.progress
-                        && asset.analysisAttempts === status.attempts))
+                        && (summary || (asset.analysisStage === status.stage
+                                        && asset.analysisErrorCode === status.errorCode
+                                        && asset.analysisProgress === status.progress
+                                        && asset.analysisAttempts === status.attempts))))
                 return asset;
             changed = true;
-            return Object.assign({}, asset, {
-                analysisStage: status.stage,
+            const next = Object.assign({}, asset, {
                 analysisState: status.state,
-                analysisRecovery: status.recovery,
-                analysisErrorCode: status.errorCode,
-                analysisProgress: status.progress,
-                analysisAttempts: status.attempts
+                analysisRecovery: status.recovery
             });
+            if (!summary) {
+                next.analysisStage = status.stage;
+                next.analysisErrorCode = status.errorCode;
+                next.analysisProgress = status.progress;
+                next.analysisAttempts = status.attempts;
+            }
+            return next;
         };
-        const assets = allAssets.map(update);
-        const excluded = tapeExcludedAssets.map(update);
+        if (compact) {
+            const rows = searchRecords.map(asset => update(asset, true));
+            if (changed) {
+                searchRecords = rows;
+                refilter();
+            }
+            if (searchDetail && searchDetail.id === soundSelection.primaryId) {
+                searchDetail = update(searchDetail, false);
+                selectedAsset = searchDetail;
+            }
+            return;
+        }
+        const assets = allAssets.map(asset => update(asset, false));
+        const excluded = tapeExcludedAssets.map(asset => update(asset, false));
         if (!changed)
             return;
         allAssets = assets;
@@ -227,7 +253,7 @@ Item {
             selectedAsset = refreshed;
     }
 
-    function assetForId(assetId: string): var {
+    function resultForId(assetId: string): var {
         for (const asset of filteredAssets) {
             if (asset.id === assetId)
                 return asset;
@@ -235,9 +261,59 @@ Item {
         return null;
     }
 
+    function assetForId(assetId: string): var {
+        const row = resultForId(assetId);
+        if (!searchProjectionActive || row === null)
+            return row;
+        if (searchDetail?.id === assetId)
+            return searchDetail;
+        const details = backend.listSourceAssets("explicit", [assetId]);
+        const asset = details?.[0];
+        if (!asset?.inMemory)
+            return null;
+        if (assetId === soundSelection.primaryId)
+            searchDetail = asset;
+        return asset;
+    }
+
+    function recordingDetails(ids: var): var {
+        if (!ids.length)
+            return [];
+        const details = backend.listSourceAssets("explicit", ids) ?? [];
+        const byId = new Map(details.map(asset => [asset.id, asset]));
+        return ids.map(id => byId.get(id)).filter(asset => !!asset);
+    }
+
+    function selectedRecordings(): var {
+        if (searchProjectionActive)
+            return recordingDetails(soundSelection.selectedIds).filter(asset => asset.inMemory);
+        return soundSelection.selectedIds.map(id => resultForId(id)).filter(asset => !!asset);
+    }
+
+    function hydrateSearchSelection(): void {
+        if (searchProjectionActive)
+            selectedAsset = assetForId(soundSelection.primaryId);
+    }
+
+    function syncSelectedRecording(): void {
+        const id = soundSelection.primaryId;
+        if (!searchProjectionActive) {
+            selectedAsset = resultForId(id);
+        } else if (id && searchDetail?.id === id) {
+            selectedAsset = searchDetail;
+        } else {
+            selectedAsset = null;
+            if (id)
+                Qt.callLater(hydrateSearchSelection);
+        }
+    }
+
     function selectAssetOnly(asset: var): void {
-        selectedAsset = asset;
+        if (!searchProjectionActive)
+            selectedAsset = asset;
         soundSelection.selectOnly(asset !== null ? asset.id : "");
+        if (searchProjectionActive)
+            syncSelectedRecording();
     }
 
     function revealLibraryAsset(id: string): void {
@@ -250,7 +326,8 @@ Item {
     }
 
     function openListeningMode(): void {
-        if (ensureFullProjection())
+        const compact = searchProjectionActive;
+        if (!compact && ensureFullProjection())
             refilter();
         const selected = new Set(soundSelection.selectedIds);
         const multiple = selected.size > 1;
@@ -259,6 +336,8 @@ Item {
             sounds = filteredAssets.filter(asset => selected.has(asset.id));
         else if (viewMode === "tape" && tapeScope !== "originals" && tapeExcludedAssets.length > 0)
             sounds = projectResults(collectionCandidates(filteredAssets.concat(tapeExcludedAssets))).assets;
+        if (compact)
+            sounds = recordingDetails(sounds.map(sound => sound.id)).filter(asset => asset.inMemory);
         listeningMode.session.order = uiPrefs.listeningOrder;
         listeningMode.session.gapMillis = uiPrefs.listeningGap;
         listeningMode.present(sounds, multiple ? qsTr("Selected sounds") : collectionTitle(),
@@ -293,12 +372,10 @@ Item {
     function activateAsset(asset: var, modifiers: int): void {
         if (asset === null)
             return;
-        if (modifiers !== 0 && ensureFullProjection())
+        if (modifiers !== 0 && !searchProjectionActive && ensureFullProjection())
             refilter();
         soundSelection.activate(asset.id, modifiers);
-        const primary = assetForId(soundSelection.primaryId);
-        if (primary !== null)
-            selectedAsset = primary;
+        syncSelectedRecording();
     }
 
     function refreshProcessingRecipes(): void {
@@ -596,7 +673,14 @@ Item {
             return;
         if (needsFullProjection())
             ensureFullProjection();
-        const candidates = collectionCandidates(fullProjectionLoaded ? allAssets : revisitState.homeAssets);
+        if (searchProjectionActive && searchRecords === null) {
+            const records = backend.listMemorySearchRecords();
+            if (records)
+                searchRecords = records;
+            else
+                ensureFullProjection();
+        }
+        const candidates = collectionCandidates(fullProjectionLoaded || searchProjectionActive ? catalogRows : revisitState.homeAssets);
         publishCodexScope(candidates);
         const query = normalizedSearchText();
         const scope = viewMode === "tape" ? candidates.concat(collectionCandidates(tapeExcludedAssets)) : candidates;
@@ -609,13 +693,15 @@ Item {
                                   searchRevision, directTranscript);
         const projection = projectResults(candidates);
         const admitted = projection.assets;
+        const priorSelection = selectedAsset?.id ?? "";
         searchEvidence = projection.evidence;
         filteredAssets = admitted;
         soundSelection.reconcile();
         if (soundSelection.selectedCount > 0) {
-            selectedAsset = assetForId(soundSelection.primaryId);
-        } else if (selectedAsset !== null && admitted.some(asset => asset.id === selectedAsset.id)) {
-            soundSelection.selectOnly(selectedAsset.id);
+            syncSelectedRecording();
+        } else if (priorSelection && admitted.some(asset => asset.id === priorSelection)) {
+            soundSelection.selectOnly(priorSelection);
+            syncSelectedRecording();
         } else {
             selectAssetOnly(admitted.length > 0 ? admitted[0] : null);
         }
@@ -624,7 +710,7 @@ Item {
 
     function publishCodexScope(candidates: var): void {
         if (libraryCodex.allowed || libraryCodex.externalConnected) {
-            const ids = !visible ? [] : fullProjectionLoaded
+            const ids = !visible ? [] : fullProjectionLoaded || searchProjectionActive
                 ? candidates.map(asset => asset.id)
                 : (revisitState.navigation?.memoryIds ?? []);
             libraryCodex.setScope(ids, searchRevision,
@@ -687,12 +773,12 @@ Item {
     }
 
     function assistantRecordingName(id: string): string {
-        const asset = assetForId(id);
+        const asset = resultForId(id);
         return asset ? (asset.soundCaption || asset.sourceTitle || fileName(asset.displayPath || asset.path)) : qsTr("Recording");
     }
 
     function codexRecordingName(id: string): string {
-        const asset = allAssets.find(sound => sound.id === id);
+        const asset = catalogRows.find(sound => sound.id === id);
         return asset ? (asset.soundCaption || asset.sourceTitle || fileName(asset.displayPath || asset.path)) : qsTr("Recording");
     }
 
@@ -746,15 +832,22 @@ Item {
     }
 
     function updateListeningState(assetId: string, lastListenedAtMillis: double, resumePositionMillis: double): void {
-        if (!fullProjectionLoaded) {
-            refreshRevisit();
-            refilter();
-            return;
-        }
         const update = asset => asset.id === assetId ? Object.assign({}, asset, {
                 lastListenedAtMillis: lastListenedAtMillis,
                 resumePositionMillis: resumePositionMillis
             }) : asset;
+        if (!fullProjectionLoaded) {
+            if (searchProjectionActive && searchRecords !== null) {
+                searchRecords = searchRecords.map(asset => asset.id === assetId
+                    ? Object.assign({}, asset, { lastListenedAtMillis: lastListenedAtMillis })
+                    : asset);
+                if (searchDetail)
+                    searchDetail = update(searchDetail);
+            }
+            refreshRevisit();
+            refilter();
+            return;
+        }
         allAssets = allAssets.map(update);
         tapeExcludedAssets = tapeExcludedAssets.map(update);
         refreshRevisit();
@@ -882,7 +975,7 @@ Item {
         createAlbum(name, members);
     }
 
-    function debugOpenBatchDialog(): void {
+    function openBatchExport(): void {
         if (ensureFullProjection())
             refilter();
         batchExportDialog.present();
@@ -1051,7 +1144,7 @@ Item {
                     }
                     onViewModeRequested: mode => workspace.viewMode = mode
                     onCardWidthRequested: width => workspace.setPreferredCardWidth(width)
-                    onBatchExportRequested: batchExportDialog.present()
+                    onBatchExportRequested: workspace.openBatchExport()
                     onProcessingRecipesRequested: workspace.presentProcessingRecipes()
                     onProcessingRecipeManagementRequested: workspace.presentProcessingRecipeManager()
                     onProcessingHistoryRequested: workspace.presentProcessingHistory()

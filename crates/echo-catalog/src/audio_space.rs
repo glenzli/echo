@@ -11,6 +11,41 @@ use rusqlite::Transaction;
 
 use crate::error::CatalogError;
 
+mod search;
+
+pub use search::{MemorySearchRecord, list_memory_search_records};
+
+const BROWSE_ANALYSIS_COLUMNS: &str = "(SELECT value FROM analysis_records r WHERE r.asset_id = a.id \
+          AND r.kind = 'contextual' ORDER BY r.id DESC LIMIT 1) AS browse_contextual, \
+         COALESCE((SELECT json_group_array(display_value) FROM (\
+             SELECT f.display_value FROM contextual_browse_facets f \
+             WHERE f.asset_id = a.id AND f.facet_kind = 'keyword' \
+               AND f.analysis_record_id = (\
+                   SELECT MAX(latest.analysis_record_id) \
+                   FROM contextual_browse_facets latest \
+                   WHERE latest.asset_id = a.id AND latest.facet_kind = 'keyword'\
+               ) ORDER BY f.normalized_value\
+         )), '[]') AS browse_keywords, \
+         (SELECT f.display_value FROM contextual_browse_facets f \
+          WHERE f.asset_id = a.id AND f.facet_kind = 'mood' \
+          ORDER BY f.analysis_record_id DESC LIMIT 1) AS browse_mood, \
+         (SELECT f.display_value FROM contextual_browse_facets f \
+          WHERE f.asset_id = a.id AND f.facet_kind = 'event' \
+          ORDER BY f.analysis_record_id DESC LIMIT 1) AS browse_event, \
+         (SELECT json_set(r.value, '$.text', \
+             substr(COALESCE(json_extract(r.value, '$.text'), ''), 1, 2048), \
+             '$.segments', json('[]'), '$.runtime', NULL) \
+          FROM analysis_records r WHERE r.asset_id = a.id \
+          AND r.kind = 'transcript' ORDER BY r.id DESC LIMIT 1) AS browse_transcript";
+const BROWSE_CALIBRATION_COLUMNS: &str = "calibration.id AS browse_calibration_id, calibration.sound_caption, calibration.summary, \
+         calibration.event_type, calibration.mood, calibration.keywords_json, \
+         calibration.transcript_text, calibration.language, \
+         calibration.created_at_millis AS browse_calibration_created_at";
+const BROWSE_CALIBRATION_JOIN: &str = "LEFT JOIN metadata_calibration_revisions calibration ON calibration.id = (\
+             SELECT id FROM metadata_calibration_revisions latest_calibration \
+             WHERE latest_calibration.asset_id = a.id ORDER BY id DESC LIMIT 1\
+         )";
+
 /// One asset projected for the Audio Space.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AudioSpaceAsset {
@@ -144,28 +179,7 @@ fn query_audio_space(
         "SELECT a.id, a.path, a.codec, a.duration_millis, a.recorded_at_millis, \
          a.imported_at_millis, a.path_status, \
          (SELECT max_level FROM asset_levels WHERE asset_id = a.id), \
-         (SELECT value FROM analysis_records r WHERE r.asset_id = a.id \
-          AND r.kind = 'contextual' ORDER BY r.id DESC LIMIT 1), \
-         COALESCE((SELECT json_group_array(display_value) FROM (\
-             SELECT f.display_value FROM contextual_browse_facets f \
-             WHERE f.asset_id = a.id AND f.facet_kind = 'keyword' \
-               AND f.analysis_record_id = (\
-                   SELECT MAX(latest.analysis_record_id) \
-                   FROM contextual_browse_facets latest \
-                   WHERE latest.asset_id = a.id AND latest.facet_kind = 'keyword'\
-               ) ORDER BY f.normalized_value\
-         )), '[]'), \
-         (SELECT f.display_value FROM contextual_browse_facets f \
-          WHERE f.asset_id = a.id AND f.facet_kind = 'mood' \
-          ORDER BY f.analysis_record_id DESC LIMIT 1), \
-         (SELECT f.display_value FROM contextual_browse_facets f \
-          WHERE f.asset_id = a.id AND f.facet_kind = 'event' \
-          ORDER BY f.analysis_record_id DESC LIMIT 1), \
-         (SELECT json_set(r.value, '$.text', \
-             substr(COALESCE(json_extract(r.value, '$.text'), ''), 1, 2048), \
-             '$.segments', json('[]'), '$.runtime', NULL) \
-          FROM analysis_records r WHERE r.asset_id = a.id \
-          AND r.kind = 'transcript' ORDER BY r.id DESC LIMIT 1), \
+         {BROWSE_ANALYSIS_COLUMNS}, \
          COALESCE(u.liked, 0), COALESCE(u.rating, 0), \
          m.container_format, m.sample_rate, m.channel_count, m.entries_json, \
          adj.id, adj.trim_start_millis, adj.trim_end_millis, adj.fade_in_millis, \
@@ -182,9 +196,7 @@ fn query_audio_space(
          adj.created_at_millis, \
          COALESCE(u.last_listened_at_millis, 0), \
          COALESCE(u.resume_position_millis, 0), \
-         calibration.id, calibration.sound_caption, calibration.summary, \
-         calibration.event_type, calibration.mood, calibration.keywords_json, \
-         calibration.transcript_text, calibration.language, calibration.created_at_millis, \
+         {BROWSE_CALIBRATION_COLUMNS}, \
          adj.spectral_repair_json AS spectral_repair_json \
          FROM assets a LEFT JOIN sound_user_state u ON u.asset_id = a.id \
          LEFT JOIN asset_source_metadata m ON m.asset_id = a.id \
@@ -192,10 +204,7 @@ fn query_audio_space(
              SELECT id FROM asset_adjustment_revisions latest_adjustment \
              WHERE latest_adjustment.asset_id = a.id AND NOT EXISTS (SELECT 1 FROM project_adjustment_revisions p WHERE p.revision_id = latest_adjustment.id) ORDER BY id DESC LIMIT 1\
          ) \
-         LEFT JOIN metadata_calibration_revisions calibration ON calibration.id = (\
-             SELECT id FROM metadata_calibration_revisions latest_calibration \
-             WHERE latest_calibration.asset_id = a.id ORDER BY id DESC LIMIT 1\
-         ) \
+         {BROWSE_CALIBRATION_JOIN} \
          {filter} \
          ORDER BY a.imported_at_millis DESC, a.id DESC",
     ))?;
@@ -308,57 +317,16 @@ fn audio_space_asset_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Audio
         .get::<_, Option<i64>>(3)?
         .map(|millis| u64::try_from(millis).expect("stored duration is non-negative"));
     let adjustment = audio_space_adjustment_from_row(row, duration_millis)?;
-    let contextual = row
-        .get::<_, Option<String>>(8)?
-        .map(|json| serde_json::from_str(&json).expect("contextual payload parses"));
-    let contextual_keywords: Vec<String> =
-        serde_json::from_str(&row.get::<_, String>(9)?).expect("contextual keywords parse");
-    let contextual_mood: Option<String> = row.get(10)?;
-    let contextual_event_type: Option<String> = row.get(11)?;
-    let transcript = row
-        .get::<_, Option<String>>(12)?
-        .map(|json| serde_json::from_str(&json).expect("transcript payload parses"));
-    let model_metadata = crate::metadata_calibration::metadata_fields_from_projection(
-        contextual.as_ref(),
-        contextual_keywords.clone(),
-        contextual_mood.clone(),
-        contextual_event_type.clone(),
-        transcript.as_ref(),
-    );
-    let metadata_calibration = row
-        .get::<_, Option<i64>>(51)?
-        .map(|revision_id| {
-            let keywords_json = row.get::<_, Option<String>>(56)?;
-            Ok::<_, rusqlite::Error>(crate::MetadataCalibrationRevision {
-                revision_id,
-                asset_id,
-                calibration: MetadataCalibration {
-                    sound_caption: row.get(52)?,
-                    summary: row.get(53)?,
-                    event_type: row.get(54)?,
-                    mood: row.get(55)?,
-                    keywords: keywords_json
-                        .map(|encoded| {
-                            serde_json::from_str(&encoded).map_err(|error| {
-                                rusqlite::Error::FromSqlConversionFailure(
-                                    56,
-                                    rusqlite::types::Type::Text,
-                                    Box::new(error),
-                                )
-                            })
-                        })
-                        .transpose()?,
-                    transcript_text: row.get(57)?,
-                    language: row.get(58)?,
-                },
-                created_at_millis: row.get(59)?,
-            })
-        })
-        .transpose()?;
-    let effective_metadata = metadata_calibration.as_ref().map_or_else(
-        || model_metadata.clone(),
-        |revision| revision.calibration.apply_to(model_metadata.clone()),
-    );
+    let BrowseMetadata {
+        contextual,
+        contextual_keywords,
+        contextual_mood,
+        contextual_event_type,
+        transcript,
+        model_metadata,
+        effective_metadata,
+        metadata_calibration,
+    } = browse_metadata_from_row(row, asset_id)?;
     Ok(AudioSpaceAsset {
         id,
         in_memory: true,
@@ -390,19 +358,105 @@ fn audio_space_asset_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Audio
         resume_position_millis: u64::try_from(row.get::<_, i64>(50)?)
             .expect("stored resume position is non-negative"),
         adjustment,
-        source_metadata: match row.get::<_, Option<String>>(15)? {
-            Some(container_format) => Some(crate::SourceMetadata {
-                container_format,
-                sample_rate: u32::try_from(row.get::<_, i64>(16)?)
-                    .expect("stored sample rate is non-negative"),
-                channel_count: u32::try_from(row.get::<_, i64>(17)?)
-                    .expect("stored channel count is non-negative"),
-                entries: serde_json::from_str(&row.get::<_, String>(18)?)
-                    .expect("source metadata entries parse"),
-            }),
-            None => None,
-        },
+        source_metadata: browse_source_metadata(row)?,
     })
+}
+
+struct BrowseMetadata {
+    contextual: Option<serde_json::Value>,
+    contextual_keywords: Vec<String>,
+    contextual_mood: Option<String>,
+    contextual_event_type: Option<String>,
+    transcript: Option<serde_json::Value>,
+    model_metadata: MetadataFields,
+    effective_metadata: MetadataFields,
+    metadata_calibration: Option<crate::MetadataCalibrationRevision>,
+}
+
+fn browse_metadata_from_row(
+    row: &rusqlite::Row<'_>,
+    asset_id: AssetId,
+) -> rusqlite::Result<BrowseMetadata> {
+    let contextual = row
+        .get::<_, Option<String>>("browse_contextual")?
+        .map(|json| serde_json::from_str(&json).expect("contextual payload parses"));
+    let contextual_keywords: Vec<String> =
+        serde_json::from_str(&row.get::<_, String>("browse_keywords")?)
+            .expect("contextual keywords parse");
+    let contextual_mood: Option<String> = row.get("browse_mood")?;
+    let contextual_event_type: Option<String> = row.get("browse_event")?;
+    let transcript = row
+        .get::<_, Option<String>>("browse_transcript")?
+        .map(|json| serde_json::from_str(&json).expect("transcript payload parses"));
+    let model_metadata = crate::metadata_calibration::metadata_fields_from_projection(
+        contextual.as_ref(),
+        contextual_keywords.clone(),
+        contextual_mood.clone(),
+        contextual_event_type.clone(),
+        transcript.as_ref(),
+    );
+    let metadata_calibration = row
+        .get::<_, Option<i64>>("browse_calibration_id")?
+        .map(|revision_id| {
+            let keyword_column = row.as_ref().column_index("keywords_json")?;
+            let keywords_json = row.get::<_, Option<String>>(keyword_column)?;
+            Ok::<_, rusqlite::Error>(crate::MetadataCalibrationRevision {
+                revision_id,
+                asset_id,
+                calibration: MetadataCalibration {
+                    sound_caption: row.get("sound_caption")?,
+                    summary: row.get("summary")?,
+                    event_type: row.get("event_type")?,
+                    mood: row.get("mood")?,
+                    keywords: keywords_json
+                        .map(|encoded| {
+                            serde_json::from_str(&encoded).map_err(|error| {
+                                rusqlite::Error::FromSqlConversionFailure(
+                                    keyword_column,
+                                    rusqlite::types::Type::Text,
+                                    Box::new(error),
+                                )
+                            })
+                        })
+                        .transpose()?,
+                    transcript_text: row.get("transcript_text")?,
+                    language: row.get("language")?,
+                },
+                created_at_millis: row.get("browse_calibration_created_at")?,
+            })
+        })
+        .transpose()?;
+    let effective_metadata = metadata_calibration.as_ref().map_or_else(
+        || model_metadata.clone(),
+        |revision| revision.calibration.apply_to(model_metadata.clone()),
+    );
+    Ok(BrowseMetadata {
+        contextual,
+        contextual_keywords,
+        contextual_mood,
+        contextual_event_type,
+        transcript,
+        model_metadata,
+        effective_metadata,
+        metadata_calibration,
+    })
+}
+
+fn browse_source_metadata(
+    row: &rusqlite::Row<'_>,
+) -> rusqlite::Result<Option<crate::SourceMetadata>> {
+    let Some(container_format) = row.get::<_, Option<String>>("container_format")? else {
+        return Ok(None);
+    };
+    Ok(Some(crate::SourceMetadata {
+        container_format,
+        sample_rate: u32::try_from(row.get::<_, i64>("sample_rate")?)
+            .expect("stored sample rate is non-negative"),
+        channel_count: u32::try_from(row.get::<_, i64>("channel_count")?)
+            .expect("stored channel count is non-negative"),
+        entries: serde_json::from_str(&row.get::<_, String>("entries_json")?)
+            .expect("source metadata entries parse"),
+    }))
 }
 
 fn audio_space_adjustment_from_row(

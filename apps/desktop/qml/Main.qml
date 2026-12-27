@@ -224,7 +224,7 @@ ApplicationWindow {
         if (workspaceIndex === 4)
             libraryImport.choose(materialsLibrary.selectedAsset ? [materialsLibrary.selectedAsset] : [], false, materialsLibrary.category);
         else
-            libraryImport.choose(audioSpace.selectedAssetIds.map(id => audioSpace.assetForId(id)).filter(sound => !!sound), true);
+            libraryImport.choose(audioSpace.selectedRecordings(), true);
     }
 
     WaveRelationshipsDialog {
@@ -255,8 +255,7 @@ ApplicationWindow {
     }
 
     function arrangeInWave(assetIds: var, layout: string): void {
-        const assets = backend.listAssets();
-        const ordered = assetIds.map(id => audioSpace.assetForId(id) || assets.find(a => a.id === id)).filter(a => !!a);
+        const ordered = audioSpace.recordingDetails(assetIds);
         if (ordered.length === assetIds.length)
             waveLibrary.openSelection(ordered, layout, layout === "layered" ? qsTr("Layered assembly") : qsTr("Sound sequence"));
     }
@@ -343,7 +342,7 @@ ApplicationWindow {
 
     function debugOpenBatchDialog(): void {
         showAudioSpace();
-        audioSpace.debugOpenBatchDialog();
+        audioSpace.openBatchExport();
     }
 
     function debugBatchExport(destination: url, format: string): void {

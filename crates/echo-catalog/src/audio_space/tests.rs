@@ -11,6 +11,69 @@ use crate::{
 };
 
 #[test]
+fn search_records_share_current_calibrated_metadata_with_detailed_rows() {
+    use echo_domain::MetadataField;
+
+    let root = std::env::temp_dir().join(format!("echo-search-records-{}", std::process::id()));
+    let catalog = open_catalog(&root.join("catalog.sqlite")).expect("catalog opens");
+    catalog
+        .with_transaction(|tx| -> Result<_, CatalogError> {
+            let registered = register_asset(
+                tx,
+                &AssetRegistrationInput {
+                    content_hash: ContentHash::new([42; 32]),
+                    path: Path::new("/voices/calibrated.wav"),
+                    size_bytes: 100,
+                    codec: Some("pcm"),
+                    duration_millis: Some(4_000),
+                    recorded_at_millis: Some(1),
+                    imported_at_millis: 2,
+                },
+            )?;
+            let asset_id = match registered {
+                RegisterAsset::Created(asset) | RegisterAsset::Existed(asset) => asset.id,
+            };
+            record_analysis(
+                tx,
+                &AppendAnalysisRecord {
+                    asset_id,
+                    record: AnalysisRecord::new(
+                        AnalysisKind::Transcript,
+                        serde_json::json!({ "text": "Before correction", "language": "en" }),
+                        ModelIdentity::new("test".into(), "1".into()),
+                        None,
+                        3,
+                    ),
+                },
+            )?;
+            let desired = MetadataFields {
+                sound_caption: "会议录音".into(),
+                transcript_text: "已校准的会议文字".into(),
+                keywords: vec!["复核".into()],
+                language: "zh".into(),
+                ..MetadataFields::default()
+            };
+            crate::calibrate_asset_metadata(
+                tx,
+                asset_id,
+                desired.clone(),
+                &[MetadataField::TranscriptText],
+                31,
+            )?;
+            let detail = list_audio_space(tx)?.remove(0);
+            let result = list_memory_search_records(tx, &HashSet::new())?.remove(0);
+            assert_eq!(detail.metadata_calibration.unwrap().created_at_millis, 31);
+            assert_eq!(result.metadata, desired);
+            assert_eq!(result.metadata, detail.effective_metadata);
+            assert_eq!(result.id, detail.id);
+            assert_eq!(result.duration_millis, 4_000);
+            Ok(())
+        })
+        .expect("search and detail projections");
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
 #[allow(clippy::too_many_lines)] // One sound-wall row fixture exercises the full adjustment projection.
 fn sound_wall_projection_keeps_text_and_user_affinity_distinct() {
     let root = std::env::temp_dir().join(format!("echo-sound-wall-{}", std::process::id()));

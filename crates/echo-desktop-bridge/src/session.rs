@@ -1555,8 +1555,10 @@ impl LibrarySession {
                     if let Some(preview) = preview {
                         row.playback_asset_id.clone_from(&preview.id);
                     }
-                    if preview.is_some_and(|preview| preview.id == row.id) {
-                        row.source_title.clone_from(&project.label);
+                    if let Some(title) =
+                        WaveBrowseProjects::preview_title(project, preview.is_some())
+                    {
+                        title.clone_into(&mut row.source_title);
                     }
                 }
                 row

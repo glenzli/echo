@@ -64,9 +64,11 @@ Wave's independent editing root and a test-only Runtime endpoint.
 The Revisit home resolves its bounded catalog sections, visible album covers and
 initial inspector selection through the same scoped summaries used for Wave
 audition. Navigation totals are available before the full browse projection.
-Search, browse and actions that span the current collection load that projection
-on first use. The library manager uses a separate path-only projection with the
-same selected Wave edition rule.
+The search grid combines the local text index with a compact projection of the
+same calibrated browse metadata used by the full library. The inspector reads a
+recording's full summary when it becomes the current match. Ordinary browsing
+loads the complete collection on first use. The library manager uses a separate
+path-only projection with the same selected Wave edition rule.
 
 ## Listening mode
 

@@ -57,6 +57,7 @@ class DesktopBackend : public QObject {
     Q_INVOKABLE QString
     setSourceDisclosure(const QString& id, qlonglong expectedRevision, const QVariantList& spans);
     Q_INVOKABLE QVariantList listAssets(bool originals = false) const;
+    Q_INVOKABLE QVariant listMemorySearchRecords() const;
     Q_INVOKABLE QVariant listSourceAssets(const QString& collection, const QStringList& ids) const;
     Q_INVOKABLE QVariant listMissingRecordingPaths() const;
     Q_INVOKABLE QString

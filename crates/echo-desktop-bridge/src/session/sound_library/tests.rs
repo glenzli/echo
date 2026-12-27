@@ -140,4 +140,15 @@ fn scoped_browse_preserves_the_selected_wave_edition_and_explicit_sources() {
     let navigation = session.revisit_navigation(100, false).unwrap();
     assert_eq!((navigation.all, navigation.missing), (2, 1));
     assert!(navigation.memory_ids.is_empty());
+    let search = session.memory_search_records().unwrap();
+    let details = session.list_source_assets("memories", &[]).unwrap();
+    assert_eq!(search.len(), details.len());
+    for (hit, detail) in search.iter().zip(&details) {
+        assert_eq!(hit.id, detail.id);
+        assert_eq!(hit.display_path, detail.display_path);
+        assert_eq!(hit.path, detail.path);
+        assert_eq!(hit.path_status, detail.path_status);
+        assert_eq!(hit.duration_millis, detail.duration_millis);
+        assert_eq!(hit.analysis_state, detail.analysis_state);
+    }
 }
