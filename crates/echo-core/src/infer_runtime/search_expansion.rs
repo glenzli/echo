@@ -62,7 +62,9 @@ impl InferRuntimeClient {
             metadata,
             tools: Vec::new(),
             reasoning: None,
-            max_output_tokens: Some(220),
+            // The Codex subscription Responses route does not expose this
+            // parameter. The deadline and the parsed output bounds still apply.
+            max_output_tokens: None,
         };
         let (response, job) = self.transport()?.responses(&request)?;
         if response.model != INTENT

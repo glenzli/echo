@@ -45,6 +45,7 @@ fn explicit_cloud_request_sends_only_the_query_and_verifies_the_named_route() {
     let request = &calls[0];
     assert_eq!(request.input, Value::String("budget renewal".into()));
     assert!(request.tools.is_empty() && !request.stream && !request.background);
+    assert!(request.max_output_tokens.is_none());
     assert_eq!(request.metadata["infer.deployment_ids"], DEPLOYMENT);
     assert_eq!(request.metadata["infer.placement"], "cloud_only");
     assert_eq!(request.metadata["infer.fallback"], "none");
