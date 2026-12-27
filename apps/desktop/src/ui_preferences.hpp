@@ -17,6 +17,17 @@ class UiPreferences : public QObject {
     Q_PROPERTY(int mode READ mode WRITE setMode NOTIFY modeChanged)
     Q_PROPERTY(bool dark READ dark NOTIFY darkChanged)
     Q_PROPERTY(
+        QString listeningOrder READ listeningOrder WRITE setListeningOrder NOTIFY
+            listeningDefaultsChanged
+    )
+    Q_PROPERTY(
+        int listeningGap READ listeningGap WRITE setListeningGap NOTIFY listeningDefaultsChanged
+    )
+    Q_PROPERTY(
+        int playbackVolume READ playbackVolume WRITE setPlaybackVolume NOTIFY playbackVolumeChanged
+    )
+    Q_PROPERTY(bool scanOnLaunch READ scanOnLaunch WRITE setScanOnLaunch NOTIFY scanOnLaunchChanged)
+    Q_PROPERTY(
         QString languageMode READ languageMode WRITE setLanguageMode NOTIFY languageModeChanged
     )
 
@@ -40,6 +51,22 @@ class UiPreferences : public QObject {
     /// UI language: `system`, `zh_CN`, or `en`.
     QString languageMode() const;
     void setLanguageMode(const QString& mode);
+    QString listeningOrder() const {
+        return listening_order_;
+    }
+    void setListeningOrder(const QString& order);
+    int listeningGap() const {
+        return listening_gap_;
+    }
+    void setListeningGap(int gap);
+    int playbackVolume() const {
+        return playback_volume_;
+    }
+    void setPlaybackVolume(int volume);
+    bool scanOnLaunch() const {
+        return scan_on_launch_;
+    }
+    void setScanOnLaunch(bool enabled);
 
     /// Attaches the QML engine for live retranslation.
     void attachEngine(QQmlEngine& engine);
@@ -48,6 +75,9 @@ class UiPreferences : public QObject {
     void modeChanged();
     void darkChanged();
     void languageModeChanged();
+    void listeningDefaultsChanged();
+    void playbackVolumeChanged();
+    void scanOnLaunchChanged();
 
   private:
     void refreshEffectiveAppearance();
@@ -62,4 +92,8 @@ class UiPreferences : public QObject {
     bool effective_dark_ = true;
     QString language_mode_ = QStringLiteral("system");
     QString effective_language_ = QStringLiteral("en");
+    QString listening_order_ = QStringLiteral("newest");
+    int listening_gap_ = 2000;
+    int playback_volume_ = 80;
+    bool scan_on_launch_ = true;
 };

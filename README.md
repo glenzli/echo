@@ -18,8 +18,9 @@ Echo 与 [Shadow](../shadow) 属于同一系列：Shadow 面向照片与 RAW，E
 
 - 在记忆库、素材库选中录音后，点击在 Wave 中编辑。Echo 复制所选声音及其已保存的处理版本和来源声明，生成独立工程；原音频和收藏库保留。
 - 多选原始录音可以按顺序或分层交给 Wave 编排。旧 `.echo` 工程可由 Wave 打开并另存为 `.wave`。
-- 在 Wave 保存工程后，用 Echo 的「从 Wave 收录」选择「固化成音频」或「保留 Wave 工程」。选择已保存的 `.wave` 文件，由本地 Wave 在后台渲染。Echo 将完成的音频保留为聆听版本。关联库内声音时，生成期间可以继续播放上一版。可在「Wave 聆听版本」里更新、重试或将历史版本设为默认。
-- Wave 已导出的音频也可直接收录为记忆或素材。从历史编辑副本可选定当初送出的来源版本，并在「关联声音」中双向查看。Echo 按内容身份去重，保留来源声明，并为新音频排队生成波形和识别。
+- 用「导入…」收录录音、导出音频或已保存的 `.wave`，可以混合选择。Echo 在后台准备工程的试听。有关联的声音在新版生成期间可以继续播放上一版。声音详情的「聆听版本」提供固化成音频、更新、重试和设为默认。
+- 导入时可关联库内声音或历史编辑副本，在「关联声音」中双向查看。Echo 按内容身份去重，保留来源声明，并为新音频排队生成波形和识别。
+- 「设置 → Wave」默认自动发现本机安装，也可指定 `.app` 或可执行文件，并查看编辑和后台渲染状态。
 
 ### 聆听模式
 
@@ -101,8 +102,9 @@ Echo is the audio sibling of [Shadow](../shadow): Shadow works with photographs 
 
 - Select a recording in the memory or materials library and choose Edit selected sound in Wave. Echo creates a private project with the selected source, saved processing revision and source disclosure; the existing recordings and collection are preserved.
 - Arrange multiple selected originals in sequence or layers in Wave. Wave can open old `.echo` projects and save them as `.wave`.
-- Save the Wave project and use **Collect from Wave** in Echo. Choose **Finish as audio** or **Keep Wave project**, then select the saved `.wave` file. Wave renders in the background. Echo retains completed listening editions and keeps the previous edition available while rendering. Use **Wave listening versions** to refresh, retry, or select the default edition.
-- You can also collect finished exports as memories or materials. Pick an earlier editing copy to link the source versions originally sent to Wave. Open **Related sounds** to inspect or unlink either side. Echo deduplicates by content, retains embedded source disclosures, and queues waveform preparation and recognition for new audio.
+- Use **Import…** to add recordings, finished exports, and saved `.wave` files together. Wave prepares project audio in the background. Echo retains completed editions and keeps the previous edition available while rendering. Open **Listening versions** from the sound to finish it as audio, update or retry a render, or select the default edition.
+- Optional import links connect an existing sound or its earlier editing copy. Open **Related sounds** to inspect or unlink either side. Echo deduplicates by content, retains embedded source disclosures, and queues waveform preparation and recognition for new audio.
+- **Settings → Wave** discovers the local app by default. Choose a specific application or executable to check its editing and background rendering capabilities.
 
 ### Listening mode
 

@@ -135,6 +135,8 @@ qt_add_executable(
     src/generated_audio_controller.cpp
     src/generated_audio_controller.hpp
     src/desktop_sound_library.cpp
+    src/wave_application.cpp
+    src/wave_application.hpp
     src/wave_library_controller.cpp
     src/wave_library_controller.hpp
     src/wave_listening_controller.cpp
@@ -260,6 +262,9 @@ qt_add_qml_module(
         qml/EchoStereoMeter.qml
         qml/EchoSegmentedControl.qml
         qml/EchoSectionLabel.qml
+        qml/EchoDialog.qml
+        qml/EchoDialogFooter.qml
+        qml/EchoSettingsRow.qml
         qml/EchoSettingsDialog.qml
         qml/EchoSwitch.qml
         qml/EchoComboBox.qml
@@ -270,8 +275,8 @@ qt_add_qml_module(
         qml/ListeningSession.qml
         qml/ListeningMode.qml
         qml/MainTitleBar.qml
-        qml/WaveLibraryActions.qml
-        qml/WaveListeningDialog.qml
+        qml/LibraryImport.qml
+        qml/ListeningVersionsDialog.qml
         qml/WaveRelationshipsDialog.qml
         qml/UnsavedEditDialog.qml
         qml/AssemblyHistoryDialog.qml
@@ -418,6 +423,7 @@ qt_add_qml_module(
         icons/fit-selection.svg
         icons/fit-all.svg
         icons/clear-selection.svg
+        icons/circle-x.svg
         icons/recipe-save.svg
         icons/recipe-apply.svg
 )
@@ -475,9 +481,21 @@ if(BUILD_TESTING)
     find_program(ECHO_QMLTESTRUNNER NAMES qmltestrunner qmltestrunner6)
     if(ECHO_QMLTESTRUNNER)
         add_test(NAME echo-listening-mode-test
-            COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/listening_mode_test.py"
-                "${ECHO_QMLTESTRUNNER}" "${CMAKE_CURRENT_BINARY_DIR}/EchoDesktop")
-        set_tests_properties(echo-listening-mode-test PROPERTIES TIMEOUT 30)
+            COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/run_library_qml_test.py"
+                "${ECHO_QMLTESTRUNNER}" "${CMAKE_CURRENT_BINARY_DIR}/EchoDesktop" tst_listening_mode.qml)
+        add_test(NAME echo-library-import-test
+            COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/run_library_qml_test.py"
+                "${ECHO_QMLTESTRUNNER}" "${CMAKE_CURRENT_BINARY_DIR}/EchoDesktop" tst_library_import.qml)
+        set_tests_properties(echo-listening-mode-test echo-library-import-test PROPERTIES TIMEOUT 30)
+    endif()
+    if(UNIX)
+        add_executable(echo-wave-application-test tests/wave_application_test.cpp src/wave_application.cpp src/wave_application.hpp)
+        target_include_directories(echo-wave-application-test PRIVATE src)
+        target_compile_features(echo-wave-application-test PRIVATE cxx_std_20)
+        target_link_libraries(echo-wave-application-test PRIVATE Qt6::Core Qt6::Concurrent)
+        echo_audio_enable_warnings(echo-wave-application-test)
+        add_test(NAME echo-wave-application-test COMMAND echo-wave-application-test)
+        set_tests_properties(echo-wave-application-test PROPERTIES TIMEOUT 30)
     endif()
     add_executable(echo-playback-session-handoff-test tests/playback_session_handoff_test.cpp)
     target_include_directories(echo-playback-session-handoff-test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")

@@ -115,6 +115,22 @@ ApplicationWindow {
         settingsDialog.open();
     }
 
+    function debugOpenSettingsSection(section: int): void {
+        settingsDialog.showSection(section);
+        openSettings();
+    }
+
+    function debugReviewImport(files: var, submit: bool): void {
+        libraryImport.reviewFiles(files);
+        if (submit)
+            Qt.callLater(libraryImport.submit);
+    }
+
+    function debugListeningVersions(soundId: string): void {
+        const sound = backend.listAssets().find(asset => asset.id === soundId);
+        listeningVersions.present(sound);
+    }
+
     function openLibrary(): void {
         navigate(() => { workspaceIndex = 2; audioLibrary.refresh(); });
     }
@@ -200,13 +216,11 @@ ApplicationWindow {
             waveLibrary.openSelection([selected], "", "");
     }
 
-    function collectFromWave(): void {
-        if (workspaceIndex === 4 && materialsLibrary.selectedAsset)
-            waveActions.collect([materialsLibrary.selectedAsset]);
-        else if (workspaceIndex === 0)
-            waveActions.collect(audioSpace.selectedAssetIds.map(id => audioSpace.assetForId(id)).filter(sound => !!sound));
+    function importSounds(): void {
+        if (workspaceIndex === 4)
+            libraryImport.choose(materialsLibrary.selectedAsset ? [materialsLibrary.selectedAsset] : [], false, materialsLibrary.category);
         else
-            waveActions.collect([]);
+            libraryImport.choose(audioSpace.selectedAssetIds.map(id => audioSpace.assetForId(id)).filter(sound => !!sound), true);
     }
 
     WaveRelationshipsDialog {
@@ -243,14 +257,13 @@ ApplicationWindow {
             waveLibrary.openSelection(ordered, layout, layout === "layered" ? qsTr("Layered assembly") : qsTr("Sound sequence"));
     }
 
-    Dialog {
+    EchoDialog {
         id: legacyNotice
-        modal: true
         property alias text: legacyNoticeText.text
-        parent: Overlay.overlay
-        anchors.centerIn: parent
         title: qsTr("Audio editor")
-        standardButtons: Dialog.Ok
+        footer: EchoDialogFooter {
+            EchoButton { text: qsTr("Close"); ghost: true; onClicked: legacyNotice.close() }
+        }
         Text {
             id: legacyNoticeText
             width: 340
@@ -259,12 +272,8 @@ ApplicationWindow {
         }
     }
 
-    WaveLibraryActions {
-        id: waveActions
-    }
-    WaveListeningDialog {
-        id: waveListeningDialog
-    }
+    LibraryImport { id: libraryImport; onMessage: text => titlebar.waveNotice = text }
+    ListeningVersionsDialog { id: listeningVersions }
 
     function debugReplaySoundEditor(): void {
         if (audioSpace.selectedAsset === null)
@@ -345,21 +354,20 @@ ApplicationWindow {
 
     EchoSettingsDialog {
         id: settingsDialog
+        onLibraryRequested: window.openLibrary()
     }
 
     header: MainTitleBar {
+        id: titlebar
         hostWindow: window
         editor: soundEditor
         assembly: soundAssembly
         workspaceIndex: window.workspaceIndex
-        editorAvailable: window.workspaceIndex === 4 ? materialsLibrary.selectedAsset !== null : audioSpace.selectedAsset !== null
-        onWaveRequested: waveLibrary.openEditor()
-        onCollectRequested: window.collectFromWave()
-        onOpenWaveProjectRequested: waveActions.openProject()
-        onWaveListeningRequested: {
-            const asset = window.workspaceIndex === 4 ? materialsLibrary.selectedAsset : audioSpace.selectedAsset;
-            waveListeningDialog.present(asset ? asset.waveProjectId || "" : "");
-        }
+        editorAvailable: window.workspaceIndex === 4 ? materialsLibrary.selectedAsset !== null : window.workspaceIndex === 0 && audioSpace.selectedAsset !== null
+        importAvailable: libraryImport.available
+        unfinishedImports: libraryImport.unfinished.length > 0
+        onImportRequested: window.importSounds()
+        onImportStatusRequested: libraryImport.showUnfinished()
         jobsActive: window.jobsActive
         activeJobCount: window.jobSnapshot.pending + window.jobSnapshot.running
         onSoundWallRequested: window.showAudioSpace()
@@ -368,8 +376,8 @@ ApplicationWindow {
         onSettingsRequested: window.openSettings()
     }
 
-    Shortcut { sequence: "Ctrl+Shift+E"; onActivated: waveLibrary.openEditor() }
-    Shortcut { sequence: "Ctrl+Shift+I"; enabled: !waveCollection.busy; onActivated: window.collectFromWave() }
+    Shortcut { sequence: "Ctrl+Shift+E"; enabled: titlebar.editorAvailable && !waveLibrary.busy; onActivated: window.openSelectedInWave() }
+    Shortcut { sequences: [StandardKey.Open, "Ctrl+Shift+I"]; enabled: libraryImport.available; onActivated: window.importSounds() }
 
     StackLayout {
         anchors.fill: parent
@@ -383,6 +391,7 @@ ApplicationWindow {
             jobStats: window.jobSnapshot
             onOpenLibraryRequested: window.openLibrary()
             onRelatedSoundsRequested: id => waveRelationships.present(id)
+            onListeningVersionsRequested: asset => listeningVersions.present(asset)
             onOpenProjectRequested: id => {
                 if (window.legacyValidation) { window.showSoundAssembly(); soundAssembly.openAssembly(id); }
                 else window.openSavedAssemblyInWave(id, audioSpace.selectedAsset);
@@ -447,9 +456,11 @@ ApplicationWindow {
         }
         SoundSourceBrowser {
             id: materialsLibrary
+            onLibraryImportRequested: window.importSounds()
             Layout.fillWidth: true
             Layout.fillHeight: true
             onRelatedSoundsRequested: id => waveRelationships.present(id)
+            onListeningVersionsRequested: asset => listeningVersions.present(asset)
             onOpenAssemblyRequested: id => {
                 if (window.legacyValidation) { window.showSoundAssembly(); soundAssembly.openAssembly(id); }
                 else window.openSavedAssemblyInWave(id, materialsLibrary.selectedAsset);
@@ -474,7 +485,8 @@ ApplicationWindow {
         uiPrefs.modeChanged.connect(() => {
             Theme.mode = uiPrefs.mode;
         });
-        backend.queueScans();
+        if (uiPrefs.scanOnLaunch)
+            backend.queueScans();
         audioSpace.refreshAssets();
         jobTimer.start();
     }

@@ -1,7 +1,7 @@
 #include "wave_listening_controller.hpp"
 #include "echo-desktop-bridge/src/editor_session/wave_library.rs.h"
 #include "rust/cxx.h"
-#include "wave_library_controller.hpp"
+#include "wave_application.hpp"
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -63,8 +63,11 @@ void renderPreview(
 }
 } // namespace
 
-WaveListeningController::WaveListeningController(QString catalog, QObject* parent) :
-    QObject(parent), catalog_(QFileInfo(catalog).absoluteFilePath()) {
+WaveListeningController::WaveListeningController(
+    QString catalog,
+    WaveApplication& wave,
+    QObject* parent
+) : QObject(parent), wave_(wave), catalog_(QFileInfo(catalog).absoluteFilePath()) {
     connect(&watcher_, &QFutureWatcher<QString>::finished, this, [this] {
         busy_ = false;
         const auto error = watcher_.result();
@@ -118,11 +121,11 @@ void WaveListeningController::render(
         return;
     }
     busy_ = true;
-    watcher_.setFuture(QtConcurrent::run([this, catalog, record] {
+    watcher_.setFuture(QtConcurrent::run([this, candidates = wave_.candidates(), catalog, record] {
         const auto id = record.value("id").toString().toStdString();
         const auto attempt = record.value("attempt").toString().toStdString();
         try {
-            const QString binary = WaveLibraryController::listeningRenderer();
+            const QString binary = WaveApplication::find(candidates, true);
             if (binary.isEmpty())
                 throw std::runtime_error(
                     qPrintable(tr("A Wave version with background rendering is required."))
@@ -167,14 +170,14 @@ QVariantList WaveListeningController::projects() const {
     }
 }
 
-void WaveListeningController::update(const QString& id) {
+void WaveListeningController::update(const QString& id, bool finishAsAudio) {
     for (const auto& value : projects()) {
         const auto project = value.toMap();
         if (project.value("id").toString() == id) {
             render(
                 QUrl::fromLocalFile(project.value("path").toString()),
                 project.value("memory").toBool(),
-                project.value("retain_project").toBool(),
+                !finishAsAudio && project.value("retain_project").toBool(),
                 {},
                 {},
                 id

@@ -3,7 +3,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import EchoDesktop
 
-Dialog {
+EchoDialog {
     id: relationships
     objectName: "waveRelationships"
     property string soundId: ""
@@ -30,17 +30,11 @@ Dialog {
         rows = rows.concat(page);
     }
 
-    parent: Overlay.overlay
-    anchors.centerIn: parent
-    width: Math.min(540, parent ? parent.width - 40 : 540)
-    modal: true
+    preferredWidth: 540
     title: qsTr("Related sounds")
-    footer: DialogButtonBox {
-        EchoButton {
-            text: qsTr("Close")
-            ghost: true
-            onClicked: relationships.close()
-        }
+    titleIcon: "qrc:/EchoDesktop/icons/memory-info.svg"
+    footer: EchoDialogFooter {
+        EchoButton { text: qsTr("Done"); ghost: true; onClicked: relationships.close() }
     }
 
     contentItem: ColumnLayout {
@@ -48,7 +42,7 @@ Dialog {
         Label {
             Layout.fillWidth: true
             visible: relationships.rows.length === 0
-            text: qsTr("No Wave relationships for this sound.")
+            text: qsTr("No related sounds yet.")
             color: Theme.textSecondary
             wrapMode: Text.WordWrap
         }
@@ -122,23 +116,14 @@ Dialog {
         }
     }
 
-    Dialog {
+    EchoDialog {
         id: confirmation
         property var relation: null
-        parent: Overlay.overlay
-        anchors.centerIn: parent
-        modal: true
+        preferredWidth: 390
         title: qsTr("Unlink sounds")
-        footer: DialogButtonBox {
-            EchoButton {
-                text: qsTr("Cancel")
-                ghost: true
-                DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
-            }
-            EchoButton {
-                text: qsTr("Unlink")
-                DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
-            }
+        footer: EchoDialogFooter {
+            EchoButton { text: qsTr("Cancel"); ghost: true; onClicked: confirmation.reject() }
+            EchoButton { text: qsTr("Unlink"); onClicked: confirmation.accept() }
         }
         Label {
             text: qsTr("Remove this relationship and keep both sounds?")

@@ -1,4 +1,4 @@
-"""Run the listening UI contract with the assembled module and a controlled player."""
+"""Run a Library UI contract against the assembled QML module."""
 
 import os
 from pathlib import Path
@@ -11,7 +11,7 @@ import tempfile
 def main() -> int:
     runner = sys.argv[1]
     module = Path(sys.argv[2])
-    test = Path(__file__).with_name("tst_listening_mode.qml")
+    test = Path(__file__).with_name(sys.argv[3])
     with tempfile.TemporaryDirectory(prefix="echo-listening-test-") as temp:
         imports = Path(temp)
         staged = imports / "EchoDesktop"

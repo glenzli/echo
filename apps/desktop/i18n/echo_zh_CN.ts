@@ -1653,6 +1653,10 @@
             <source>Memory information could not be saved. Check the text and time ranges; if another window changed it, reopen before saving.</source>
             <translation>无法保存记忆信息。请检查文字和时间范围；若其他窗口已修改，请重新打开后再保存。</translation>
         </message>
+        <message>
+            <source>Sound files (%1 *.wave)</source>
+            <translation>声音文件 (%1 *.wave)</translation>
+        </message>
     </context>
     <context>
         <name>DigitalDegradeVfxPanel</name>
@@ -1809,26 +1813,6 @@
     <context>
         <name>EchoSettingsDialog</name>
         <message>
-            <location filename="../qml/EchoSettingsDialog.qml" line="19" />
-            <source>Inference</source>
-            <translation>推理</translation>
-        </message>
-        <message>
-            <location filename="../qml/EchoSettingsDialog.qml" line="19" />
-            <source>Infer Runtime consumer</source>
-            <translation>Infer Runtime 消费端</translation>
-        </message>
-        <message>
-            <location filename="../qml/EchoSettingsDialog.qml" line="28" />
-            <source>Settings</source>
-            <translation>设置</translation>
-        </message>
-        <message>
-            <location filename="../qml/EchoSettingsDialog.qml" line="97" />
-            <source>Appearance, language, and AI services</source>
-            <translation>外观、语言与 AI 服务</translation>
-        </message>
-        <message>
             <location filename="../qml/EchoSettingsDialog.qml" line="235" />
             <source>Appearance</source>
             <translation>外观</translation>
@@ -1855,11 +1839,6 @@
             <translation>Infer Runtime</translation>
         </message>
         <message>
-            <location filename="../qml/EchoSettingsDialog.qml" line="307" />
-            <source>Echo submits audio understanding intents; Runtime schedules execution and records run history.</source>
-            <translation>Echo 提交声音理解意图；Runtime 负责调度执行并记录运行历史。</translation>
-        </message>
-        <message>
             <location filename="../qml/EchoSettingsDialog.qml" line="315" />
             <source>Runtime endpoint</source>
             <translation>Runtime 地址</translation>
@@ -1868,26 +1847,6 @@
             <location filename="../qml/EchoSettingsDialog.qml" line="324" />
             <source>Automatic (Infra Discovery)</source>
             <translation>自动发现（Infra Discovery）</translation>
-        </message>
-        <message>
-            <location filename="../qml/EchoSettingsDialog.qml" line="351" />
-            <source>Contract</source>
-            <translation>合同</translation>
-        </message>
-        <message>
-            <location filename="../qml/EchoSettingsDialog.qml" line="352" />
-            <source>Intents</source>
-            <translation>意图</translation>
-        </message>
-        <message>
-            <location filename="../qml/EchoSettingsDialog.qml" line="353" />
-            <source>Placement</source>
-            <translation>执行位置</translation>
-        </message>
-        <message>
-            <location filename="../qml/EchoSettingsDialog.qml" line="353" />
-            <source>Local only</source>
-            <translation>仅本机</translation>
         </message>
         <message>
             <location filename="../qml/EchoSettingsDialog.qml" line="354" />
@@ -1905,19 +1864,9 @@
             <translation>缺失</translation>
         </message>
         <message>
-            <location filename="../qml/EchoSettingsDialog.qml" line="399" />
-            <source>The consumer credential is kept in Echo's private store and is never stored in settings. Endpoint changes take effect after restarting Echo.</source>
-            <translation>消费端凭证保存在 Echo 的私有存储中，绝不会写入设置。地址修改将在重启 Echo 后生效。</translation>
-        </message>
-        <message>
             <location filename="../qml/EchoSettingsDialog.qml" line="17" />
             <source>General</source>
             <translation>通用</translation>
-        </message>
-        <message>
-            <location filename="../qml/EchoSettingsDialog.qml" line="17" />
-            <source>Appearance &amp; language</source>
-            <translation>外观与语言</translation>
         </message>
         <message>
             <location filename="../qml/EchoSettingsDialog.qml" line="90" />
@@ -1930,11 +1879,6 @@
             <translation>完成</translation>
         </message>
         <message>
-            <location filename="../qml/EchoSettingsDialog.qml" line="236" />
-            <source>Follow the system, or keep Echo light or dark.</source>
-            <translation>跟随系统外观，或让 Echo 始终保持浅色或深色。</translation>
-        </message>
-        <message>
             <location filename="../qml/EchoSettingsDialog.qml" line="269" />
             <source>Language</source>
             <translation>语言</translation>
@@ -1943,6 +1887,166 @@
             <location filename="../qml/EchoSettingsDialog.qml" line="270" />
             <source>The default follows your system language.</source>
             <translation>默认跟随系统语言。</translation>
+        </message>
+        <message>
+            <source>%1%</source>
+            <translation>%1%</translation>
+        </message>
+        <message>
+            <source>2 seconds</source>
+            <translation>2 秒</translation>
+        </message>
+        <message>
+            <source>5 seconds</source>
+            <translation>5 秒</translation>
+        </message>
+        <message>
+            <source>Add folders, scan for new sounds, or reconnect missing files.</source>
+            <translation>添加文件夹、扫描新声音，或重新连接失联文件。</translation>
+        </message>
+        <message>
+            <source>Analysis</source>
+            <translation>声音分析</translation>
+        </message>
+        <message>
+            <source>Applies to playback and material audition in Echo.</source>
+            <translation>适用于 Echo 内的播放和素材试听。</translation>
+        </message>
+        <message>
+            <source>Apply</source>
+            <translation>应用</translation>
+        </message>
+        <message>
+            <source>Automatic discovery</source>
+            <translation>自动发现</translation>
+        </message>
+        <message>
+            <source>Available in this installation</source>
+            <translation>此安装支持后台渲染</translation>
+        </message>
+        <message>
+            <source>Background rendering</source>
+            <translation>后台渲染</translation>
+        </message>
+        <message>
+            <source>Browse…</source>
+            <translation>浏览…</translation>
+        </message>
+        <message>
+            <source>Check again</source>
+            <translation>重新检测</translation>
+        </message>
+        <message>
+            <source>Checking local installations…</source>
+            <translation>正在检测本机安装…</translation>
+        </message>
+        <message>
+            <source>Choose Wave</source>
+            <translation>选择 Wave</translation>
+        </message>
+        <message>
+            <source>Choose how Echo looks on this device.</source>
+            <translation>选择 Echo 在本机使用的外观。</translation>
+        </message>
+        <message>
+            <source>Continuous</source>
+            <translation>连续播放</translation>
+        </message>
+        <message>
+            <source>Current order</source>
+            <translation>当前顺序</translation>
+        </message>
+        <message>
+            <source>Default play order</source>
+            <translation>默认播放顺序</translation>
+        </message>
+        <message>
+            <source>Echo discovers Wave automatically. Set a path to use a specific installation.</source>
+            <translation>Echo 默认自动发现 Wave，也可以指定要使用的安装路径。</translation>
+        </message>
+        <message>
+            <source>Editor</source>
+            <translation>编辑器</translation>
+        </message>
+        <message>
+            <source>Endpoint changes take effect after restarting Echo.</source>
+            <translation>重启 Echo 后，新的端点设置生效。</translation>
+        </message>
+        <message>
+            <source>Library</source>
+            <translation>声音库</translation>
+        </message>
+        <message>
+            <source>Library catalog</source>
+            <translation>声音库目录文件</translation>
+        </message>
+        <message>
+            <source>Listening</source>
+            <translation>聆听</translation>
+        </message>
+        <message>
+            <source>Manage folders</source>
+            <translation>管理目录</translation>
+        </message>
+        <message>
+            <source>Newest first</source>
+            <translation>从近到远</translation>
+        </message>
+        <message>
+            <source>Oldest first</source>
+            <translation>从远到近</translation>
+        </message>
+        <message>
+            <source>Pause between sounds</source>
+            <translation>段间停顿</translation>
+        </message>
+        <message>
+            <source>Playback volume</source>
+            <translation>播放音量</translation>
+        </message>
+        <message>
+            <source>Requires a Wave version that supports listening renders.</source>
+            <translation>需要支持试听渲染的 Wave 版本。</translation>
+        </message>
+        <message>
+            <source>Scan watched folders on launch</source>
+            <translation>启动时扫描监视文件夹</translation>
+        </message>
+        <message>
+            <source>The launch environment specifies the Wave path.</source>
+            <translation>当前 Wave 路径由启动环境指定。</translation>
+        </message>
+        <message>
+            <source>Use automatic discovery</source>
+            <translation>恢复自动发现</translation>
+        </message>
+        <message>
+            <source>Used for transcription and sound recognition.</source>
+            <translation>用于转写和声音识别。</translation>
+        </message>
+        <message>
+            <source>Used when you open Listening mode.</source>
+            <translation>打开聆听模式时使用。</translation>
+        </message>
+        <message>
+            <source>Watched folders</source>
+            <translation>监视文件夹</translation>
+        </message>
+        <message>
+            <source>Wave</source>
+            <translation>Wave</translation>
+        </message>
+        <message>
+            <source>Wave application path</source>
+            <translation>Wave 应用路径</translation>
+        </message>
+        <message>
+            <source>Wave was not found.</source>
+            <translation>未找到 Wave。</translation>
+        </message>
+        <message>
+            <source>Waveform cache</source>
+            <translation>波形缓存</translation>
         </message>
     </context>
     <context>
@@ -2736,6 +2840,10 @@
             <source>Audio editor</source>
             <translation>音频编辑器</translation>
         </message>
+        <message>
+            <source>Close</source>
+            <translation>关闭</translation>
+        </message>
     </context>
     <context>
         <name>MainTitleBar</name>
@@ -2794,20 +2902,16 @@
             <translation>在 Wave 中编辑所选声音</translation>
         </message>
         <message>
-            <source>Open Wave</source>
-            <translation>打开 Wave</translation>
+            <source>Edit</source>
+            <translation>编辑</translation>
         </message>
         <message>
-            <source>Open Wave project</source>
-            <translation>打开 Wave 工程</translation>
+            <source>Import status</source>
+            <translation>导入状态</translation>
         </message>
         <message>
-            <source>Collect from Wave</source>
-            <translation>从 Wave 收录</translation>
-        </message>
-        <message>
-            <source>Wave listening versions</source>
-            <translation>Wave 聆听版本</translation>
+            <source>Import…</source>
+            <translation>导入…</translation>
         </message>
     </context>
     <context>
@@ -4409,11 +4513,6 @@
             <source>Cancel</source>
             <translation>取消</translation>
         </message>
-        <message>
-            <location filename="../qml/SoundAlbumNameDialog.qml" line="97" />
-            <source>Enter a collection name.</source>
-            <translation>请输入声音集名称。</translation>
-        </message>
     </context>
     <context>
         <name>SoundAlbumRow</name>
@@ -5968,6 +6067,10 @@
             <source>Related sounds</source>
             <translation>关联声音</translation>
         </message>
+        <message>
+            <source>Listening versions</source>
+            <translation>聆听版本</translation>
+        </message>
     </context>
     <context>
         <name>SoundMultiSelectionToolbar</name>
@@ -6485,6 +6588,10 @@
         <message>
             <source>Wave project</source>
             <translation>Wave 工程</translation>
+        </message>
+        <message>
+            <source>Listening versions</source>
+            <translation>聆听版本</translation>
         </message>
     </context>
     <context>
@@ -8531,6 +8638,10 @@ Text job: %4</source>
             <source>This container has multiple audio tracks. Import one without re-encoding; the complete original container and its source record are preserved.</source>
             <translation>此文件包含多条音轨。选取一条直接导入，无需重新编码；完整原文件及来源记录会一同保留。</translation>
         </message>
+        <message>
+            <source>Preparing audio</source>
+            <translation>正在准备音频</translation>
+        </message>
     </context>
     <context>
         <name>MemoryInfoDialog</name>
@@ -9328,89 +9439,6 @@ Text job: %4</source>
         </message>
     </context>
     <context>
-        <name>WaveLibraryActions</name>
-        <message>
-            <source>%1 · %2 sounds · %3</source>
-            <translation>%1 · %2 段声音 · %3</translation>
-        </message>
-        <message>
-            <source>Link a previous Wave editing copy…</source>
-            <translation>关联以前的 Wave 编辑副本…</translation>
-        </message>
-        <message>
-            <source>Previous Wave editing copy</source>
-            <translation>以前的 Wave 编辑副本</translation>
-        </message>
-        <message>
-            <source>Reopen this copy in Wave</source>
-            <translation>在 Wave 中重开此副本</translation>
-        </message>
-        <message>
-            <source>Earlier copies</source>
-            <translation>更早的副本</translation>
-        </message>
-        <message>
-            <source>Cancel</source>
-            <translation>取消</translation>
-        </message>
-        <message>
-            <source>Choose files…</source>
-            <translation>选择文件…</translation>
-        </message>
-        <message>
-            <source>All files (*)</source>
-            <translation>所有文件 (*)</translation>
-        </message>
-        <message>
-            <source>Collect audio from Wave</source>
-            <translation>收录 Wave 音频</translation>
-        </message>
-        <message>
-            <source>Materials</source>
-            <translation>素材库</translation>
-        </message>
-        <message>
-            <source>Memory library</source>
-            <translation>记忆库</translation>
-        </message>
-        <message>
-            <source>Open Wave project</source>
-            <translation>打开 Wave 工程</translation>
-        </message>
-        <message>
-            <source>Select exported audio</source>
-            <translation>选择已导出的音频</translation>
-        </message>
-        <message>
-            <source>Link to the selected version of %1</source>
-            <translation>与所选的「%1」版本建立关联</translation>
-        </message>
-        <message>
-            <source>Link to %1 selected sound versions</source>
-            <translation>与选中的 %1 个声音版本建立关联</translation>
-        </message>
-        <message>
-            <source>Choose a saved Wave project</source>
-            <translation>选择已保存的 Wave 工程</translation>
-        </message>
-        <message>
-            <source>Collect exported audio or choose a saved Wave project to render in the background.</source>
-            <translation>可以收录已导出的音频，也可以选择保存好的 Wave 工程，在后台生成音频。</translation>
-        </message>
-        <message>
-            <source>Finish as audio</source>
-            <translation>固化成音频</translation>
-        </message>
-        <message>
-            <source>Keep Wave project</source>
-            <translation>保留 Wave 工程</translation>
-        </message>
-        <message>
-            <source>Wave projects (*.wave)</source>
-            <translation>Wave 工程 (*.wave)</translation>
-        </message>
-    </context>
-    <context>
         <name>WaveLibraryController</name>
         <message>
             <source>Opening Wave…</source>
@@ -9429,10 +9457,6 @@ Text job: %4</source>
             <translation>编辑副本</translation>
         </message>
         <message>
-            <source>Opened Wave. Export finished audio and collect it here.</source>
-            <translation>已打开 Wave。可以在完成后导出音频并收录到这里。</translation>
-        </message>
-        <message>
             <source>Preparing a private editing copy…</source>
             <translation>正在准备独立编辑副本…</translation>
         </message>
@@ -9445,20 +9469,20 @@ Text job: %4</source>
             <translation>无法打开 Wave。</translation>
         </message>
         <message>
-            <source>Wave is unavailable. Install Wave or set ECHO_WAVE_BINARY.</source>
-            <translation>Wave 不可用。请安装 Wave 或设置 ECHO_WAVE_BINARY。</translation>
-        </message>
-        <message>
             <source>Open saved projects in Wave.</source>
             <translation>请用 Wave 打开已保存的工程。</translation>
+        </message>
+        <message>
+            <source>Opened Wave. Save your work, then import it into Echo.</source>
+            <translation>已打开 Wave。保存后可导入 Echo。</translation>
+        </message>
+        <message>
+            <source>Wave is unavailable. Check the Wave path in Settings.</source>
+            <translation>Wave 暂不可用，请在设置中检查 Wave 路径。</translation>
         </message>
     </context>
     <context>
         <name>WaveRelationshipsDialog</name>
-        <message>
-            <source>Close</source>
-            <translation>关闭</translation>
-        </message>
         <message>
             <source>Cancel</source>
             <translation>取消</translation>
@@ -9466,10 +9490,6 @@ Text job: %4</source>
         <message>
             <source>Related sounds</source>
             <translation>关联声音</translation>
-        </message>
-        <message>
-            <source>No Wave relationships for this sound.</source>
-            <translation>这段声音还没有关联的 Wave 来源或返回结果。</translation>
         </message>
         <message>
             <source>Unavailable sound</source>
@@ -9511,6 +9531,14 @@ Text job: %4</source>
             <source>The relationship could not be removed.</source>
             <translation>无法解除关联。</translation>
         </message>
+        <message>
+            <source>Done</source>
+            <translation>完成</translation>
+        </message>
+        <message>
+            <source>No related sounds yet.</source>
+            <translation>还没有关联声音。</translation>
+        </message>
     </context>
     <context>
         <name>WaveListeningController</name>
@@ -9544,11 +9572,105 @@ Text job: %4</source>
         </message>
     </context>
     <context>
-        <name>WaveListeningDialog</name>
+        <name>EchoDialog</name>
         <message>
-            <source>Collect a saved Wave project to prepare and retain its listening versions.</source>
-            <translation>收录已保存的 Wave 工程，即可生成并保留它的聆听版本。</translation>
+            <source>Close</source>
+            <translation>关闭</translation>
         </message>
+    </context>
+    <context>
+        <name>LibraryImport</name>
+        <message>
+            <source>%1 selected</source>
+            <translation>已选 %1 个文件</translation>
+        </message>
+        <message>
+            <source>%1 · %2</source>
+            <translation>%1 · %2</translation>
+        </message>
+        <message>
+            <source>Add to</source>
+            <translation>收录到</translation>
+        </message>
+        <message>
+            <source>All files (*)</source>
+            <translation>所有文件 (*)</translation>
+        </message>
+        <message>
+            <source>Cancel</source>
+            <translation>取消</translation>
+        </message>
+        <message>
+            <source>Choose an earlier editing copy…</source>
+            <translation>选择之前的编辑副本…</translation>
+        </message>
+        <message>
+            <source>Done</source>
+            <translation>完成</translation>
+        </message>
+        <message>
+            <source>Earlier copies</source>
+            <translation>更早的副本</translation>
+        </message>
+        <message>
+            <source>Import</source>
+            <translation>导入</translation>
+        </message>
+        <message>
+            <source>Import sounds</source>
+            <translation>导入声音</translation>
+        </message>
+        <message>
+            <source>Import status</source>
+            <translation>导入状态</translation>
+        </message>
+        <message>
+            <source>Link to %1</source>
+            <translation>关联到 %1</translation>
+        </message>
+        <message>
+            <source>Link to %1 selected sounds</source>
+            <translation>关联到选中的 %1 段声音</translation>
+        </message>
+        <message>
+            <source>Link to an existing sound</source>
+            <translation>关联到已有声音</translation>
+        </message>
+        <message>
+            <source>Materials</source>
+            <translation>素材库</translation>
+        </message>
+        <message>
+            <source>Memory library</source>
+            <translation>记忆库</translation>
+        </message>
+        <message>
+            <source>Previous editing copy</source>
+            <translation>之前的编辑副本</translation>
+        </message>
+        <message>
+            <source>Retry</source>
+            <translation>重试</translation>
+        </message>
+        <message>
+            <source>Select a sound in the library to link it on import.</source>
+            <translation>在声音库里选择声音，即可在导入时建立关联。</translation>
+        </message>
+        <message>
+            <source>Waiting for listening audio</source>
+            <translation>等待生成试听</translation>
+        </message>
+        <message>
+            <source>Your imports are up to date.</source>
+            <translation>导入已处理完毕。</translation>
+        </message>
+        <message>
+            <source>Import queued. Sounds appear here when ready.</source>
+            <translation>已加入导入队列，完成后会显示在这里。</translation>
+        </message>
+    </context>
+    <context>
+        <name>ListeningVersionsDialog</name>
         <message>
             <source>Default version</source>
             <translation>默认版本</translation>
@@ -9558,36 +9680,59 @@ Text job: %4</source>
             <translation>更早的聆听版本</translation>
         </message>
         <message>
+            <source>Finish as audio</source>
+            <translation>固化成音频</translation>
+        </message>
+        <message>
+            <source>Listening versions</source>
+            <translation>聆听版本</translation>
+        </message>
+        <message>
             <source>Open in Wave</source>
             <translation>在 Wave 中打开</translation>
+        </message>
+        <message>
+            <source>Preparing a new version. The previous version is available.</source>
+            <translation>正在生成新版，仍可聆听上一版。</translation>
         </message>
         <message>
             <source>Render failed: %1</source>
             <translation>渲染失败：%1</translation>
         </message>
         <message>
+            <source>Retry render</source>
+            <translation>重新渲染</translation>
+        </message>
+        <message>
+            <source>Set as default</source>
+            <translation>设为默认</translation>
+        </message>
+        <message>
+            <source>The listening versions are unavailable.</source>
+            <translation>无法读取聆听版本。</translation>
+        </message>
+        <message>
             <source>Update listening version</source>
             <translation>更新聆听版本</translation>
         </message>
         <message>
-            <source>Use for listening</source>
-            <translation>设为默认试听</translation>
+            <source>Waiting for listening audio</source>
+            <translation>等待生成试听</translation>
+        </message>
+    </context>
+    <context>
+        <name>WaveApplication</name>
+        <message>
+            <source>Could not save the Wave path.</source>
+            <translation>无法保存 Wave 路径。</translation>
         </message>
         <message>
-            <source>Waiting for a listening render.</source>
-            <translation>正在等待生成试听。</translation>
+            <source>Enter an absolute path to the Wave app.</source>
+            <translation>请输入 Wave 应用的绝对路径。</translation>
         </message>
         <message>
-            <source>Waiting for the new version. The previous version is ready to play.</source>
-            <translation>新版正在准备中，仍可聆听上一版。</translation>
-        </message>
-        <message>
-            <source>Wave listening versions</source>
-            <translation>Wave 聆听版本</translation>
-        </message>
-        <message>
-            <source>Wave project</source>
-            <translation>Wave 工程</translation>
+            <source>The selected path does not open a compatible Wave app.</source>
+            <translation>所选路径无法打开兼容的 Wave。</translation>
         </message>
     </context>
 </TS>

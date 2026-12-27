@@ -1,6 +1,7 @@
 #include "wave_library_controller.hpp"
 #include "echo-desktop-bridge/src/editor_session/wave_library.rs.h"
 #include "rust/cxx.h"
+#include "wave_application.hpp"
 
 #include <QDir>
 #include <QFileInfo>
@@ -8,54 +9,17 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QProcess>
-#include <QProcessEnvironment>
 #include <QTemporaryDir>
 #include <QtConcurrent>
-#include <algorithm>
 #include <stdexcept>
 
-namespace {
-QStringList candidates() {
-    const QString configured = qEnvironmentVariable("ECHO_WAVE_BINARY");
-    if (!configured.isEmpty())
-        return {configured};
-    const QString home = QDir::homePath();
-    return {
-        QStringLiteral("/Applications/Wave.app/Contents/MacOS/Wave"),
-        home + QStringLiteral("/Applications/Wave.app/Contents/MacOS/Wave"),
-        home + QStringLiteral("/lab/.wave-local-build/current-debug/Wave.app/Contents/MacOS/Wave")
-    };
-}
-bool compatible(const QString& executable, bool listening = false) {
-    const QFileInfo file(executable);
-    if (!file.isAbsolute() || !file.isFile() || !file.isExecutable())
-        return false;
-    // The Wave contract is side-effect-free and distinguishes the independent
-    // product from older Echo executables that handled --edit differently.
-    QProcess probe;
-    auto env = QProcessEnvironment::systemEnvironment();
-    env.insert(QStringLiteral("QT_QPA_PLATFORM"), QStringLiteral("offscreen"));
-    probe.setProcessEnvironment(env);
-    probe.setWorkingDirectory(QDir::tempPath());
-    probe.start(executable, {QStringLiteral("--editor-stdio"), QStringLiteral("--capabilities")});
-    if (!probe.waitForStarted(1500) || !probe.waitForFinished(4000)) {
-        probe.kill();
-        probe.waitForFinished(1000);
-        return false;
-    }
-    const auto cap = QJsonDocument::fromJson(probe.readAllStandardOutput()).object();
-    return probe.exitStatus() == QProcess::NormalExit && probe.exitCode() == 0
-           && cap.value("ok").toBool() && cap.value("schema_version").toInt() == 1
-           && cap.value("session_owner").toString() == "exclusive_tool_process"
-           && cap.value("discovery_creates_session").isBool()
-           && !cap.value("discovery_creates_session").toBool()
-           && cap.value("vox_dubbing_schema").toString() == "echo.vox-dubbing-request/1"
-           && (!listening || cap.value("listening_render_schema").toInt() == 1);
-}
-} // namespace
-
-WaveLibraryController::WaveLibraryController(QString catalog, QString cache, QObject* parent) :
-    QObject(parent), catalog_(QFileInfo(catalog).absoluteFilePath()),
+WaveLibraryController::WaveLibraryController(
+    QString catalog,
+    QString cache,
+    WaveApplication& wave,
+    QObject* parent
+) :
+    QObject(parent), wave_(wave), catalog_(QFileInfo(catalog).absoluteFilePath()),
     cache_(QFileInfo(cache).absoluteFilePath()) {
     connect(&watcher_, &QFutureWatcher<Reply>::finished, this, [this] {
         const auto reply = watcher_.result();
@@ -63,9 +27,9 @@ WaveLibraryController::WaveLibraryController(QString catalog, QString cache, QOb
         if (!reply.error.isEmpty()) {
             updateNotice(tr("Could not prepare the Wave editing copy: %1").arg(reply.error));
         } else if (reply.binary.isEmpty()) {
-            updateNotice(tr("Wave is unavailable. Install Wave or set ECHO_WAVE_BINARY."));
+            updateNotice(tr("Wave is unavailable. Check the Wave path in Settings."));
         } else if (QProcess::startDetached(reply.binary, reply.arguments, QDir::tempPath())) {
-            updateNotice(tr("Opened Wave. Export finished audio and collect it here."));
+            updateNotice(tr("Opened Wave. Save your work, then import it into Echo."));
         } else {
             updateNotice(tr("Wave could not be opened."));
         }
@@ -84,12 +48,11 @@ void WaveLibraryController::launch(QStringList arguments, std::function<QString(
     busy_ = true;
     updateNotice(prepareProject ? tr("Preparing a private editing copy…") : tr("Opening Wave…"));
     watcher_.setFuture(
-        QtConcurrent::run([arguments = std::move(arguments),
+        QtConcurrent::run([programs = wave_.candidates(),
+                           arguments = std::move(arguments),
                            prepareProject = std::move(prepareProject)]() mutable {
-            const auto programs = candidates();
-            const auto program =
-                std::ranges::find_if(programs, [](const auto& path) { return compatible(path); });
-            if (program == programs.end())
+            const auto program = WaveApplication::find(programs);
+            if (program.isEmpty())
                 return Reply{};
             try {
                 if (prepareProject)
@@ -97,15 +60,9 @@ void WaveLibraryController::launch(QStringList arguments, std::function<QString(
             } catch (const std::exception& error) {
                 return Reply{{}, {}, QString::fromUtf8(error.what())};
             }
-            return Reply{*program, std::move(arguments), {}};
+            return Reply{program, std::move(arguments), {}};
         })
     );
-}
-QString WaveLibraryController::listeningRenderer() {
-    const auto programs = candidates();
-    const auto renderer =
-        std::ranges::find_if(programs, [](const auto& path) { return compatible(path, true); });
-    return renderer == programs.end() ? QString{} : *renderer;
 }
 std::optional<int> WaveLibraryController::dispatchEditorCommand(const QStringList& arguments) {
     QStringList request = arguments.mid(1);
@@ -128,20 +85,12 @@ std::optional<int> WaveLibraryController::dispatchEditorCommand(const QStringLis
     } else {
         return std::nullopt;
     }
-    const auto programs = candidates();
-    const auto program =
-        std::ranges::find_if(programs, [](const auto& path) { return compatible(path); });
-    if (program == programs.end()) {
-        qWarning(
-            "%s",
-            qPrintable(tr("Wave is unavailable. Install Wave or set ECHO_WAVE_BINARY."))
-        );
+    const auto program = WaveApplication::find(WaveApplication::savedCandidates());
+    if (program.isEmpty()) {
+        qWarning("%s", qPrintable(tr("Wave is unavailable. Check the Wave path in Settings.")));
         return 2;
     }
-    return QProcess::startDetached(*program, request, QDir::tempPath()) ? 0 : 2;
-}
-void WaveLibraryController::openEditor() {
-    launch({QStringLiteral("--edit")});
+    return QProcess::startDetached(program, request, QDir::tempPath()) ? 0 : 2;
 }
 void WaveLibraryController::openProject(const QUrl& path) {
     if (busy())
@@ -170,13 +119,6 @@ QVariantList WaveLibraryController::recentEditingCopies(int offset) const {
     }
 }
 
-void WaveLibraryController::reopenEditingCopy(const QString& id) {
-    launch({QStringLiteral("--project")}, [catalog = catalog_, id] {
-        const auto path =
-            echo::wave_library::editing_copy_project(catalog.toStdString(), id.toStdString());
-        return QString::fromUtf8(path.data(), static_cast<qsizetype>(path.size()));
-    });
-}
 void WaveLibraryController::openSelection(
     const QVariantList& assets,
     const QString& layout,

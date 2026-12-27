@@ -3,7 +3,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "SourceDisclosure.js" as Disclosure
-Popup {
+EchoDialog {
     id: dialog
     required property var catalogBackend
     property var asset: null
@@ -19,12 +19,11 @@ Popup {
     property alias kindIndex: kind.currentIndex
     property alias noteText: note.text
     property alias labelList: list
-    parent: Overlay.overlay
-    x: Math.round((parent.width-width)/2); y: Math.round((parent.height-height)/2)
-    width: Math.min(600,parent.width-32); height: Math.min(580,parent.height-32)
-    padding: 20; modal: true; dim: true; focus: true
-    closePolicy: Popup.CloseOnEscape
-    background: Rectangle { color: Theme.panelRaised; radius: 12; border.color: Theme.border }
+    title: qsTr("Source labels")
+    titleIcon: "qrc:/EchoDesktop/icons/memory-info.svg"
+    preferredWidth: 600
+    height: Math.min(570, parent ? parent.height - 48 : 640)
+
     function kindName(value) {
         return value === "ai_generated" ? qsTr("Generated addition") : value === "reconstructed_speech" ? qsTr("Reconstructed speech") : qsTr("AI processing");
     }
@@ -59,7 +58,6 @@ Popup {
     }
     contentItem: ColumnLayout {
         spacing: 12
-        Text { text: qsTr("Source labels"); font.pixelSize: 18; font.weight: Font.DemiBold; color: Theme.textPrimary }
         Text {
             Layout.fillWidth: true; wrapMode: Text.WordWrap; font.pixelSize: Theme.fontBody; color: Theme.textSecondary
             text: dialog.generation ? qsTr("This source was generated in Echo. Its generation record remains attached to the audio.") : dialog.readOnly ? qsTr("Source declarations for this retained mix. Open a source to correct its labels.") : qsTr("Declare AI processing or generated additions in this source. This changes labels only; the original audio stays intact.")

@@ -29,6 +29,7 @@ Rectangle {
     signal affinityRequested(var asset, bool liked, int rating)
     signal retryAnalysisRequested(var asset)
     signal relatedSoundsRequested(string id)
+    signal listeningVersionsRequested(var asset)
 
     color: Theme.panelRaised
 
@@ -52,7 +53,7 @@ Rectangle {
         if (selected.sourceTitle.length > 0) {
             return compactText(selected.sourceTitle, 68);
         }
-        return fileName(selected.path);
+        return fileName(selected.displayPath || selected.path);
     }
 
     function formatDuration(millis: double): string {
@@ -275,7 +276,7 @@ Rectangle {
 
                         Text {
                             Layout.fillWidth: true
-                            text: inspector.hasAsset ? (inspector.isAssemblyMemory ? qsTr("Saved mix") : inspector.fileName(inspector.asset.path)) + " · " + inspector.formatDuration(inspector.asset.durationMillis) : ""
+                            text: inspector.hasAsset ? (inspector.isAssemblyMemory ? qsTr("Saved mix") : inspector.fileName(inspector.asset.displayPath || inspector.asset.path)) + " · " + inspector.formatDuration(inspector.asset.durationMillis) : ""
                             color: Theme.textSecondary
                             font.pixelSize: Theme.fontMeta
                             elide: Text.ElideMiddle
@@ -417,6 +418,14 @@ Rectangle {
                     onOpenProjectRequested: id => inspector.openProjectRequested(id)
                 }
 
+                EchoButton {
+                    objectName: "showListeningVersions"
+                    Layout.leftMargin: 16
+                    visible: inspector.hasAsset && !!inspector.asset.waveProjectId
+                    text: qsTr("Listening versions")
+                    ghost: true
+                    onClicked: inspector.listeningVersionsRequested(inspector.asset)
+                }
                 EchoButton {
                     objectName: "showRelatedSounds"
                     Layout.leftMargin: 16
@@ -770,7 +779,7 @@ Rectangle {
 
                     Text {
                         Layout.fillWidth: true
-                        text: inspector.hasAsset ? inspector.asset.path : ""
+                        text: inspector.hasAsset ? inspector.asset.displayPath || inspector.asset.path : ""
                         color: Theme.textSecondary
                         font.pixelSize: Theme.fontMeta
                         wrapMode: Text.WrapAnywhere

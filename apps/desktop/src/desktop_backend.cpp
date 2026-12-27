@@ -2894,3 +2894,22 @@ QString DesktopBackend::audioFileFilter() const {
     return tr("Audio files (%1)")
         .arg(QString::fromUtf8(patterns.data(), static_cast<qsizetype>(patterns.size())));
 }
+
+QString DesktopBackend::libraryFileFilter() const {
+    const auto patterns = echo::desktop::audio_file_patterns();
+    return tr("Sound files (%1 *.wave)")
+        .arg(QString::fromUtf8(patterns.data(), static_cast<qsizetype>(patterns.size())));
+}
+
+bool DesktopBackend::isWaveProject(const QUrl& file) const {
+    const QString path = file.toLocalFile();
+    if (QFileInfo(path).suffix().compare(QStringLiteral("wave"), Qt::CaseInsensitive) != 0)
+        return false;
+    QFile input(path);
+    if (!input.open(QIODevice::ReadOnly))
+        return true;
+    const auto header = input.read(12);
+    const auto kind = header.first(std::min(qsizetype(4), header.size()));
+    return header.mid(8, 4) != "WAVE"
+           || (kind != "RIFF" && kind != "RIFX" && kind != "RF64" && kind != "BW64");
+}

@@ -2,17 +2,16 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-Popup {
+EchoDialog {
     id:dialog
     property int selectedStream:-1
     signal filesReady(var files)
-    parent:Overlay.overlay
-    x:Math.round((parent.width-width)/2);y:Math.round((parent.height-height)/2)
-    width:Math.min(600,parent.width-32);height:Math.min(240+Math.min(audioStreamImport.streams.length,5)*80,parent.height-32)
-    padding:20;modal:true;dim:true;focus:true;closePolicy:Popup.CloseOnEscape
+    title: audioStreamImport.choosing ? qsTr("Choose an audio track") : qsTr("Preparing audio")
+    titleIcon: "qrc:/EchoDesktop/icons/waveform.svg"
+    preferredWidth: 580
+    height: Math.min(220 + Math.min(audioStreamImport.streams.length, 5) * 80, parent ? parent.height - 48 : 620)
     function present(files) { if(audioStreamImport.busy||audioStreamImport.choosing)return;selectedStream=-1;open();audioStreamImport.inspect(files); }
     onClosed:audioStreamImport.cancel()
-    background:Rectangle { radius:12;color:Theme.panelRaised;border.color:Theme.border }
     Connections {
         target:audioStreamImport
         function onFilesReady(files) { if(!dialog.visible)return;const ready=Array.from(files);dialog.close();dialog.filesReady(ready); }
@@ -20,7 +19,6 @@ Popup {
     }
     contentItem:ColumnLayout {
         spacing:14
-        Text { text:qsTr("Choose an audio track");color:Theme.textPrimary;font.pixelSize:20;font.weight:Font.DemiBold }
         Text { Layout.fillWidth:true;text:audioStreamImport.sourceName;elide:Text.ElideMiddle;color:Theme.textSecondary;font.pixelSize:Theme.fontBody }
         Text { Layout.fillWidth:true;text:qsTr("This container has multiple audio tracks. Import one without re-encoding; the complete original container and its source record are preserved.");wrapMode:Text.WordWrap;color:Theme.textMuted;font.pixelSize:Theme.fontMeta;visible:audioStreamImport.choosing }
         ListView {

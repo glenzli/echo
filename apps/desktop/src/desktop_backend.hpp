@@ -23,6 +23,8 @@ class DesktopBackend : public QObject {
 
   public:
     QString audioFileFilter() const;
+    Q_INVOKABLE QString libraryFileFilter() const;
+    Q_INVOKABLE bool isWaveProject(const QUrl& file) const;
     explicit DesktopBackend(
         rust::Box<echo::desktop::LibrarySession> session,
         QObject* parent = nullptr

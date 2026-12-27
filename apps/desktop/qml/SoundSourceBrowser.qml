@@ -41,6 +41,8 @@ Rectangle {
     signal addRequested(var asset, string role)
     signal openAssemblyRequested(string assemblyId)
     signal relatedSoundsRequested(string id)
+    signal listeningVersionsRequested(var asset)
+    signal libraryImportRequested()
     color: Theme.panel
     border.color: Theme.border
 
@@ -156,7 +158,7 @@ Rectangle {
             EchoIconButton {
                 source: "qrc:/EchoDesktop/icons/plus.svg"
                 toolTipText: qsTr("Import audio materials")
-                onClicked: importDialog.open()
+                onClicked: browser.editorMode ? importDialog.open() : browser.libraryImportRequested()
             }
         }
         Text {
@@ -347,6 +349,11 @@ Rectangle {
     }
     Menu {
         id: sourceMenu
+        MenuItem {
+            visible: !browser.editorMode && !!browser.selectedAsset?.waveProjectId
+            text: qsTr("Listening versions")
+            onTriggered: browser.listeningVersionsRequested(browser.selectedAsset)
+        }
         MenuItem {
             visible: !browser.editorMode
             text: qsTr("Related sounds")

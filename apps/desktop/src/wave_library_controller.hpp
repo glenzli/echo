@@ -11,12 +11,19 @@
 #include <functional>
 #include <optional>
 
+class WaveApplication;
+
 class WaveLibraryController final : public QObject {
     Q_OBJECT
     Q_PROPERTY(bool busy READ busy NOTIFY stateChanged)
     Q_PROPERTY(QString notice READ notice NOTIFY stateChanged)
   public:
-    WaveLibraryController(QString catalog, QString cache, QObject* parent = nullptr);
+    WaveLibraryController(
+        QString catalog,
+        QString cache,
+        WaveApplication& wave,
+        QObject* parent = nullptr
+    );
     ~WaveLibraryController() override;
     bool busy() const {
         return busy_;
@@ -24,7 +31,6 @@ class WaveLibraryController final : public QObject {
     QString notice() const {
         return notice_;
     }
-    Q_INVOKABLE void openEditor();
     Q_INVOKABLE void
     openSelection(const QVariantList& assets, const QString& layout = {}, const QString& name = {});
     Q_INVOKABLE void openAssembly(const QString& id, qint64 revision);
@@ -33,8 +39,6 @@ class WaveLibraryController final : public QObject {
         openProject(QUrl::fromLocalFile(path));
     }
     Q_INVOKABLE QVariantList recentEditingCopies(int offset = 0) const;
-    Q_INVOKABLE void reopenEditingCopy(const QString& id);
-    static QString listeningRenderer();
     static std::optional<int> dispatchEditorCommand(const QStringList& arguments);
   signals:
     void stateChanged();
@@ -48,6 +52,7 @@ class WaveLibraryController final : public QObject {
     void exportSelection(const QVariantMap& request);
     void launch(QStringList arguments, std::function<QString()> prepareProject = {});
     void updateNotice(const QString& text);
+    WaveApplication& wave_;
     QString catalog_, cache_, notice_;
     QFutureWatcher<Reply> watcher_;
     bool busy_ = false;

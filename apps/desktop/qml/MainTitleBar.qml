@@ -13,14 +13,14 @@ EchoWindowChrome {
     required property var assembly
     required property int workspaceIndex
     required property bool editorAvailable
+    required property bool importAvailable
+    required property bool unfinishedImports
     required property bool jobsActive
     required property int activeJobCount
     property string waveNotice: ""
 
-    signal waveRequested()
-    signal collectRequested()
-    signal openWaveProjectRequested()
-    signal waveListeningRequested()
+    signal importRequested()
+    signal importStatusRequested()
     signal soundWallRequested()
     signal soundEditorRequested()
     signal settingsRequested()
@@ -42,69 +42,34 @@ EchoWindowChrome {
     }
 
     contentItem: Item {
-        RowLayout {
-            id: brandRow
-
+        Text {
+            objectName: "brandLabel"
             anchors.left: parent.left
             anchors.verticalCenter: parent.verticalCenter
-            spacing: 10
-
-            Text {
-                objectName: "brandLabel"
-                Layout.alignment: Qt.AlignVCenter
-                text: "ECHO"
-                color: Theme.textPrimary
-                font.pixelSize: 14
-                font.weight: Font.DemiBold
-                font.letterSpacing: 2.5
-            }
-
-            EchoIconButton {
-                objectName: "independentEditorButton"
-                Layout.alignment: Qt.AlignVCenter
-                source: "qrc:/EchoDesktop/icons/edit.svg"
-                toolTipText: qsTr("Open Wave")
-                enabled: !waveLibrary.busy
-                onClicked: titleBar.waveRequested()
-            }
-            Rectangle {
-                Layout.preferredWidth: 1
-                Layout.preferredHeight: 18
-                color: Theme.border
-            }
+            text: "ECHO"
+            color: Theme.textPrimary
+            font.pixelSize: 14
+            font.weight: Font.DemiBold
+            font.letterSpacing: 2.5
         }
 
         Row {
-            id: workspaceNavigation
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.horizontalCenterOffset: titleBar.windowCenterOffset
-            anchors.top: parent.top
-            anchors.bottom: parent.bottom
-            spacing: 10
-
-            EchoWorkspaceTab {
-                height: parent.height
-                source: "qrc:/EchoDesktop/icons/waveform.svg"
-                toolTipText: qsTr("Memory library")
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 5
+            EchoButton {
+                text: qsTr("Memory library")
+                implicitHeight: Theme.compactControlHeight
+                ghost: true
                 selected: titleBar.workspaceIndex === 0
-
                 onClicked: titleBar.soundWallRequested()
             }
-            EchoWorkspaceTab {
-                objectName: "editSelectedInWaveButton"
-                height: parent.height
-                source: "qrc:/EchoDesktop/icons/edit.svg"
-                toolTipText: qsTr("Edit selected sound in Wave")
-                selected: titleBar.workspaceIndex === 1
-                enabled: titleBar.editorAvailable && !waveLibrary.busy
-                onClicked: titleBar.soundEditorRequested()
-            }
-            EchoWorkspaceTab {
-                height: parent.height
-                source: "qrc:/EchoDesktop/icons/folder.svg"
-                toolTipText: qsTr("Materials")
+            EchoButton {
+                text: qsTr("Materials")
+                implicitHeight: Theme.compactControlHeight
+                ghost: true
                 selected: titleBar.workspaceIndex === 4
-
                 onClicked: titleBar.materialsRequested()
             }
         }
@@ -212,22 +177,29 @@ EchoWindowChrome {
             }
 
             EchoIconButton {
-                source: "qrc:/EchoDesktop/icons/folder.svg"
-                toolTipText: qsTr("Open Wave project")
-                enabled: !waveLibrary.busy
-                onClicked: titleBar.openWaveProjectRequested()
+                visible: titleBar.unfinishedImports
+                source: "qrc:/EchoDesktop/icons/history.svg"
+                toolTipText: qsTr("Import status")
+                onClicked: titleBar.importStatusRequested()
             }
-            EchoIconButton {
-                source: "qrc:/EchoDesktop/icons/assembly.svg"
-                toolTipText: qsTr("Wave listening versions")
-                onClicked: titleBar.waveListeningRequested()
+            EchoButton {
+                objectName: "editSelectedInWaveButton"
+                visible: titleBar.workspaceIndex === 0 || titleBar.workspaceIndex === 4
+                text: qsTr("Edit")
+                ghost: true
+                implicitHeight: Theme.compactControlHeight
+                enabled: titleBar.editorAvailable && !waveLibrary.busy
+                ToolTip.text: qsTr("Edit selected sound in Wave")
+                ToolTip.visible: hovered
+                ToolTip.delay: 500
+                onClicked: titleBar.soundEditorRequested()
             }
-            EchoIconButton {
-                objectName: "collectWaveAudioButton"
-                source: "qrc:/EchoDesktop/icons/plus.svg"
-                toolTipText: qsTr("Collect from Wave")
-                enabled: !waveCollection.busy
-                onClicked: titleBar.collectRequested()
+            EchoButton {
+                objectName: "importSoundsButton"
+                text: qsTr("Import…")
+                enabled: titleBar.importAvailable
+                implicitHeight: Theme.compactControlHeight
+                onClicked: titleBar.importRequested()
             }
             EchoIconButton {
                 source: "qrc:/EchoDesktop/icons/tune.svg"

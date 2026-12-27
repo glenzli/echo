@@ -15,11 +15,14 @@ TestCase {
         property int moves: 0
         function startSystemMove() { ++moves; }
     }
+    QtObject { id: waveLibrary; property bool busy: false; property string notice: ""; signal stateChanged() }
+    QtObject { id: waveCollection; property bool busy: false; property string notice: ""; signal stateChanged() }
+    QtObject { id: waveListening; property bool busy: false; property string notice: ""; signal stateChanged() }
     MainTitleBar {
         id: library
         width: testCase.width; height: implicitHeight
         hostWindow: host; editor: ({dirty:false,canUndo:false,canRedo:false}); assembly: ({dirty:false,canUndo:false,canRedo:false})
-        workspaceIndex: 0; editorAvailable: false; jobsActive: false; activeJobCount: 0
+        workspaceIndex: 0; editorAvailable: false; importAvailable: true; unfinishedImports: false; jobsActive: false; activeJobCount: 0
     }
     IndependentTitleBar {
         id: independent
@@ -35,7 +38,7 @@ TestCase {
 
     function centerY(item, target) { return item.mapToItem(target, item.width/2, item.height/2).y; }
     function test_brand_and_action_share_vertical_center() {
-        const brand=findChild(library,"brandLabel"), button=findChild(library,"independentEditorButton");
+        const brand=findChild(library,"brandLabel"), button=findChild(library,"importSoundsButton");
         compare(library.height,44); compare(independent.height,44);
         verify(Math.abs(centerY(brand,library)-22)<0.6);
         compare(centerY(button,library),22);

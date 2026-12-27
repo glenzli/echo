@@ -3,7 +3,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-Popup {
+EchoDialog {
     id: dialog
     required property var catalogBackend
     property string targetId: ""
@@ -18,16 +18,11 @@ Popup {
     property alias timeDescription: timeInput.text
     signal saved()
 
-    parent: Overlay.overlay
-    width: Math.min(540, parent.width - 32)
-    height: Math.min(680, parent.height - 32)
-    x: Math.round((parent.width - width) / 2)
-    y: Math.round((parent.height - height) / 2)
-    padding: 20
-    modal: true
-    focus: true
+    title: qsTr("Memory information")
+    titleIcon: "qrc:/EchoDesktop/icons/memory-info.svg"
+    preferredWidth: 540
+    height: Math.min(640, parent ? parent.height - 48 : 640)
     closePolicy: Popup.NoAutoClose
-    background: Rectangle { color: Theme.panelRaised; radius: Theme.controlRadius + 3; border.color: Theme.borderStrong }
 
     function present(id, isAssembly, start = -1, end = -1) {
         targetId = id; assembly = isAssembly; sourceStart = start; sourceEnd = end;
@@ -69,7 +64,6 @@ Popup {
     }
     contentItem: ColumnLayout {
         spacing: 14
-        Text { text: qsTr("Memory information"); color: Theme.textPrimary; font.pixelSize: Theme.fontSection; font.weight: Font.DemiBold }
         Text {
             Layout.fillWidth: true; wrapMode: Text.WordWrap; color: Theme.textMuted; font.pixelSize: Theme.fontMeta
             text: qsTr("Your notes stay in Echo or this project. Original files and AI descriptions are unchanged.")

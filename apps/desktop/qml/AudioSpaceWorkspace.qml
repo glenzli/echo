@@ -54,6 +54,7 @@ Item {
     signal openLibraryRequested
     signal assemblyRequested(var assetIds, string layout)
     signal relatedSoundsRequested(string id)
+    signal listeningVersionsRequested(var asset)
 
     SoundFilterState {
         id: advancedFilterState
@@ -184,6 +185,8 @@ Item {
             sounds = filteredAssets.filter(asset => selected.has(asset.id));
         else if (viewMode === "tape" && tapeScope !== "originals" && tapeExcludedAssets.length > 0)
             sounds = projectResults(filteredAssets.concat(tapeExcludedAssets));
+        listeningMode.session.order = uiPrefs.listeningOrder;
+        listeningMode.session.gapMillis = uiPrefs.listeningGap;
         listeningMode.present(sounds, multiple ? qsTr("Selected sounds") : collectionTitle(),
                               viewMode === "tape" ? tapeScope : "memories",
                               viewMode === "tape" && includeGeneratedSources);
@@ -841,6 +844,7 @@ Item {
             SoundInspector {
                 onOpenProjectRequested: id => workspace.openProjectRequested(id)
                 onRelatedSoundsRequested: id => workspace.relatedSoundsRequested(id)
+                onListeningVersionsRequested: asset => workspace.listeningVersionsRequested(asset)
                 Layout.preferredWidth: 390
                 Layout.minimumWidth: 350
                 Layout.fillHeight: true

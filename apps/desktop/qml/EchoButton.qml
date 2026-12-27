@@ -16,12 +16,14 @@ Button {
     implicitHeight: Theme.controlHeight
     implicitWidth: Math.max(72, implicitContentWidth + 24)
     padding: 8
+    hoverEnabled: true
     font.pixelSize: Theme.fontBody
+    font.weight: Font.Medium
 
     background: Rectangle {
         radius: Theme.controlRadius
-        border.width: root.ghost || root.selected ? 1 : 0
-        border.color: root.selected ? Theme.accent : Theme.buttonBorder
+        border.width: root.visualFocus ? 2 : root.ghost || root.selected ? 1 : 0
+        border.color: root.visualFocus ? Theme.focusRing : root.selected ? Theme.accent : Theme.buttonBorder
         color: {
             if (!root.enabled) {
                 return Theme.controlQuiet
@@ -50,5 +52,6 @@ Button {
         font: root.font
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
+        elide: Text.ElideRight
     }
 }

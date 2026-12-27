@@ -30,6 +30,8 @@ QtObject {
     readonly property int compactControlRadius: 6
     readonly property int controlRadius: 8
     readonly property int panelRadius: 12
+    readonly property int dialogRadius: 14
+    readonly property color dialogOverlay: effectiveDark ? "#98070a0e" : "#60141c2a"
     readonly property int cardRadius: 13
     readonly property int spaceXs: 4
     readonly property int spaceSm: 8

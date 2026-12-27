@@ -24,6 +24,7 @@
 #include "spectrogram_preview_controller.hpp"
 #include "transcript_export_controller.hpp"
 #include "ui_preferences.hpp"
+#include "wave_application.hpp"
 #include "wave_collection_controller.hpp"
 #include "wave_library_controller.hpp"
 #include "wave_listening_controller.hpp"
@@ -121,11 +122,13 @@ int main(int argc, char* argv[]) {
             &backend,
             &DesktopBackend::refresh
         );
+        WaveApplication wave_app;
         WaveLibraryController wave_library(
             QString::fromStdString(catalog),
-            QString::fromStdString(cache_root)
+            QString::fromStdString(cache_root),
+            wave_app
         );
-        WaveListeningController wave_listening(QString::fromStdString(catalog));
+        WaveListeningController wave_listening(QString::fromStdString(catalog), wave_app);
         QObject::connect(
             &wave_listening,
             &WaveListeningController::libraryChanged,
@@ -134,6 +137,22 @@ int main(int argc, char* argv[]) {
         );
         PlaybackController player;
         PlaybackController material_player;
+        const auto applyPlaybackVolume = [&] {
+            player.setVolume(ui_prefs.playbackVolume() / 100.0);
+            material_player.setVolume(ui_prefs.playbackVolume() / 100.0);
+        };
+        if (!independent_editor.independent()) {
+            applyPlaybackVolume();
+            QObject::connect(
+                &ui_prefs,
+                &UiPreferences::playbackVolumeChanged,
+                &player,
+                applyPlaybackVolume
+            );
+            QObject::connect(&player, &PlaybackController::volumeChanged, &ui_prefs, [&] {
+                ui_prefs.setPlaybackVolume(qRound(player.volume() * 100));
+            });
+        }
         SoundAssemblyController sound_assembly(backend, player);
         PlaybackController assembly_history_player;
         SoundAssemblyController assembly_history(backend, assembly_history_player);
@@ -201,6 +220,7 @@ int main(int argc, char* argv[]) {
         );
         engine.rootContext()->setContextProperty(QStringLiteral("backend"), &backend);
         engine.rootContext()->setContextProperty(QStringLiteral("waveLibrary"), &wave_library);
+        engine.rootContext()->setContextProperty(QStringLiteral("waveApp"), &wave_app);
         engine.rootContext()->setContextProperty(QStringLiteral("waveListening"), &wave_listening);
         engine.rootContext()->setContextProperty(
             QStringLiteral("waveCollection"),
@@ -633,9 +653,45 @@ int main(int argc, char* argv[]) {
         }
         if (std::getenv("ECHO_DEBUG_OPEN_SETTINGS") != nullptr) {
             QObject* root = engine.rootObjects().first();
-            QTimer::singleShot(250, root, [root] {
-                QMetaObject::invokeMethod(root, "openSettings");
+            const QStringList panes{"general", "listening", "library", "wave", "analysis"};
+            const auto pane = panes.indexOf(qEnvironmentVariable("ECHO_DEBUG_OPEN_SETTINGS"));
+            QTimer::singleShot(250, root, [root, pane] {
+                if (pane >= 0)
+                    QMetaObject::invokeMethod(
+                        root,
+                        "debugOpenSettingsSection",
+                        Q_ARG(int, static_cast<int>(pane))
+                    );
+                else
+                    QMetaObject::invokeMethod(root, "openSettings");
             });
+        }
+        if (!independent_editor.independent() && argc > 2) {
+            auto* root = engine.rootObjects().first();
+            const auto files = QJsonDocument::fromJson(qgetenv("ECHO_DEBUG_IMPORT_FILES")).array();
+            if (!files.isEmpty()) {
+                QVariantList urls;
+                for (const auto& file : files)
+                    urls.append(QUrl::fromLocalFile(file.toString()));
+                QTimer::singleShot(350, root, [root, urls] {
+                    QMetaObject::invokeMethod(
+                        root,
+                        "debugReviewImport",
+                        Q_ARG(QVariant, QVariant(urls)),
+                        Q_ARG(bool, qEnvironmentVariableIsSet("ECHO_DEBUG_IMPORT_SUBMIT"))
+                    );
+                });
+            }
+            const auto versions = qEnvironmentVariable("ECHO_DEBUG_LISTENING_VERSIONS");
+            if (!versions.isEmpty()) {
+                QTimer::singleShot(350, root, [root, versions] {
+                    QMetaObject::invokeMethod(
+                        root,
+                        "debugListeningVersions",
+                        Q_ARG(QString, versions)
+                    );
+                });
+            }
         }
         if (std::getenv("ECHO_DEBUG_OPEN_LIBRARY") != nullptr) {
             QObject* root = engine.rootObjects().first();
@@ -809,6 +865,8 @@ int main(int argc, char* argv[]) {
                 const bool replay_editor = std::getenv("ECHO_DEBUG_REPLAY_EDITOR") != nullptr;
                 const bool delayed = std::getenv("ECHO_DEBUG_AUTOPLAY") != nullptr
                                      || std::getenv("ECHO_DEBUG_OPEN_SETTINGS") != nullptr
+                                     || std::getenv("ECHO_DEBUG_IMPORT_FILES") != nullptr
+                                     || std::getenv("ECHO_DEBUG_LISTENING_VERSIONS") != nullptr
                                      || std::getenv("ECHO_DEBUG_OPEN_LIBRARY") != nullptr
                                      || std::getenv("ECHO_DEBUG_OPEN_ALBUM") != nullptr
                                      || std::getenv("ECHO_DEBUG_CREATE_ALBUM") != nullptr

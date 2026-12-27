@@ -4,11 +4,24 @@
 #include <QQmlEngine>
 #include <QStandardPaths>
 #include <QStyleHints>
+#include <algorithm>
 
 namespace {
 
 constexpr auto kAppearanceSettingsKey = "ui/appearanceMode";
 constexpr auto kLanguageSettingsKey = "ui/language";
+constexpr auto kListeningOrderKey = "listening/order";
+constexpr auto kListeningGapKey = "listening/gapMillis";
+constexpr auto kPlaybackVolumeKey = "listening/volumePercent";
+constexpr auto kScanOnLaunchKey = "library/scanOnLaunch";
+
+QString canonicalOrder(const QString& order) {
+    return order == "oldest" || order == "current" ? order : QStringLiteral("newest");
+}
+
+int canonicalGap(int gap) {
+    return gap == 0 || gap == 5000 ? gap : 2000;
+}
 
 int normalizeMode(int mode) {
     if (mode >= static_cast<int>(UiPreferences::AppearanceMode::System)
@@ -52,6 +65,10 @@ UiPreferences::UiPreferences(QGuiApplication& application, QObject* parent) :
         settings_->value(QString::fromLatin1(kLanguageSettingsKey), QStringLiteral("system"))
             .toString()
     );
+    listening_order_ = canonicalOrder(settings_->value(kListeningOrderKey).toString());
+    listening_gap_ = canonicalGap(settings_->value(kListeningGapKey, 2000).toInt());
+    playback_volume_ = std::clamp(settings_->value(kPlaybackVolumeKey, 80).toInt(), 0, 100);
+    scan_on_launch_ = settings_->value(kScanOnLaunchKey, true).toBool();
     QObject::connect(
         application_.styleHints(),
         &QStyleHints::colorSchemeChanged,
@@ -126,6 +143,41 @@ void UiPreferences::setLanguageMode(const QString& mode) {
 void UiPreferences::attachEngine(QQmlEngine& engine) {
     engine_ = &engine;
     engine_->retranslate();
+}
+
+void UiPreferences::setListeningOrder(const QString& order) {
+    const auto normalized = canonicalOrder(order);
+    if (listening_order_ == normalized)
+        return;
+    listening_order_ = normalized;
+    settings_->setValue(kListeningOrderKey, listening_order_);
+    emit listeningDefaultsChanged();
+}
+
+void UiPreferences::setListeningGap(int gap) {
+    gap = canonicalGap(gap);
+    if (listening_gap_ == gap)
+        return;
+    listening_gap_ = gap;
+    settings_->setValue(kListeningGapKey, gap);
+    emit listeningDefaultsChanged();
+}
+
+void UiPreferences::setPlaybackVolume(int volume) {
+    volume = std::clamp(volume, 0, 100);
+    if (playback_volume_ == volume)
+        return;
+    playback_volume_ = volume;
+    settings_->setValue(kPlaybackVolumeKey, volume);
+    emit playbackVolumeChanged();
+}
+
+void UiPreferences::setScanOnLaunch(bool enabled) {
+    if (scan_on_launch_ == enabled)
+        return;
+    scan_on_launch_ = enabled;
+    settings_->setValue(kScanOnLaunchKey, enabled);
+    emit scanOnLaunchChanged();
 }
 
 void UiPreferences::applyLanguage() {

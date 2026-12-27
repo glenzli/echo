@@ -20,7 +20,8 @@ Button {
     implicitWidth: buttonSize
     implicitHeight: buttonSize
     padding: 0
-    focusPolicy: Qt.NoFocus
+    focusPolicy: Qt.TabFocus
+    hoverEnabled: true
 
     ToolTip.visible: hovered && toolTipText.length > 0
     ToolTip.text: toolTipText
@@ -30,6 +31,8 @@ Button {
 
     background: Rectangle {
         radius: cornerRadius
+        border.width: control.visualFocus ? 2 : 0
+        border.color: Theme.focusRing
         color: {
             if (!control.enabled) {
                 return Theme.transparent

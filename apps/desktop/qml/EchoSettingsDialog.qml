@@ -1,140 +1,42 @@
-//! Centered application settings. Runtime configuration presents only the
-//! consumer boundary; physical models and worker plumbing belong to Runtime.
-
+//! Application preferences and local service discovery.
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Dialogs
 import QtQuick.Layouts
 import EchoDesktop
 
-Dialog {
+EchoDialog {
     id: dialog
-
+    objectName: "echoSettings"
     property UiPreferences uiPrefs: null
     property InferencePreferences inferencePrefs: null
     property int selectedIndex: 0
+    signal libraryRequested()
 
     readonly property var sections: [
-        { title: qsTr("General"), subtitle: qsTr("Appearance & language"),
-          icon: "qrc:/EchoDesktop/icons/tune.svg" },
-        { title: qsTr("Inference"), subtitle: qsTr("Infer Runtime consumer"),
-          icon: "qrc:/EchoDesktop/icons/mic.svg" }
+        { title: qsTr("General"), icon: "tune", key: "general" },
+        { title: qsTr("Listening"), icon: "play", key: "listening" },
+        { title: qsTr("Library"), icon: "folder", key: "library" },
+        { title: qsTr("Wave"), icon: "edit", key: "wave" },
+        { title: qsTr("Analysis"), icon: "sparkles", key: "analysis" }
     ]
 
-    parent: Overlay.overlay
-    x: Math.round((parent.width - width) / 2)
-    y: Math.round((parent.height - height) / 2)
-    width: Math.min(720, Math.max(620, parent.width - 96))
-    height: Math.min(520, Math.max(460, parent.height - 96))
-    title: qsTr("Settings")
-    modal: true
-    dim: true
+    title: qsTr("Echo Settings")
+    titleIcon: "qrc:/EchoDesktop/icons/tune.svg"
+    preferredWidth: 800
+    height: Math.min(535, parent ? parent.height - 48 : 535)
     padding: 0
-    closePolicy: Popup.CloseOnEscape
 
-    Overlay.modal: Rectangle {
-        color: Theme.effectiveDark ? "#99000000" : "#660f1720"
+    function showSection(index: int): void {
+        selectedIndex = Math.max(0, Math.min(index, sections.length - 1));
+        if (selectedIndex === 3)
+            waveApp.refresh();
     }
 
-    background: Rectangle {
-        color: Theme.panelRaised
-        radius: 14
-        border.color: Theme.borderStrong
-        border.width: 1
-    }
+    onOpened: if (selectedIndex === 3) waveApp.refresh()
 
-    header: Rectangle {
-        implicitHeight: 58
-        color: Theme.chrome
-        radius: 14
-
-        Rectangle {
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.bottom: parent.bottom
-            height: 15
-            color: parent.color
-        }
-
-        Rectangle {
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.bottom: parent.bottom
-            height: 1
-            color: Theme.border
-        }
-
-        RowLayout {
-            anchors.fill: parent
-            anchors.leftMargin: 20
-            anchors.rightMargin: 20
-
-            Rectangle {
-                Layout.preferredWidth: 30
-                Layout.preferredHeight: 30
-                radius: 9
-                color: Theme.accentSurface
-
-                EchoIcon {
-                    anchors.centerIn: parent
-                    source: "qrc:/EchoDesktop/icons/tune.svg"
-                    size: 17
-                    color: Theme.accentSelectionText
-                }
-            }
-
-            ColumnLayout {
-                Layout.fillWidth: true
-                spacing: 1
-
-                Text {
-                    text: qsTr("Echo Settings")
-                    color: Theme.textPrimary
-                    font.pixelSize: 15
-                    font.bold: true
-                }
-
-                Text {
-                    text: qsTr("Appearance, language, and AI services")
-                    color: Theme.textSecondary
-                    font.pixelSize: Theme.fontMeta
-                }
-            }
-        }
-    }
-
-    footer: Rectangle {
-        implicitHeight: 58
-        color: Theme.chrome
-        radius: 14
-
-        Rectangle {
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.top: parent.top
-            height: 15
-            color: parent.color
-        }
-
-        Rectangle {
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.top: parent.top
-            height: 1
-            color: Theme.border
-        }
-
-        RowLayout {
-            anchors.fill: parent
-            anchors.leftMargin: 16
-            anchors.rightMargin: 16
-
-            Item { Layout.fillWidth: true }
-
-            EchoButton {
-                text: qsTr("Done")
-                onClicked: dialog.close()
-            }
-        }
+    footer: EchoDialogFooter {
+        EchoButton { text: qsTr("Done"); onClicked: dialog.close() }
     }
 
     contentItem: RowLayout {
@@ -142,267 +44,300 @@ Dialog {
 
         Rectangle {
             Layout.fillHeight: true
-            Layout.preferredWidth: 210
+            Layout.preferredWidth: 192
             color: Theme.panel
-
+            Rectangle {
+                anchors { top: parent.top; bottom: parent.bottom; right: parent.right }
+                width: 1
+                color: Theme.border
+            }
             ColumnLayout {
-                anchors.fill: parent
-                anchors.margins: 12
+                anchors { fill: parent; margins: 12 }
                 spacing: 4
-
                 Repeater {
                     model: dialog.sections
-
-                    delegate: Rectangle {
+                    delegate: ItemDelegate {
+                        id: tab
                         required property var modelData
                         required property int index
-
+                        objectName: "settings-" + modelData.key
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 58
-                        radius: 8
-                        color: dialog.selectedIndex === index
-                            ? Theme.accentSurface : sectionHover.hovered
-                                ? Theme.surfaceSubtle : Theme.transparent
-
-                        HoverHandler { id: sectionHover }
-
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: dialog.selectedIndex = index
+                        implicitHeight: 40
+                        highlighted: dialog.selectedIndex === index
+                        text: modelData.title
+                        onClicked: dialog.showSection(index)
+                        background: Rectangle {
+                            radius: Theme.controlRadius
+                            color: tab.highlighted ? Theme.accentSurface : tab.hovered ? Theme.surfaceSubtle : Theme.transparent
+                            border.color: tab.visualFocus ? Theme.focusRing : Theme.transparent
                         }
-
-                        RowLayout {
-                            anchors.fill: parent
-                            anchors.leftMargin: 12
-                            anchors.rightMargin: 10
+                        contentItem: RowLayout {
                             spacing: 10
-
                             EchoIcon {
-                                source: modelData.icon
-                                size: 18
-                                color: dialog.selectedIndex === index
-                                    ? Theme.accentSelectionText : Theme.textSecondary
+                                source: "qrc:/EchoDesktop/icons/" + tab.modelData.icon + ".svg"
+                                size: 16
+                                color: tab.highlighted ? Theme.accentSelectionText : Theme.textMuted
                             }
-
-                            ColumnLayout {
+                            Text {
                                 Layout.fillWidth: true
-                                spacing: 2
-
-                                Text {
-                                    text: modelData.title
-                                    color: dialog.selectedIndex === index
-                                        ? Theme.accentSelectionText : Theme.textPrimary
-                                    font.pixelSize: Theme.fontBody
-                                    font.bold: dialog.selectedIndex === index
-                                }
-
-                                Text {
-                                    Layout.fillWidth: true
-                                    text: modelData.subtitle
-                                    color: Theme.textSecondary
-                                    font.pixelSize: Theme.fontMeta
-                                    elide: Text.ElideRight
-                                }
+                                text: tab.text
+                                color: tab.highlighted ? Theme.accentSelectionText : Theme.textPrimary
+                                font.pixelSize: 13
+                                font.weight: tab.highlighted ? Font.DemiBold : Font.Medium
                             }
                         }
                     }
                 }
-
                 Item { Layout.fillHeight: true }
             }
         }
 
-        Rectangle {
-            Layout.fillWidth: true
+        ScrollView {
+            id: settingsPage
             Layout.fillHeight: true
-            color: Theme.panelRaised
+            Layout.fillWidth: true
+            clip: true
+            contentWidth: availableWidth
+            ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+            contentHeight: page.implicitHeight
+            ColumnLayout {
+                id: page
+                width: settingsPage.availableWidth
+                spacing: 0
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Layout.margins: 22
+                    spacing: 17
+                    Text {
+                        text: dialog.sections[dialog.selectedIndex].title
+                        color: Theme.textPrimary
+                        font.pixelSize: 21
+                        font.weight: Font.DemiBold
+                    }
+                    Loader {
+                        Layout.fillWidth: true
+                        sourceComponent: [generalPage, listeningPage, libraryPage, wavePage, analysisPage][dialog.selectedIndex]
+                        onLoaded: settingsPage.contentItem.contentY = 0
+                    }
+                }
+            }
+        }
+    }
 
-            StackLayout {
-                anchors.fill: parent
-                anchors.margins: 26
-                currentIndex: dialog.selectedIndex
+    Component {
+        id: generalPage
+        ColumnLayout {
+            spacing: 18
+            EchoSettingsRow {
+                Layout.fillWidth: true
+                title: qsTr("Appearance")
+                detail: qsTr("Choose how Echo looks on this device.")
+                EchoComboBox {
+                    Layout.preferredWidth: 174
+                    Accessible.name: qsTr("Appearance")
+                    model: [qsTr("System"), qsTr("Light"), qsTr("Dark")]
+                    selectionIndex: dialog.uiPrefs ? dialog.uiPrefs.mode : 0
+                    onActivated: index => dialog.uiPrefs.mode = index
+                }
+            }
+            EchoSettingsRow {
+                Layout.fillWidth: true
+                title: qsTr("Language")
+                detail: qsTr("The default follows your system language.")
+                EchoComboBox {
+                    Layout.preferredWidth: 174
+                    Accessible.name: qsTr("Language")
+                    model: [qsTr("System"), "中文", "English"]
+                    selectionIndex: dialog.uiPrefs ? ["system", "zh_CN", "en"].indexOf(dialog.uiPrefs.languageMode) : 0
+                    onActivated: index => dialog.uiPrefs.languageMode = ["system", "zh_CN", "en"][index]
+                }
+            }
+        }
+    }
 
-                Item {
-                    ColumnLayout {
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.top: parent.top
-                        spacing: 22
+    Component {
+        id: listeningPage
+        ColumnLayout {
+            spacing: 18
+            EchoSettingsRow {
+                Layout.fillWidth: true
+                title: qsTr("Default play order")
+                detail: qsTr("Used when you open Listening mode.")
+                EchoComboBox {
+                    objectName: "listeningOrderSetting"
+                    Layout.preferredWidth: 174
+                    Accessible.name: qsTr("Default play order")
+                    model: [qsTr("Newest first"), qsTr("Oldest first"), qsTr("Current order")]
+                    selectionIndex: dialog.uiPrefs ? ["newest", "oldest", "current"].indexOf(dialog.uiPrefs.listeningOrder) : 0
+                    onActivated: index => dialog.uiPrefs.listeningOrder = ["newest", "oldest", "current"][index]
+                }
+            }
+            EchoSettingsRow {
+                Layout.fillWidth: true
+                title: qsTr("Pause between sounds")
+                EchoComboBox {
+                    objectName: "listeningGapSetting"
+                    Layout.preferredWidth: 174
+                    Accessible.name: qsTr("Pause between sounds")
+                    model: [qsTr("Continuous"), qsTr("2 seconds"), qsTr("5 seconds")]
+                    selectionIndex: dialog.uiPrefs ? [0, 2000, 5000].indexOf(dialog.uiPrefs.listeningGap) : 1
+                    onActivated: index => dialog.uiPrefs.listeningGap = [0, 2000, 5000][index]
+                }
+            }
+            EchoSettingsRow {
+                Layout.fillWidth: true
+                title: qsTr("Playback volume")
+                detail: qsTr("Applies to playback and material audition in Echo.")
+                EchoParameterSlider {
+                    id: volumeSlider
+                    objectName: "playbackVolumeSetting"
+                    Layout.preferredWidth: 130
+                    from: 0; to: 100; stepSize: 1
+                    accessibleName: qsTr("Playback volume")
+                    value: dialog.uiPrefs ? dialog.uiPrefs.playbackVolume : 80
+                    valueWidth: 0
+                    onEdited: level => dialog.uiPrefs.playbackVolume = Math.round(level)
+                }
+                Text { text: qsTr("%1%").arg(Math.round(volumeSlider.value)); color: Theme.textSecondary; font.pixelSize: 12 }
+            }
+        }
+    }
 
-                        EchoSectionLabel {
-                            Layout.fillWidth: true
-                            text: qsTr("Appearance")
-                            hint: qsTr("Follow the system, or keep Echo light or dark.")
-                        }
+    Component {
+        id: libraryPage
+        ColumnLayout {
+            spacing: 18
+            EchoCheckBox {
+                objectName: "scanOnLaunchSetting"
+                Layout.fillWidth: true
+                text: qsTr("Scan watched folders on launch")
+                checked: dialog.uiPrefs && dialog.uiPrefs.scanOnLaunch
+                onToggled: dialog.uiPrefs.scanOnLaunch = checked
+            }
+            EchoSettingsRow {
+                Layout.fillWidth: true
+                title: qsTr("Watched folders")
+                detail: qsTr("Add folders, scan for new sounds, or reconnect missing files.")
+                EchoButton {
+                    ghost: true
+                    text: qsTr("Manage folders")
+                    onClicked: { dialog.close(); dialog.libraryRequested(); }
+                }
+            }
+            EchoSectionLabel { Layout.fillWidth: true; text: qsTr("Library catalog") }
+            EchoTextField { Layout.fillWidth: true; text: backend.catalogPath; readOnly: true; Accessible.name: qsTr("Library catalog") }
+            EchoSectionLabel { Layout.fillWidth: true; text: qsTr("Waveform cache") }
+            EchoTextField { Layout.fillWidth: true; text: backend.cacheRoot; readOnly: true; Accessible.name: qsTr("Waveform cache") }
+        }
+    }
 
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: 8
-
-                            Repeater {
-                                model: [
-                                    { key: 0, label: qsTr("System") },
-                                    { key: 1, label: qsTr("Light") },
-                                    { key: 2, label: qsTr("Dark") }
-                                ]
-
-                                delegate: EchoButton {
-                                    Layout.fillWidth: true
-                                    text: modelData.label
-                                    ghost: true
-                                    selected: dialog.uiPrefs !== null
-                                        && dialog.uiPrefs.mode === modelData.key
-                                    onClicked: dialog.uiPrefs.mode = modelData.key
-                                }
-                            }
-                        }
-
-                        Rectangle {
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: 1
-                            color: Theme.border
-                        }
-
-                        EchoSectionLabel {
-                            Layout.fillWidth: true
-                            text: qsTr("Language")
-                            hint: qsTr("The default follows your system language.")
-                        }
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: 8
-
-                            Repeater {
-                                model: [
-                                    { key: "system", label: qsTr("System") },
-                                    { key: "zh_CN", label: "中文" },
-                                    { key: "en", label: "English" }
-                                ]
-
-                                delegate: EchoButton {
-                                    Layout.fillWidth: true
-                                    text: modelData.label
-                                    ghost: true
-                                    selected: dialog.uiPrefs !== null
-                                        && dialog.uiPrefs.languageMode === modelData.key
-                                    onClicked: dialog.uiPrefs.languageMode = modelData.key
-                                }
-                            }
+    Component {
+        id: wavePage
+        ColumnLayout {
+            spacing: 13
+            EchoSectionLabel {
+                Layout.fillWidth: true
+                text: qsTr("Wave application path")
+                hint: qsTr("Echo discovers Wave automatically. Set a path to use a specific installation.")
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                EchoTextField {
+                    id: pathInput
+                    objectName: "wavePathSetting"
+                    Layout.fillWidth: true
+                    text: waveApp.environmentPath || waveApp.configuredPath
+                    placeholderText: qsTr("Automatic discovery")
+                    Accessible.name: qsTr("Wave application path")
+                    enabled: !waveApp.checking && !waveApp.environmentPath
+                    onAccepted: waveApp.setPath(text)
+                    Connections {
+                        target: waveApp
+                        function onChanged(): void {
+                            if (!waveApp.checking && !waveApp.errorText)
+                                pathInput.text = waveApp.environmentPath || waveApp.configuredPath;
                         }
                     }
                 }
+                EchoButton {
+                    ghost: true
+                    text: qsTr("Browse…")
+                    enabled: pathInput.enabled
+                    onClicked: wavePicker.open()
+                }
+                EchoButton {
+                    text: qsTr("Apply")
+                    enabled: pathInput.enabled && pathInput.text.trim() !== waveApp.configuredPath
+                    onClicked: waveApp.setPath(pathInput.text)
+                }
+            }
+            FileDialog {
+                id: wavePicker
+                title: qsTr("Choose Wave")
+                fileMode: FileDialog.OpenFile
+                onAccepted: waveApp.chooseFile(selectedFile)
+            }
+            Text {
+                Layout.fillWidth: true
+                visible: !!waveApp.environmentPath || !!waveApp.errorText
+                text: waveApp.errorText || qsTr("The launch environment specifies the Wave path.")
+                color: waveApp.errorText ? Theme.warningText : Theme.textSecondary
+                wrapMode: Text.WordWrap
+                font.pixelSize: 12
+            }
+            EchoSettingsRow {
+                Layout.fillWidth: true
+                title: qsTr("Editor")
+                detail: waveApp.checking ? qsTr("Checking local installations…") : waveApp.editorPath || qsTr("Wave was not found.")
+            }
+            EchoSettingsRow {
+                Layout.fillWidth: true
+                title: qsTr("Background rendering")
+                detail: waveApp.rendererPath ? (waveApp.rendererPath === waveApp.editorPath ? qsTr("Available in this installation") : waveApp.rendererPath)
+                    : waveApp.checking ? "" : qsTr("Requires a Wave version that supports listening renders.")
+            }
+            RowLayout {
+                EchoButton {
+                    text: qsTr("Use automatic discovery")
+                    ghost: true
+                    enabled: !!waveApp.configuredPath && !waveApp.checking && !waveApp.environmentPath
+                    onClicked: waveApp.setPath("")
+                }
+                EchoButton {
+                    text: qsTr("Check again")
+                    ghost: true
+                    enabled: !waveApp.checking
+                    onClicked: waveApp.refresh()
+                }
+            }
+        }
+    }
 
-                Item {
-                    ColumnLayout {
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.top: parent.top
-                        spacing: 18
-
-                        EchoSectionLabel {
-                            Layout.fillWidth: true
-                            text: qsTr("Infer Runtime")
-                            hint: qsTr("Echo submits audio understanding intents; Runtime schedules execution and records run history.")
-                        }
-
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            spacing: 7
-
-                            Text {
-                                text: qsTr("Runtime endpoint")
-                                color: Theme.textSecondary
-                                font.pixelSize: Theme.fontBody
-                            }
-
-                            EchoTextField {
-                                Layout.fillWidth: true
-                                text: dialog.inferencePrefs !== null
-                                    ? dialog.inferencePrefs.runtimeEndpoint : ""
-                                placeholderText: qsTr("Automatic (Infra Discovery)")
-                                onEditingFinished: {
-                                    if (dialog.inferencePrefs !== null) {
-                                        dialog.inferencePrefs.runtimeEndpoint = text
-                                    }
-                                }
-                            }
-                        }
-
-                        Rectangle {
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: routeDetails.implicitHeight + 28
-                            radius: 10
-                            color: Theme.surfaceSubtle
-                            border.color: Theme.border
-
-                            ColumnLayout {
-                                id: routeDetails
-                                anchors.left: parent.left
-                                anchors.right: parent.right
-                                anchors.verticalCenter: parent.verticalCenter
-                                anchors.leftMargin: 14
-                                anchors.rightMargin: 14
-                                spacing: 10
-
-                                Repeater {
-                                    model: [
-                                        { label: qsTr("Contract"), value: "infer-runtime.consumer-core@20260813.1 · infer-runtime.capability-catalog@20260813.1" },
-                                        { label: qsTr("Intents"), value: "audio.transcribe · audio.align · text.summarize · semantic.embed_text" },
-                                        { label: qsTr("Placement"), value: qsTr("Local only") },
-                                        { label: qsTr("Consumer credential"),
-                                          value: dialog.inferencePrefs !== null
-                                              && dialog.inferencePrefs.credentialAvailable
-                                              ? qsTr("Available") : qsTr("Missing") }
-                                    ]
-
-                                    delegate: RowLayout {
-                                        required property var modelData
-                                        Layout.fillWidth: true
-
-                                        Text {
-                                            text: modelData.label
-                                            color: Theme.textSecondary
-                                            font.pixelSize: Theme.fontBody
-                                        }
-
-                                        Item { Layout.fillWidth: true }
-
-                                        Text {
-                                            Layout.maximumWidth: routeDetails.width * 0.65
-                                            text: modelData.value
-                                            color: Theme.textPrimary
-                                            font.pixelSize: Theme.fontBody
-                                            elide: Text.ElideMiddle
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: 8
-
-                            Rectangle {
-                                Layout.preferredWidth: 8
-                                Layout.preferredHeight: 8
-                                radius: 4
-                                color: dialog.inferencePrefs !== null
-                                    && dialog.inferencePrefs.credentialAvailable
-                                    ? Theme.accent : Theme.textDisabled
-                            }
-
-                            Text {
-                                Layout.fillWidth: true
-                                text: qsTr("The consumer credential is kept in Echo's private store and is never stored in settings. Endpoint changes take effect after restarting Echo.")
-                                color: Theme.textSecondary
-                                font.pixelSize: Theme.fontBody
-                                wrapMode: Text.WordWrap
-                            }
-                        }
-                    }
+    Component {
+        id: analysisPage
+        ColumnLayout {
+            spacing: 15
+            EchoSectionLabel {
+                Layout.fillWidth: true
+                text: qsTr("Infer Runtime")
+                hint: qsTr("Used for transcription and sound recognition.")
+            }
+            EchoTextField {
+                id: endpoint
+                Layout.fillWidth: true
+                text: dialog.inferencePrefs ? dialog.inferencePrefs.runtimeEndpoint : ""
+                placeholderText: qsTr("Automatic (Infra Discovery)")
+                Accessible.name: qsTr("Runtime endpoint")
+                onEditingFinished: if (dialog.inferencePrefs) dialog.inferencePrefs.runtimeEndpoint = text
+            }
+            EchoSettingsRow {
+                Layout.fillWidth: true
+                title: qsTr("Consumer credential")
+                detail: qsTr("Endpoint changes take effect after restarting Echo.")
+                Text {
+                    text: dialog.inferencePrefs && dialog.inferencePrefs.credentialAvailable ? qsTr("Available") : qsTr("Missing")
+                    color: Theme.textSecondary
+                    font.pixelSize: 12
                 }
             }
         }

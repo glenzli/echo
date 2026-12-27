@@ -2,6 +2,11 @@
 
 ## Wave library boundary
 
+`LibraryImport.qml` classifies files from a single picker. Ordinary audio uses
+stream inspection and owned-media intake. Saved Wave projects use the Wave renderer
+and appear in the same Library or Materials collection when their audio is ready.
+A Wave project whose first render failed is available from the import status action.
+
 The main library shell opens Wave for selected recordings, a set of sources or a
 saved assembly revision through `WaveLibraryController`. The Rust private editor
 owner copies the exact selected source bytes, saved processing and disclosure into
@@ -18,9 +23,9 @@ opens the Echo Library database.
 
 `wave_editing_copies` records each verified private copy beside the library's
 relationship ledger. The return workflow resolves the chosen copy's immutable
-source selection at admission. Reopening the copy uses the stored relative path
-under `wave-handoffs`. Both capability discovery and project preparation run off
-the GUI thread.
+source selection at admission. The relative path under `wave-handoffs` lets Echo
+identify projects it prepared. Capability discovery and project preparation run
+off the GUI thread.
 
 `WaveListeningController` captures a saved project and requests Wave's
 `--editor-stdio --render-listening` capability off the GUI thread. Wave uses its
@@ -29,7 +34,17 @@ attempts, content-addressed audio intake and default edition selection in
 `wave_listening`. Publication verifies the requested attempt and audio identity
 in the same transaction as media admission. Existing auditions keep their
 captured media when the default edition changes. A failed or interrupted render
-can be retried from **Wave listening versions**.
+can be retried from the sound's **Listening versions**. That dialog also selects
+the default edition and can finish a project-backed sound as audio.
+
+`WaveApplication` owns the executable preference and capability probe. Editing,
+background rendering, and Settings use the same discovery order. Wave defaults
+to local discovery. A manually selected app or executable is persisted after
+successful validation. `ECHO_WAVE_BINARY` remains an explicit launch override.
+
+`EchoDialog` and `EchoDialogFooter` provide tokenized headers, overlays, and
+content-sized actions for Library dialogs. `EchoSettingsDialog` uses those controls
+and exposes appearance, listening defaults, launch scanning, Wave and Infer Runtime.
 
 The isolated Qt integration check exercised the normal selected-recording route and
 native `WaveLibraryController` against a test Library and an actual Wave mixdown
