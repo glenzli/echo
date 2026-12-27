@@ -34,6 +34,9 @@ class DesktopBackend : public QObject {
     bool independentEditing() const {
         return session_->session_is_independent();
     }
+    rust::Box<echo::desktop::PassageLibrary> passageLibrary() const {
+        return session_->session_passage_library();
+    }
     // Private-session stdio adapter; intentionally not exposed to QML.
     QByteArray editorToolRequest(const QByteArray& request) const;
     QByteArray editorToolFinish(

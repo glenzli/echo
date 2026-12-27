@@ -1203,17 +1203,6 @@ QtObject {
         return false;
     }
 
-    function setSegmentGain(index: int, centibels: int): void {
-        if (index < 0 || index >= editSegments.length)
-            return;
-        const next = copyEditSegments(editSegments, trimStartMillis, trimEndMillis);
-        const segment = cloneEditSegment(next[index]);
-        segment.gainCentibels = Math.round(clamp(centibels, -2400, 1200));
-        next[index] = segment;
-        editSegments = next;
-        pushCurrent();
-    }
-
     function setSegmentEnvelope(index: int, centibels: int, fadeInMillis: int, fadeOutMillis: int, fadeInCurve: int, fadeOutCurve: int): bool {
         if (index < 0 || index >= editSegments.length)
             return false;
@@ -1838,11 +1827,6 @@ QtObject {
 
     function setReverbCharacter(character: int): void {
         reverbCharacter = Math.round(clamp(character, 0, 3));
-        pushCurrent();
-    }
-
-    function setReverbEnabled(enabled: bool): void {
-        reverbEnabled = enabled;
         pushCurrent();
     }
 

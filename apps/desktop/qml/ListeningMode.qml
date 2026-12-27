@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import EchoDesktop
+import "Timecode.js" as Timecode
 
 Popup {
     id: mode
@@ -9,16 +10,54 @@ Popup {
 
     required property var transport
     required property var catalogBackend
+    property var passageStore: null
     property string collectionName: ""
+    property int unavailablePassages: 0
+    property real savedQueueId: 0
+    property var openingPosition: null
+    property var lastSavedPosition: null
+    property bool saveFailed: false
     readonly property alias session: listening
 
     function present(sounds: var, collection: string, scope: string, includeGenerated: bool): void {
         listening.reset();
+        listening.originalPassages = false;
+        unavailablePassages = 0;
+        savedQueueId = 0;
         listening.candidates = Array.from(sounds);
         listening.scope = scope;
         listening.includeGenerated = scope !== "originals" && includeGenerated;
         collectionName = collection;
         open();
+    }
+
+    function presentPassages(sounds: var, name: string, excluded: int, gapMillis: int, queueId: real, resume: var): void {
+        listening.reset();
+        listening.originalPassages = true;
+        listening.order = "current";
+        listening.gapMillis = gapMillis;
+        listening.candidates = sounds;
+        listening.scope = "originals";
+        listening.includeGenerated = false;
+        unavailablePassages = excluded;
+        savedQueueId = queueId;
+        openingPosition = resume;
+        lastSavedPosition = null;
+        saveFailed = false;
+        collectionName = name;
+        open();
+    }
+
+    function savePosition(): void {
+        if (!savedQueueId || !passageStore || !listening.startedClip)
+            return;
+        const point = listening.passageCheckpoint();
+        if (!point || (point.bookmarkId === lastSavedPosition?.bookmarkId
+                && point.sourceMillis === lastSavedPosition?.sourceMillis))
+            return;
+        saveFailed = !passageStore.checkpoint(savedQueueId, point.bookmarkId, point.sourceMillis);
+        if (!saveFailed)
+            lastSavedPosition = point;
     }
 
     parent: Overlay.overlay
@@ -28,13 +67,47 @@ Popup {
     modal: true
     focus: true
     closePolicy: Popup.CloseOnEscape
-    onOpened: body.forceActiveFocus()
+    onOpened: {
+        body.forceActiveFocus();
+        if (listening.originalPassages) {
+            listening.startFrom(openingPosition?.bookmarkId ?? 0, openingPosition?.sourceMillis ?? 0);
+            if (listening.phase === "clip")
+                savePosition();
+        }
+    }
     onClosed: {
+        savePosition();
+        savedQueueId = 0;
         listening.reset();
         listening.candidates = [];
     }
 
     background: Rectangle { color: Theme.window }
+
+    Timer {
+        interval: 5000
+        repeat: true
+        running: mode.opened && mode.savedQueueId > 0 && listening.phase !== "ended"
+        onTriggered: mode.savePosition()
+    }
+    Connections {
+        target: listening
+        function onPhaseChanged(): void {
+            if (["ended", "gap-paused", "unavailable", "interrupted"].includes(listening.phase))
+                mode.savePosition();
+        }
+    }
+    Connections {
+        target: mode.transport
+        function onStateChanged(): void {
+            if (listening.phase === "clip" && mode.transport.active && !mode.transport.playing)
+                mode.savePosition();
+        }
+    }
+    Connections {
+        target: Qt.application
+        function onAboutToQuit(): void { mode.savePosition(); }
+    }
 
     contentItem: Item {
         id: body
@@ -145,6 +218,7 @@ Popup {
                     }
                     case "gap": return qsTr("Between sounds");
                     case "gap-paused": return qsTr("Paused between sounds");
+                    case "clip": return listening.originalPassages && !listening.playing ? qsTr("Paused") : "";
                     case "unavailable": return listening.transport.errorText || qsTr("This sound could not be played.");
                     case "interrupted": return qsTr("Playback interrupted");
                     default: return "";
@@ -157,14 +231,59 @@ Popup {
                 visible: !!listening.current && listening.phase !== "ended"
                 from: listening.current ? Number(listening.current.trimStartMillis || 0) : 0
                 to: listening.current ? Number(listening.current.trimEndMillis || listening.current.durationMillis) : 1
-                value: listening.phase === "gap" || listening.phase === "gap-paused" ? to : listening.position
-                Accessible.name: qsTr("Current sound progress")
+                value: listening.phase === "gap" || listening.phase === "gap-paused"
+                    || (["unavailable", "interrupted"].includes(listening.phase) && listening.retryIndex !== listening.index)
+                    ? to : listening.position
+                Accessible.name: listening.originalPassages ? qsTr("Current passage progress") : qsTr("Current sound progress")
             }
 
             Text {
                 Layout.alignment: Qt.AlignHCenter
-                visible: listening.skipped.length > 0
-                text: qsTr("%1 sounds skipped").arg(listening.skipped.length)
+                visible: listening.originalPassages && !!listening.current && listening.phase !== "ended"
+                text: visible ? qsTr("Original · %1 to %2").arg(Timecode.format(listening.current.trimStartMillis))
+                    .arg(Timecode.format(listening.current.trimEndMillis)) : ""
+                color: Theme.textSecondary
+                font.pixelSize: Theme.fontMeta
+            }
+
+            Text {
+                Layout.alignment: Qt.AlignHCenter
+                visible: listening.originalPassages && ["clip", "unavailable", "interrupted"].includes(listening.phase)
+                text: {
+                    if (!visible)
+                        return "";
+                    if (listening.phase === "clip")
+                        return qsTr("Position · %1").arg(Timecode.format(listening.position));
+                    const retry = listening.queue[listening.retryIndex];
+                    const point = listening.passageCheckpoint();
+                    return retry && point ? qsTr("Resume %1 at %2").arg(retry.soundCaption)
+                        .arg(Timecode.format(point.sourceMillis)) : "";
+                }
+                textFormat: Text.PlainText
+                color: Theme.textPrimary
+                font.pixelSize: Theme.fontMeta
+            }
+
+            Text {
+                Layout.fillWidth: true
+                visible: listening.originalPassages && (mode.saveFailed || !!mode.openingPosition?.skippedSavedPassage)
+                text: mode.saveFailed ? qsTr("Echo couldn’t save this queue position.")
+                    : qsTr("The saved passage is unavailable. Continuing with the next available passage.")
+                color: Theme.warningText
+                wrapMode: Text.WordWrap
+                horizontalAlignment: Text.AlignHCenter
+            }
+
+            Text {
+                Layout.alignment: Qt.AlignHCenter
+                visible: listening.skipped.length + mode.unavailablePassages > 0
+                text: listening.originalPassages
+                    ? listening.lastSkippedPassage
+                        ? qsTr("%1 passages skipped · Last skip: %2").arg(listening.skipped.length + mode.unavailablePassages)
+                            .arg(listening.lastSkippedPassage)
+                        : qsTr("%1 passages skipped").arg(listening.skipped.length + mode.unavailablePassages)
+                    : qsTr("%1 sounds skipped").arg(listening.skipped.length)
+                textFormat: Text.PlainText
                 color: Theme.textSecondary
                 Accessible.role: Accessible.StaticText
                 Accessible.name: text
@@ -178,7 +297,7 @@ Popup {
                 text: {
                     const place = qsTr("%1 of %2").arg(listening.index + 1).arg(listening.queue.length);
                     const sound = listening.current;
-                    if (!sound || listening.phase === "ended")
+                    if (listening.originalPassages || !sound || listening.phase === "ended")
                         return place;
                     const recorded = sound.recordedAtMillis > 0;
                     const millis = recorded ? sound.recordedAtMillis : sound.importedAtMillis;
@@ -197,7 +316,7 @@ Popup {
                     visible: listening.index >= 0
                     enabled: listening.previousIndex >= 0
                     ghost: true
-                    text: qsTr("Previous sound")
+                    text: listening.originalPassages ? qsTr("Previous passage") : qsTr("Previous sound")
                     onClicked: listening.previous()
                 }
                 EchoButton {
@@ -205,14 +324,15 @@ Popup {
                     enabled: listening.phase !== "ready" || listening.eligible.length > 0
                     text: listening.phase === "ready" ? qsTr("Start listening")
                         : listening.playing ? qsTr("Pause")
-                        : listening.phase === "ended" ? qsTr("Play again") : qsTr("Play")
+                        : listening.phase === "ended" ? qsTr("Play again")
+                        : listening.originalPassages ? qsTr("Resume") : qsTr("Play")
                     onClicked: listening.toggle()
                 }
                 EchoButton {
                     visible: listening.index >= 0
                     enabled: listening.index + 1 < listening.queue.length
                     ghost: true
-                    text: qsTr("Next sound")
+                    text: listening.originalPassages ? qsTr("Next passage") : qsTr("Next sound")
                     onClicked: listening.next()
                 }
             }

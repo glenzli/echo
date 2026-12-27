@@ -3,6 +3,7 @@
 //! position timer (main thread) observes end-of-stream and drives UI state.
 
 #include "playback_controller.hpp"
+#include "echo-desktop-bridge/src/lib.rs.h"
 #include "echo/audio/assembly_playback.hpp"
 #include "noise_profile_projection.hpp"
 
@@ -49,6 +50,25 @@ PlaybackController::~PlaybackController() {
 
 void PlaybackController::play(const QString& path) {
     startSession(path, {});
+}
+
+void PlaybackController::playPassage(
+    const QString& path,
+    qint64 startMillis,
+    qint64 endMillis,
+    const QString& fileStamp
+) {
+    if (startMillis < 0 || endMillis <= startMillis
+        || !echo::desktop::passage_file_matches(path.toStdString(), fileStamp.toStdString())) {
+        source_failed_ = true;
+        error_text_ = tr("The original recording is no longer available for this passage.");
+        emit stateChanged();
+        return;
+    }
+    echo::audio::PlaybackAdjustment adjustment;
+    adjustment.trim_start_millis = static_cast<std::uint64_t>(startMillis);
+    adjustment.trim_end_millis = static_cast<std::uint64_t>(endMillis);
+    startSession(path, adjustment);
 }
 
 void PlaybackController::playNoiseResidue(
@@ -497,6 +517,8 @@ bool PlaybackController::startStream(std::shared_ptr<echo::audio::PlaybackStream
 }
 
 void PlaybackController::publishSession(std::shared_ptr<echo::audio::PlaybackStream> session) {
+    if (current_session_ && !ended_)
+        emit playbackFinalPosition(sessionId(), position());
     current_session_ = session;
     if (callback_sessions_.publish(std::move(session)))
         session_cleanup_timer_.stop();

@@ -17,6 +17,7 @@ Item {
     signal approveRequested(string proposalId)
     signal dismissRequested(string proposalId)
     signal revealRequested(string assetId)
+    signal bookmarkRequested(string assetId, var passage)
 
     onVisibleChanged: {
         if (visible && controller.allowed && controller.models.length === 0 && !controller.busy)
@@ -296,6 +297,7 @@ Item {
                         passage: modelData
                         transport: panel.transport
                         onRecordingRequested: panel.revealRequested(modelData.assetId)
+                        onBookmarkRequested: passage => panel.bookmarkRequested(modelData.assetId, passage)
                     }
                 }
 

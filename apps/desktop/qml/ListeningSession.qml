@@ -13,6 +13,7 @@ Item {
     property bool includeGenerated: false
     property string order: "newest"
     property int gapMillis: 2000
+    property bool originalPassages: false
 
     readonly property var available: candidates.filter(sound => {
         const end = Math.min(Number(sound.durationMillis), Number(sound.trimEndMillis) || Number(sound.durationMillis));
@@ -47,6 +48,9 @@ Item {
     property real retryPosition: 0
     property real lastPosition: 0
     property var skipped: []
+    property int completedClips: 0
+    property bool startedClip: false
+    property string lastSkippedPassage: ""
 
     visible: false
 
@@ -61,9 +65,16 @@ Item {
         pendingIndex = -1;
         retryIndex = -1;
         skipped = [];
+        completedClips = 0;
+        startedClip = false;
+        lastSkippedPassage = "";
     }
 
     function start(): void {
+        startFrom(0, 0);
+    }
+
+    function startFrom(bookmarkId: real, sourceMillis: real): void {
         const ordered = eligible.slice();
         if (ordered.length === 0)
             return;
@@ -73,10 +84,11 @@ Item {
             ordered.sort((left, right) => direction * (moment(left) - moment(right)));
         }
         queue = ordered;
+        const bookmarked = bookmarkId > 0 ? queue.findIndex(sound => sound.bookmarkId === bookmarkId) : -1;
         // The listening mode takes over the app's existing transport only
         // when the user starts a pass.
         transport.stop();
-        startAt(0, 0);
+        startAt(Math.max(0, bookmarked), bookmarked >= 0 ? sourceMillis : 0);
     }
 
     function startAt(next: int, resumeMillis: real): void {
@@ -91,14 +103,20 @@ Item {
         index = next;
         retryIndex = next;
         retryPosition = resumeMillis;
-        lastPosition = Math.max(Number(current.trimStartMillis || 0), resumeMillis);
+        const start = Number(current.trimStartMillis || 0);
+        const end = Number(current.trimEndMillis || current.durationMillis);
+        lastPosition = Math.max(start, Math.min(resumeMillis, end - 1));
         const previous = transport.sessionId;
-        source.play();
+        if (originalPassages)
+            transport.playPassage(current.path, lastPosition, end, current.fileStamp);
+        else
+            source.play();
         if (transport.active && transport.sessionId !== previous) {
             streamId = transport.sessionId;
+            startedClip = true;
             phase = "clip";
-            if (resumeMillis > Number(current.trimStartMillis || 0))
-                transport.seek(Math.min(resumeMillis, Number(current.trimEndMillis || current.durationMillis) - 1));
+            if (!originalPassages && lastPosition > start)
+                transport.seek(lastPosition);
             if (skipped.includes(index))
                 skipped = skipped.filter(value => value !== index);
         } else if (transport.sourceFailed) {
@@ -124,7 +142,30 @@ Item {
     function skipCurrent(): void {
         if (!skipped.includes(index))
             skipped = skipped.concat([index]);
+        if (originalPassages)
+            lastSkippedPassage = current.soundCaption;
         startGap(index + 1, 0);
+    }
+
+    function passageCheckpoint(): var {
+        if (phase === "ended")
+            return completedClips > 0 ? {bookmarkId: 0, sourceMillis: 0} : null;
+        let target;
+        let at;
+        if (phase === "clip" && transport.sessionId === streamId) {
+            target = current;
+            at = transport.position;
+        } else if (phase === "gap" || phase === "gap-paused") {
+            target = queue[pendingIndex];
+            at = target?.trimStartMillis;
+        } else if (phase === "unavailable" || phase === "interrupted") {
+            target = queue[retryIndex];
+            at = retryPosition;
+        }
+        return target?.bookmarkId ? {
+            bookmarkId: target.bookmarkId,
+            sourceMillis: Math.max(target.trimStartMillis, Math.min(at, target.trimEndMillis - 1))
+        } : null;
     }
 
     function previous(): void {
@@ -148,6 +189,9 @@ Item {
             startGap(pendingIndex, gapRemaining);
         } else if (phase === "ended") {
             skipped = [];
+            completedClips = 0;
+            startedClip = false;
+            lastSkippedPassage = "";
             startAt(0, 0);
         } else if (retryIndex >= 0) {
             startAt(retryIndex, retryPosition);
@@ -164,7 +208,7 @@ Item {
         asset: session.current
         catalogBackend: session.catalogBackend
         playbackController: session.transport
-        active: session.phase === "clip" && session.transport.sessionId === session.streamId
+        active: !session.originalPassages && session.phase === "clip" && session.transport.sessionId === session.streamId
         loadedPath: session.current ? session.current.path : ""
         playbackStartMillis: session.current ? Number(session.current.trimStartMillis || 0) : 0
         playbackEndMillis: session.current ? Number(session.current.trimEndMillis || session.current.durationMillis) : 0
@@ -178,9 +222,15 @@ Item {
     Connections {
         target: session.transport
 
+        function onPlaybackFinalPosition(id, sourceMillis): void {
+            if (session.phase === "clip" && id === session.streamId)
+                session.lastPosition = sourceMillis;
+        }
+
         function onPlaybackFinished(id): void {
             if (session.phase !== "clip" || id !== session.streamId)
                 return;
+            session.completedClips += 1;
             session.startGap(session.index + 1, session.gapMillis);
         }
 

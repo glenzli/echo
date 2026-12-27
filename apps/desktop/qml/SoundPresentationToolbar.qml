@@ -31,6 +31,7 @@ ToolBar {
     signal processingHistoryRequested
     signal batchExportRequested
     signal listeningRequested
+    signal passageBookmarksRequested
     required property bool listeningAvailable
 
     implicitHeight: 46
@@ -127,6 +128,16 @@ ToolBar {
 
         Item {
             Layout.fillWidth: true
+        }
+
+        EchoIconButton {
+            objectName: "openPassageBookmarks"
+            source: "qrc:/EchoDesktop/icons/marker.svg"
+            toolTipText: qsTr("Passage bookmarks")
+            accessibleName: toolTipText
+            buttonSize: 32
+            iconSize: 17
+            onClicked: toolbar.passageBookmarksRequested()
         }
 
         EchoIconButton {

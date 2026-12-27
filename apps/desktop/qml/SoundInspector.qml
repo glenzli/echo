@@ -31,6 +31,7 @@ Rectangle {
     signal retryAnalysisRequested(var asset)
     signal relatedSoundsRequested(string id)
     signal listeningVersionsRequested(var asset)
+    signal passageBookmarkRequested(var asset, real at, string label)
 
     color: Theme.panelRaised
 
@@ -428,6 +429,16 @@ Rectangle {
                     onClicked: inspector.listeningVersionsRequested(inspector.asset)
                 }
                 EchoButton {
+                    objectName: "bookmarkOriginalRecording"
+                    Layout.leftMargin: 16
+                    visible: inspector.hasAsset && !inspector.isAssemblyMemory
+                        && !inspector.asset.waveProjectId && inspector.asset.durationMillis > 0
+                    text: qsTr("Bookmark a range")
+                    ghost: true
+                    onClicked: inspector.passageBookmarkRequested(inspector.asset, inspector.ownsPlayback ? player.position : 0,
+                                                                  SoundSemantics.sourceTitle(inspector.asset))
+                }
+                EchoButton {
                     objectName: "showRelatedSounds"
                     Layout.leftMargin: 16
                     visible: inspector.hasAsset
@@ -446,6 +457,7 @@ Rectangle {
                         passages: inspector.searchPassages
                         transport: player
                         formatPosition: millis => inspector.formatPosition(millis)
+                        savePassage: passage => inspector.passageBookmarkRequested(inspector.asset, passage.startMillis, passage.text)
                     }
                 }
 

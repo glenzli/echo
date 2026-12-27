@@ -10,6 +10,7 @@ Item {
         id: fakePlayer
         signal stateChanged()
         signal playbackFinished(double sessionId)
+        signal playbackFinalPosition(double sessionId, int sourceMillis)
         property double sessionId: 0
         property int serial: 0
         property bool active: false
@@ -20,6 +21,12 @@ Item {
         property real failedPosition: 0
         property string path: ""
         property int trimStart: 0
+        property var passage: null
+
+        function playPassage(file, start, end, stamp) {
+            passage = [file, start, end, stamp];
+            playAdjusted(file, start);
+        }
 
         function playAdjusted(file, start) {
             path = file;
@@ -73,10 +80,21 @@ Item {
         }
     }
 
+    QtObject {
+        id: fakeStore
+        property var saved: []
+        readonly property var latest: saved[saved.length - 1]
+        function checkpoint(queue, bookmark, position) {
+            saved = [...saved, [queue, bookmark, position]];
+            return true;
+        }
+    }
+
     ListeningMode {
         id: mode
         transport: fakePlayer
         catalogBackend: null
+        passageStore: fakeStore
     }
 
     TestCase {
@@ -107,6 +125,7 @@ Item {
             mode.close();
             tryCompare(mode, "opened", false);
             fakePlayer.stop();
+            fakeStore.saved = [];
         }
 
         function test_space_starts_from_default_focus() {
@@ -119,6 +138,60 @@ Item {
             compare(mode.session.current.id, "first");
         }
 
+        function test_bookmarks_use_saved_order_and_native_ranges() {
+            const later = Object.assign(sound("later", 2300, 4000, "present", false), {
+                trimStartMillis: 35, trimEndMillis: 87, fileStamp: "later-stamp"
+            });
+            const earlier = Object.assign(sound("earlier", 1500, 4000, "present", false), {
+                trimStartMillis: 17, trimEndMillis: 99, fileStamp: "earlier-stamp"
+            });
+            mode.presentPassages([later, earlier], "Saved queue", 1, 0, 0, null);
+            tryCompare(mode.session, "phase", "clip");
+            compare(mode.unavailablePassages, 1);
+            compare(fakePlayer.passage, ["/test/later.wav", 35, 87, "later-stamp"]);
+            fakePlayer.finish();
+            tryCompare(mode.session, "index", 1);
+            compare(fakePlayer.passage, ["/test/earlier.wav", 17, 99, "earlier-stamp"]);
+            fakePlayer.finish();
+            compare(mode.session.phase, "ended");
+        }
+
+        function test_saved_queue_resumes_by_bookmark_and_survives_transport_takeover() {
+            const a = Object.assign(sound("same", 1000, 5000, "present", false), {bookmarkId: 3, fileStamp: "test"});
+            const b = Object.assign({}, a, {bookmarkId: 5});
+            mode.presentPassages([a, b], "Saved queue", 0, 0, 12, {bookmarkId: 5, sourceMillis: 62});
+            tryCompare(mode.session, "phase", "clip");
+            compare(mode.session.index, 1);
+            compare(fakePlayer.passage, ["/test/same.wav", 62, 190, "test"]);
+            fakePlayer.seek(71);
+            keyClick(Qt.Key_Space);
+            compare(fakeStore.latest, [12, 5, 71]);
+            keyClick(Qt.Key_Space);
+            fakePlayer.seek(95);
+            const priorStream = fakePlayer.sessionId;
+            fakePlayer.playbackFinalPosition(priorStream, 98);
+            fakePlayer.playAdjusted("/other.wav", 0);
+            compare(mode.session.phase, "interrupted");
+            compare(fakeStore.latest, [12, 5, 98]);
+            fakePlayer.playbackFinished(priorStream);
+            compare(mode.session.phase, "interrupted");
+            keyClick(Qt.Key_Space);
+            compare(fakePlayer.passage, ["/test/same.wav", 98, 190, "test"]);
+            fakePlayer.finish();
+            compare(fakeStore.latest, [12, 0, 0]);
+        }
+
+        function test_closing_in_gap_saves_the_next_bookmark() {
+            const a = Object.assign(sound("first", 1000, 5000, "present", false), {bookmarkId: 4, fileStamp: "a"});
+            const b = Object.assign(sound("later", 2000, 5000, "present", false), {bookmarkId: 6, fileStamp: "b"});
+            mode.presentPassages([a, b], "Saved queue", 0, 1000, 18, null);
+            tryCompare(mode.session, "phase", "clip");
+            fakePlayer.finish();
+            compare(mode.session.phase, "gap");
+            mode.close();
+            tryCompare(mode, "opened", false);
+            compare(fakeStore.latest, [18, 6, 10]);
+        }
         function test_chronological_snapshot() {
             const first = sound("first", 1000, 4000, "present", false);
             const middle = sound("middle", 0, 2000, "present", false);

@@ -172,6 +172,8 @@ qt_add_executable(
     src/semantic_search_controller.hpp
     src/library_lookup_controller.cpp
     src/library_lookup_controller.hpp
+    src/passage_library_controller.cpp
+    src/passage_library_controller.hpp
     src/library_search_assistant_controller.cpp
     src/library_search_assistant_controller.hpp
     src/library_codex_controller.cpp
@@ -287,6 +289,8 @@ qt_add_qml_module(
         qml/ListeningProgressTracker.qml
         qml/ListeningSession.qml
         qml/ListeningMode.qml
+        qml/PassageBookmarkDialog.qml
+        qml/PassageQueuesDialog.qml
         qml/MainTitleBar.qml
         qml/LibraryImport.qml
         qml/ListeningVersionsDialog.qml
@@ -402,7 +406,6 @@ qt_add_qml_module(
         icons/mic.svg
         icons/folder.svg
         icons/review-grid.svg
-        icons/filmstrip.svg
         icons/tape.svg
         icons/assembly.svg
         icons/filter.svg

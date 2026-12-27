@@ -18,6 +18,7 @@
 #include "library_search_assistant_controller.hpp"
 #include "loudness_analysis_controller.hpp"
 #include "noise_profile_controller.hpp"
+#include "passage_library_controller.hpp"
 #include "playback_controller.hpp"
 #include "render_export_controller.hpp"
 #include "rendered_spectral_working_copy_controller.hpp"
@@ -118,6 +119,13 @@ int main(int argc, char* argv[]) {
                                              : echo::desktop::open_session(catalog, cache_root);
 
         DesktopBackend backend(std::move(session));
+        PassageLibraryController passage_library(backend.passageLibrary());
+        QObject::connect(
+            &passage_library,
+            &PassageLibraryController::originalRelocated,
+            &backend,
+            &DesktopBackend::refresh
+        );
         WaveCollectionController wave_collection(QString::fromStdString(catalog));
         QObject::connect(
             &wave_collection,
@@ -334,6 +342,10 @@ int main(int argc, char* argv[]) {
             &semantic_search
         );
         engine.rootContext()->setContextProperty(QStringLiteral("libraryLookup"), &library_lookup);
+        engine.rootContext()->setContextProperty(
+            QStringLiteral("passageLibrary"),
+            &passage_library
+        );
         engine.rootContext()->setContextProperty(QStringLiteral("libraryCodex"), &library_codex);
         engine.rootContext()->setContextProperty(
             QStringLiteral("libraryAssistant"),

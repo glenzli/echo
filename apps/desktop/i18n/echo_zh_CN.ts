@@ -3095,6 +3095,34 @@
     <context>
         <name>ListeningMode</name>
         <message>
+            <source>Paused</source>
+            <translation>已暂停</translation>
+        </message>
+        <message>
+            <source>Position · %1</source>
+            <translation>原录音位置 · %1</translation>
+        </message>
+        <message>
+            <source>Resume %1 at %2</source>
+            <translation>将从「%1」的 %2 继续</translation>
+        </message>
+        <message>
+            <source>Echo couldn’t save this queue position.</source>
+            <translation>Echo 未能保存这个队列的续听位置。</translation>
+        </message>
+        <message>
+            <source>The saved passage is unavailable. Continuing with the next available passage.</source>
+            <translation>续听位置所在的片段不可用，正在从下一段可用片段继续。</translation>
+        </message>
+        <message>
+            <source>%1 passages skipped · Last skip: %2</source>
+            <translation>已跳过 %1 个片段 · 最近跳过「%2」</translation>
+        </message>
+        <message>
+            <source>Resume</source>
+            <translation>继续</translation>
+        </message>
+        <message>
             <source>%1 sounds skipped</source>
             <translation>已跳过 %1 段声音</translation>
         </message>
@@ -3213,6 +3241,26 @@
         <message>
             <source>Space  Play or pause    ·    ← / →  Previous or next    ·    Esc  Close</source>
             <translation>空格  播放或暂停    ·    ← / →  上一段或下一段    ·    Esc  退出</translation>
+        </message>
+        <message>
+            <source>%1 passages skipped</source>
+            <translation>已跳过 %1 个片段</translation>
+        </message>
+        <message>
+            <source>Current passage progress</source>
+            <translation>当前片段进度</translation>
+        </message>
+        <message>
+            <source>Original · %1 to %2</source>
+            <translation>原录音 · %1 至 %2</translation>
+        </message>
+        <message>
+            <source>Previous passage</source>
+            <translation>上一个片段</translation>
+        </message>
+        <message>
+            <source>Next passage</source>
+            <translation>下一个片段</translation>
         </message>
     </context>
     <context>
@@ -3852,6 +3900,10 @@
         <message>
             <source>The audio output device stopped playback.</source>
             <translation>音频输出设备已停止播放。</translation>
+        </message>
+        <message>
+            <source>The original recording is no longer available for this passage.</source>
+            <translation>此片段对应的原录音已不可用。</translation>
         </message>
     </context>
     <context>
@@ -6515,6 +6567,10 @@
             <source>Matching passages</source>
             <translation>命中的录音片段</translation>
         </message>
+        <message>
+            <source>Bookmark a range</source>
+            <translation>为时间段添加书签</translation>
+        </message>
     </context>
     <context>
         <name>SoundMultiSelectionToolbar</name>
@@ -6656,6 +6712,10 @@
             <source>Revisit home</source>
             <translation>重温首页</translation>
         </message>
+        <message>
+            <source>Passage bookmarks</source>
+            <translation>片段书签</translation>
+        </message>
     </context>
     <context>
         <name>SoundSearchPassages</name>
@@ -6673,6 +6733,10 @@
             <location filename="../qml/SoundSearchPassages.qml" line="69" />
             <source>Play original at %1</source>
             <translation>试听原录音 %1</translation>
+        </message>
+        <message>
+            <source>Bookmark passage</source>
+            <translation>收藏片段</translation>
         </message>
     </context>
     <context>
@@ -10251,4 +10315,284 @@ Text job: %4</source>
             <translation>所选路径无法打开兼容的 Wave。</translation>
         </message>
     </context>
+    <context>
+        <name>PassageBookmarkDialog</name>
+        <message>
+            <source>Save passage bookmark</source>
+            <translation>保存片段书签</translation>
+        </message>
+        <message>
+            <source>The original recording is no longer in this library.</source>
+            <translation>这段原录音已不在资料库中。</translation>
+        </message>
+        <message>
+            <source>Choose a range within the original recording.</source>
+            <translation>请选择原录音范围内的起止时间。</translation>
+        </message>
+        <message>
+            <source>Echo could not save this bookmark. Reopen the form and try again.</source>
+            <translation>Echo 未能保存书签，请重新打开保存窗口后再试。</translation>
+        </message>
+        <message>
+            <source>Cancel</source>
+            <translation>取消</translation>
+        </message>
+        <message>
+            <source>Save bookmark</source>
+            <translation>保存书签</translation>
+        </message>
+        <message>
+            <source>Original · %1</source>
+            <translation>原录音 · %1</translation>
+        </message>
+        <message>
+            <source>Review the suggested start and end on the original timeline before saving.</source>
+            <translation>保存前，请确认片段在原录音时间轴上的起止时间。</translation>
+        </message>
+        <message>
+            <source>Bookmark name</source>
+            <translation>书签名称</translation>
+        </message>
+        <message>
+            <source>Start</source>
+            <translation>开始</translation>
+        </message>
+        <message>
+            <source>End</source>
+            <translation>结束</translation>
+        </message>
+        <message>
+            <source>Original duration · %1</source>
+            <translation>原录音时长 · %1</translation>
+        </message>
+        <message>
+            <source>Listening queue</source>
+            <translation>聆听队列</translation>
+        </message>
+        <message>
+            <source>Save to bookmarks only</source>
+            <translation>只保存书签</translation>
+        </message>
+    </context>
+
+    <context>
+        <name>PassageQueuesDialog</name>
+        <message>
+            <source>The saved position was cleared. The queue will play from the beginning.</source>
+            <translation>续听位置已清除，队列将从头播放。</translation>
+        </message>
+        <message>
+            <source>Locate the saved passage’s original or start the queue from the beginning.</source>
+            <translation>请重新定位续听片段的原录音，或从头播放队列。</translation>
+        </message>
+        <message>
+            <source>Continue from %1 · %2</source>
+            <translation>续听位置 · %1 · %2</translation>
+        </message>
+        <message>
+            <source>Start from beginning</source>
+            <translation>从头播放</translation>
+        </message>
+        <message>
+            <source>Continue queue</source>
+            <translation>继续聆听</translation>
+        </message>
+        <message>
+            <source>Find a bookmark by name or recording</source>
+            <translation>按书签名称或录音查找</translation>
+        </message>
+        <message>
+            <source>No bookmarks match this search.</source>
+            <translation>没有匹配的书签。</translation>
+        </message>
+        <message>
+            <source>Passage bookmarks</source>
+            <translation>片段书签</translation>
+        </message>
+        <message>
+            <source>Original removed from library</source>
+            <translation>原录音已移出资料库</translation>
+        </message>
+        <message>
+            <source>Original file missing</source>
+            <translation>原录音文件缺失</translation>
+        </message>
+        <message>
+            <source>Original file contents changed</source>
+            <translation>原录音文件内容已变化</translation>
+        </message>
+        <message>
+            <source>Range outside the original</source>
+            <translation>片段超出原录音范围</translation>
+        </message>
+        <message>
+            <source>The selected file’s contents do not match the original recording.</source>
+            <translation>所选文件的内容与原录音不一致。</translation>
+        </message>
+        <message>
+            <source>Echo could not read the selected file.</source>
+            <translation>Echo 无法读取所选文件。</translation>
+        </message>
+        <message>
+            <source>Import the original recording again to restore this bookmark.</source>
+            <translation>重新导入原录音后，即可恢复此书签的回听。</translation>
+        </message>
+        <message>
+            <source>The original’s location changed. Review its current location and try again.</source>
+            <translation>原录音的位置已变化，请查看当前位置后再试。</translation>
+        </message>
+        <message>
+            <source>This bookmark or queue was removed.</source>
+            <translation>该书签或队列已被移除。</translation>
+        </message>
+        <message>
+            <source>Echo could not complete this bookmark or queue action.</source>
+            <translation>Echo 未能完成此书签或队列操作。</translation>
+        </message>
+        <message>
+            <source>No passages are currently available to play.</source>
+            <translation>当前没有可播放的片段。</translation>
+        </message>
+        <message>
+            <source>Original recording relinked.</source>
+            <translation>已重新关联原录音。</translation>
+        </message>
+        <message>
+            <source>Bookmark added to the listening queue.</source>
+            <translation>已将书签加入聆听队列。</translation>
+        </message>
+        <message>
+            <source>Locate original recording</source>
+            <translation>定位原录音</translation>
+        </message>
+        <message>
+            <source>Rename listening queue</source>
+            <translation>重命名聆听队列</translation>
+        </message>
+        <message>
+            <source>New listening queue</source>
+            <translation>新建聆听队列</translation>
+        </message>
+        <message>
+            <source>Queue name</source>
+            <translation>队列名称</translation>
+        </message>
+        <message>
+            <source>Cancel</source>
+            <translation>取消</translation>
+        </message>
+        <message>
+            <source>Save name</source>
+            <translation>保存名称</translation>
+        </message>
+        <message>
+            <source>Create queue</source>
+            <translation>创建队列</translation>
+        </message>
+        <message>
+            <source>Delete listening queue?</source>
+            <translation>删除聆听队列？</translation>
+        </message>
+        <message>
+            <source>Remove from queue?</source>
+            <translation>从队列移除此书签？</translation>
+        </message>
+        <message>
+            <source>Delete passage bookmark?</source>
+            <translation>删除片段书签？</translation>
+        </message>
+        <message>
+            <source>The saved bookmarks will remain in your library.</source>
+            <translation>队列中的书签仍会保留在资料库中。</translation>
+        </message>
+        <message>
+            <source>You can add this bookmark to the queue again later.</source>
+            <translation>之后可以再次将这个书签加入队列。</translation>
+        </message>
+        <message>
+            <source>This removes the bookmark from every queue that contains it. Your audio file stays in the library.</source>
+            <translation>此操作会从所有队列中移除此书签。原录音仍会保留在资料库中。</translation>
+        </message>
+        <message>
+            <source>Remove</source>
+            <translation>移除</translation>
+        </message>
+        <message>
+            <source>Delete</source>
+            <translation>删除</translation>
+        </message>
+        <message>
+            <source>Listening queue</source>
+            <translation>聆听队列</translation>
+        </message>
+        <message>
+            <source>All bookmarks</source>
+            <translation>全部书签</translation>
+        </message>
+        <message>
+            <source>New queue</source>
+            <translation>新建队列</translation>
+        </message>
+        <message>
+            <source>Rename</source>
+            <translation>重命名</translation>
+        </message>
+        <message>
+            <source>Delete queue</source>
+            <translation>删除队列</translation>
+        </message>
+        <message>
+            <source>Add bookmarks to this queue from All bookmarks.</source>
+            <translation>可在「全部书签」中为此队列添加书签。</translation>
+        </message>
+        <message>
+            <source>Save a passage from a recording or a search result to find it here.</source>
+            <translation>在录音详情或搜索结果中保存片段，即可在这里找到。</translation>
+        </message>
+        <message>
+            <source>Play passage</source>
+            <translation>播放片段</translation>
+        </message>
+        <message>
+            <source>Show recording</source>
+            <translation>查看录音</translation>
+        </message>
+        <message>
+            <source>Locate file…</source>
+            <translation>定位文件…</translation>
+        </message>
+        <message>
+            <source>Move up</source>
+            <translation>上移</translation>
+        </message>
+        <message>
+            <source>Move down</source>
+            <translation>下移</translation>
+        </message>
+        <message>
+            <source>Delete bookmark</source>
+            <translation>删除书签</translation>
+        </message>
+        <message>
+            <source>Queue to add to</source>
+            <translation>目标队列</translation>
+        </message>
+        <message>
+            <source>Add to queue</source>
+            <translation>加入队列</translation>
+        </message>
+        <message>
+            <source>Checking your library…</source>
+            <translation>正在检查资料库…</translation>
+        </message>
+        <message>
+            <source>Close</source>
+            <translation>关闭</translation>
+        </message>
+        <message>
+            <source>Listen to queue</source>
+            <translation>聆听队列</translation>
+        </message>
+    </context>
+
 </TS>

@@ -13,6 +13,7 @@
 //! [`editor_tool_receipts`] owns namespaced private-tool identity and retry receipts
 //! in Catalog metadata; callers commit them with their authored mutation.
 //! [`memory_info`] owns append-only personal context for originals and assemblies.
+//! [`passage_bookmarks`] owns original-time bookmarks and their reusable listening queues.
 //! [`delivery_formats`] owns the transactional export-format schema expansion, preserving export IDs and references.
 //! [`ranked_search`] owns bounded top-k retention for the independent vector indexes.
 //! [`wave_editing_copies`] owns the library's history of outbound Wave projects.
@@ -45,6 +46,15 @@ mod long_audio;
 mod memory_info;
 mod metadata_calibration;
 pub use memory_info::{MemoryInfoRevision, memory_info, record_memory_info};
+mod passage_bookmarks;
+pub use passage_bookmarks::{
+    PassageBookmark, PassageOriginal, PassageQueue, PassageQueueResume, append_passage_to_queue,
+    clear_passage_queue_resume, delete_passage_bookmark, delete_passage_queue,
+    initialize_passage_bookmarks, list_passage_bookmarks, list_passage_queues,
+    move_passage_in_queue, passage_bookmark, passage_original, passage_queue_resume,
+    relocate_passage_original, remove_passage_from_queue, save_passage_bookmark,
+    save_passage_queue, save_passage_queue_resume,
+};
 mod processing_recipe;
 mod ranked_search;
 mod render_export;

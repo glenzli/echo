@@ -13,12 +13,14 @@ mod generated_audio;
 pub mod headless_editor;
 mod library_codex;
 mod library_lookup;
+mod passage_library;
 mod render_exports;
 mod selection_transcription;
 use generated_audio::GeneratedAudioCandidate;
 mod session;
 
 use crate::session::LibrarySession;
+use passage_library::{PassageLibrary, passage_file_matches};
 use std::path::Path;
 
 #[cxx::bridge(namespace = "echo::desktop")]
@@ -629,6 +631,17 @@ mod ffi {
         type LibrarySession;
         type LibraryAssistTask;
         type LibraryCodex;
+        type PassageLibrary;
+
+        fn session_passage_library(self: &LibrarySession) -> Box<PassageLibrary>;
+        fn passage_library_request(self: &PassageLibrary, raw: &str) -> String;
+        fn passage_queue_checkpoint(
+            self: &PassageLibrary,
+            queue: i64,
+            bookmark: i64,
+            source_millis: i64,
+        ) -> bool;
+        fn passage_file_matches(path: &str, token: &str) -> bool;
 
         fn new_library_codex(catalog: &str) -> Box<LibraryCodex>;
         fn codex_scope(

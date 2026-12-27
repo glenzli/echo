@@ -226,6 +226,18 @@ Item {
         id: listeningMode
         transport: player
         catalogBackend: backend
+        passageStore: passageLibrary
+    }
+
+    PassageBookmarkDialog { id: passageBookmark }
+    PassageQueuesDialog {
+        id: passageQueues
+        onListenRequested: (sounds, name, excluded, savedQueueId, position) =>
+            listeningMode.presentPassages(sounds, name, excluded, uiPrefs.listeningGap, savedQueueId, position)
+        onRevealRequested: id => {
+            workspace.revealLibraryAsset(id);
+            workspace.assistantOpen = false;
+        }
     }
 
     Shortcut {
@@ -824,17 +836,6 @@ Item {
         batchExporter.start(filteredAssets, destination, format);
     }
 
-    function selectSearchHit(hit: var): void {
-        for (const asset of allAssets) {
-            if (asset.id === hit.id) {
-                selectAssetOnly(asset);
-                viewMode = "focus";
-                Qt.callLater(() => soundFocus.playFrom(hit.startMillis));
-                return;
-            }
-        }
-    }
-
     Connections {
         target: backend
         function onAssetsChanged(): void {
@@ -979,6 +980,7 @@ Item {
                     onProcessingHistoryRequested: workspace.presentProcessingHistory()
                     listeningAvailable: workspace.listeningAvailable
                     onListeningRequested: workspace.openListeningMode()
+                    onPassageBookmarksRequested: passageQueues.present()
                 }
 
                 Text {
@@ -1076,8 +1078,6 @@ Item {
                     }
 
                     SoundFocusView {
-                        id: soundFocus
-
                         Layout.fillHeight: true
                         Layout.fillWidth: true
                         assets: workspace.filteredAssets
@@ -1106,6 +1106,7 @@ Item {
                     onOpenProjectRequested: id => workspace.openProjectRequested(id)
                     onRelatedSoundsRequested: id => workspace.relatedSoundsRequested(id)
                     onListeningVersionsRequested: asset => workspace.listeningVersionsRequested(asset)
+                    onPassageBookmarkRequested: (asset, at, label) => passageBookmark.present(asset.id, at, label)
                     asset: workspace.selectedAsset
                     searchPassages: workspace.inspectorPassages()
                     jobStats: workspace.jobStats
@@ -1137,6 +1138,7 @@ Item {
                             onRetryRequested: libraryAssistant.retry()
                             onStopRequested: libraryAssistant.stop()
                             onHintRequested: hint => workspace.refineSearch(hint)
+                            onBookmarkRequested: (id, passage) => passageBookmark.present(id, passage.startMillis, passage.text)
                             onRecordingRequested: id => {
                                 const asset = workspace.assetForId(id);
                                 if (asset) {
@@ -1156,6 +1158,7 @@ Item {
                             recordingName: id => workspace.codexRecordingName(id)
                             onApproveRequested: id => workspace.applyCodexProposal(id)
                             onDismissRequested: id => libraryCodex.takeProposal(id, false)
+                            onBookmarkRequested: (id, passage) => passageBookmark.present(id, passage.startMillis, passage.text)
                             onRevealRequested: id => {
                                 workspace.setSearchText("");
                                 const sound = workspace.assetForId(id);

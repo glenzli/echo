@@ -26,6 +26,7 @@ Item {
     signal stopRequested
     signal hintRequested(string hint)
     signal recordingRequested(string id)
+    signal bookmarkRequested(string id, var passage)
     signal cloudRequested
 
     ColumnLayout {
@@ -164,6 +165,7 @@ Item {
                         passage: modelData
                         transport: panel.transport
                         onRecordingRequested: panel.recordingRequested(modelData.id)
+                        onBookmarkRequested: passage => panel.bookmarkRequested(modelData.id, passage)
                     }
                 }
 

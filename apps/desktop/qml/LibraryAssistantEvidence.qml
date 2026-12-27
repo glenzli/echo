@@ -10,6 +10,7 @@ ColumnLayout {
     required property var passage
     required property var transport
     signal recordingRequested
+    signal bookmarkRequested(var passage)
 
     spacing: 5
 
@@ -44,6 +45,7 @@ ColumnLayout {
         passages: visible ? [evidence.passage] : []
         transport: evidence.transport
         formatPosition: millis => evidence.formatPosition(millis)
+        savePassage: passage => evidence.bookmarkRequested(passage)
     }
 
     Text {

@@ -8,6 +8,7 @@ ColumnLayout {
     required property var passages
     required property var transport
     required property var formatPosition
+    property var savePassage: null
     property string auditionPath: ""
     property double auditionStart: 0
     property double auditionSession: 0
@@ -60,15 +61,27 @@ ColumnLayout {
                     color: Theme.textPrimary
                     font.pixelSize: Theme.fontBody
                 }
-                EchoButton {
-                    objectName: "auditionSearchPassage"
-                    ghost: true
-                    implicitHeight: Theme.compactControlHeight
-                    text: excerpts.ownsAudition(modelData)
-                        ? (excerpts.transport.playing ? qsTr("Pause excerpt") : qsTr("Resume excerpt"))
-                        : qsTr("Play original at %1").arg(excerpts.formatPosition(modelData.startMillis))
-                    enabled: modelData.originalPath.length > 0
-                    onClicked: excerpts.playOriginal(modelData)
+                Flow {
+                    Layout.fillWidth: true
+                    spacing: 5
+                    EchoButton {
+                        objectName: "auditionSearchPassage"
+                        ghost: true
+                        implicitHeight: Theme.compactControlHeight
+                        text: excerpts.ownsAudition(modelData)
+                            ? (excerpts.transport.playing ? qsTr("Pause excerpt") : qsTr("Resume excerpt"))
+                            : qsTr("Play original at %1").arg(excerpts.formatPosition(modelData.startMillis))
+                        enabled: modelData.originalPath.length > 0
+                        onClicked: excerpts.playOriginal(modelData)
+                    }
+                    EchoButton {
+                        objectName: "bookmarkSearchPassage"
+                        visible: !!excerpts.savePassage && modelData.originalPath.length > 0
+                        ghost: true
+                        implicitHeight: Theme.compactControlHeight
+                        text: qsTr("Bookmark passage")
+                        onClicked: excerpts.savePassage(modelData)
+                    }
                 }
             }
         }

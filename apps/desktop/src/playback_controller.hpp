@@ -43,6 +43,12 @@ class PlaybackController : public QObject {
     ~PlaybackController() override;
 
     Q_INVOKABLE void play(const QString& path);
+    Q_INVOKABLE void playPassage(
+        const QString& path,
+        qint64 startMillis,
+        qint64 endMillis,
+        const QString& fileStamp
+    );
     bool playAssembly(const echo::audio::AssemblyMixPlan& plan);
     bool updateAssemblyMix(const echo::audio::AssemblyMixControls& controls);
     QVariantList assemblyTrackPeaks() const {
@@ -172,6 +178,7 @@ class PlaybackController : public QObject {
   signals:
     void stateChanged();
     void playbackFinished(quint64 sessionId);
+    void playbackFinalPosition(quint64 sessionId, qint64 sourceMillis);
     void positionChanged();
     void volumeChanged();
     void meterChanged();

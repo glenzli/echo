@@ -42,10 +42,6 @@ Rectangle {
         filmstrip.positionViewAtIndex(index, ListView.Contain)
     }
 
-    function playFrom(millis: int) : void {
-        playback.playFrom(millis)
-    }
-
     onSelectedAssetChanged: Qt.callLater(syncFilmstrip)
     onAssetsChanged: Qt.callLater(syncFilmstrip)
 
