@@ -109,11 +109,49 @@ pub(super) fn source_collection_ids(
     Ok(ids)
 }
 
+/// List and ranking facts for memory search. Playback uses scoped asset summaries.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct MemorySearchRecord {
+    id: String,
+    path: String,
+    display_path: String,
+    path_status: String,
+    duration_millis: u64,
+    recorded_at_millis: i64,
+    imported_at_millis: i64,
+    liked: bool,
+    rating: u8,
+    last_listened_at_millis: i64,
+    is_assembly: bool,
+    sound_caption: String,
+    summary: String,
+    event_type: String,
+    mood: String,
+    keywords: Vec<String>,
+    text_preview: String,
+    language: String,
+    source_title: String,
+    source_location: String,
+    analysis_state: String,
+    analysis_recovery: String,
+}
+
+/// Encodes the compact projection once for QML, without mapping each field
+/// through a Qt container on the way to JavaScript.
+pub(crate) fn memory_search_records_json_for_path(
+    catalog_path: &Path,
+) -> Result<String, CatalogError> {
+    let records = memory_search_records_for_path(catalog_path)?;
+    serde_json::to_string(&records)
+        .map_err(|error| CatalogError::new(CatalogErrorKind::Other, error.to_string()))
+}
+
 /// Reads live search fields on a separate connection. Drop the SQLite snapshot
 /// before mapping the records for the UI so conversion never prolongs the read lock.
-pub(crate) fn memory_search_records_for_path(
+fn memory_search_records_for_path(
     catalog_path: &Path,
-) -> Result<Vec<crate::ffi::MemorySearchRecordWire>, CatalogError> {
+) -> Result<Vec<MemorySearchRecord>, CatalogError> {
     let mut connection =
         Connection::open_with_flags(catalog_path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
     let tx = connection.transaction()?;
@@ -172,7 +210,7 @@ pub(crate) fn memory_search_records_for_path(
             } else {
                 status.map_or("missing", echo_catalog::AssetAnalysisStatus::state_str)
             };
-            crate::ffi::MemorySearchRecordWire {
+            MemorySearchRecord {
                 id: row.id.clone(),
                 path: path.to_string_lossy().into_owned(),
                 display_path: row.path.to_string_lossy().into_owned(),

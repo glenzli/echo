@@ -1113,11 +1113,11 @@ Item {
 
     Connections {
         target: libraryLookup
-        function onRecordsReady(revision: int, records: var): void {
+        function onRecordsReady(revision: int, recordsJson: string): void {
             if (!workspace.preparingSearchRecords || revision !== workspace.searchRevision)
                 return;
-            if (records)
-                workspace.searchRecords = records;
+            if (recordsJson)
+                workspace.searchRecords = JSON.parse(recordsJson);
             else
                 workspace.ensureFullProjection();
             if (workspace.searchStatusesDirty) {

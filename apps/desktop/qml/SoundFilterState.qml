@@ -15,11 +15,6 @@ QtObject {
     property var selectedLocations: []
     property var selectedEvents: []
 
-    readonly property var keywordOptions: buildOptions("keyword")
-    readonly property var moodOptions: buildOptions("mood")
-    readonly property var yearOptions: buildOptions("year")
-    readonly property var locationOptions: buildOptions("location")
-    readonly property var eventOptions: buildOptions("event")
     readonly property int activeCount: selectedKeywords.length
         + selectedMoods.length + selectedYears.length
         + selectedLocations.length + selectedEvents.length

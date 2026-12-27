@@ -68,7 +68,9 @@ Unfiltered memory search can show local index hits while a background reader
 prepares the compact browse metadata. Queries inside a collection or with
 active filters wait for that exact scope. Final ranking uses the same calibrated
 browse metadata as the full library, and a selection made from the initial
-results follows the recording identity. The inspector reads the full summary of
+results follows the recording identity. The worker sends one encoded projection to
+the search view. Available facet options are calculated when the advanced filter
+popup opens. The inspector reads the full summary of
 the selected match. Ordinary browsing loads the complete collection on first
 use. The library manager uses a separate path-only projection with the same
 selected Wave edition rule.

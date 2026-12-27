@@ -59,7 +59,7 @@ class LibraryLookupController : public QObject {
   signals:
     void matchesChanged();
     void stateChanged();
-    void recordsReady(int revision, const QVariant& records);
+    void recordsReady(int revision, const QString& recordsJson);
     void passagesChanged();
     void cloudChanged();
 

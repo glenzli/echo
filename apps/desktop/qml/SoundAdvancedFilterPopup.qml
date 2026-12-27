@@ -39,7 +39,7 @@ Popup {
 
         required property string title
         required property string facet
-        required property var options
+        readonly property var options: popup.visible ? popup.filterState.buildOptions(facet) : []
         required property var selectedKeys
 
         signal toggled(string facet, string key)
@@ -171,7 +171,6 @@ Popup {
                 FacetSection {
                     title: qsTr("Keywords")
                     facet: "keyword"
-                    options: popup.filterState.keywordOptions
                     selectedKeys: popup.filterState.selectedKeywords
                     onToggled: (facet, key) => popup.filterState.toggle(facet, key)
                 }
@@ -179,7 +178,6 @@ Popup {
                 FacetSection {
                     title: qsTr("Mood")
                     facet: "mood"
-                    options: popup.filterState.moodOptions
                     selectedKeys: popup.filterState.selectedMoods
                     onToggled: (facet, key) => popup.filterState.toggle(facet, key)
                 }
@@ -187,7 +185,6 @@ Popup {
                 FacetSection {
                     title: qsTr("Recording year")
                     facet: "year"
-                    options: popup.filterState.yearOptions
                     selectedKeys: popup.filterState.selectedYears
                     onToggled: (facet, key) => popup.filterState.toggle(facet, key)
                 }
@@ -195,7 +192,6 @@ Popup {
                 FacetSection {
                     title: qsTr("Location")
                     facet: "location"
-                    options: popup.filterState.locationOptions
                     selectedKeys: popup.filterState.selectedLocations
                     onToggled: (facet, key) => popup.filterState.toggle(facet, key)
                 }
@@ -203,7 +199,6 @@ Popup {
                 FacetSection {
                     title: qsTr("Events")
                     facet: "event"
-                    options: popup.filterState.eventOptions
                     selectedKeys: popup.filterState.selectedEvents
                     onToggled: (facet, key) => popup.filterState.toggle(facet, key)
                 }

@@ -409,33 +409,6 @@ mod ffi {
         recently_added: Vec<String>,
     }
 
-    /// List and ranking facts for memory search. Playback uses scoped asset summaries.
-    #[derive(Debug)]
-    struct MemorySearchRecordWire {
-        id: String,
-        path: String,
-        display_path: String,
-        path_status: String,
-        duration_millis: u64,
-        recorded_at_millis: i64,
-        imported_at_millis: i64,
-        liked: bool,
-        rating: u8,
-        last_listened_at_millis: i64,
-        is_assembly: bool,
-        sound_caption: String,
-        summary: String,
-        event_type: String,
-        mood: String,
-        keywords: Vec<String>,
-        text_preview: String,
-        language: String,
-        source_title: String,
-        source_location: String,
-        analysis_state: String,
-        analysis_recovery: String,
-    }
-
     /// The sidebar and initial selection before the full library is loaded.
     struct RevisitNavigationWire {
         first_asset_id: String,
@@ -734,9 +707,7 @@ mod ffi {
             query: &str,
             expansions: &[String],
         ) -> Result<Vec<LibraryMatchWire>>;
-        fn memory_search_records_for_catalog(
-            catalog_path: &str,
-        ) -> Result<Vec<MemorySearchRecordWire>>;
+        fn memory_search_records_json_for_catalog(catalog_path: &str) -> Result<String>;
         fn library_search_passages(
             catalog_path: &str,
             asset_id: &str,
@@ -1211,10 +1182,8 @@ use library_lookup::{
     library_text_matches,
 };
 
-fn memory_search_records_for_catalog(
-    catalog_path: &str,
-) -> Result<Vec<ffi::MemorySearchRecordWire>, String> {
-    session::memory_search_records_for_path(std::path::Path::new(catalog_path))
+fn memory_search_records_json_for_catalog(catalog_path: &str) -> Result<String, String> {
+    session::memory_search_records_json_for_path(std::path::Path::new(catalog_path))
         .map_err(|error| error.to_string())
 }
 

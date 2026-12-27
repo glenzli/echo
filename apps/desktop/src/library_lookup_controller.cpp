@@ -25,53 +25,9 @@ std::vector<rust::String> rustStrings(const QStringList& strings) {
     return result;
 }
 
-QStringList keywordLabels(const rust::Vec<rust::String>& keywords) {
-    QStringList labels;
-    labels.reserve(static_cast<qsizetype>(keywords.size()));
-    for (const auto& keyword : keywords)
-        labels.append(utf8(keyword));
-    return labels;
-}
-
-QVariant readSearchRecords(const QString& catalog) {
+QString readSearchRecordsJson(const QString& catalog) {
     try {
-        const auto records =
-            echo::desktop::memory_search_records_for_catalog(catalog.toStdString());
-        QVariantList rows;
-        rows.reserve(static_cast<qsizetype>(records.size()));
-        for (const auto& record : records) {
-            rows.append(
-                QVariantMap{
-                    {QStringLiteral("id"), utf8(record.id)},
-                    {QStringLiteral("path"), utf8(record.path)},
-                    {QStringLiteral("displayPath"), utf8(record.display_path)},
-                    {QStringLiteral("pathStatus"), utf8(record.path_status)},
-                    {QStringLiteral("durationMillis"),
-                     static_cast<qlonglong>(record.duration_millis)},
-                    {QStringLiteral("recordedAtMillis"),
-                     static_cast<qlonglong>(record.recorded_at_millis)},
-                    {QStringLiteral("importedAtMillis"),
-                     static_cast<qlonglong>(record.imported_at_millis)},
-                    {QStringLiteral("lastListenedAtMillis"),
-                     static_cast<qlonglong>(record.last_listened_at_millis)},
-                    {QStringLiteral("liked"), record.liked},
-                    {QStringLiteral("rating"), static_cast<int>(record.rating)},
-                    {QStringLiteral("isAssembly"), record.is_assembly},
-                    {QStringLiteral("soundCaption"), utf8(record.sound_caption)},
-                    {QStringLiteral("summary"), utf8(record.summary)},
-                    {QStringLiteral("eventType"), utf8(record.event_type)},
-                    {QStringLiteral("mood"), utf8(record.mood)},
-                    {QStringLiteral("keywords"), keywordLabels(record.keywords)},
-                    {QStringLiteral("textPreview"), utf8(record.text_preview)},
-                    {QStringLiteral("language"), utf8(record.language)},
-                    {QStringLiteral("sourceTitle"), utf8(record.source_title)},
-                    {QStringLiteral("sourceLocation"), utf8(record.source_location)},
-                    {QStringLiteral("analysisState"), utf8(record.analysis_state)},
-                    {QStringLiteral("analysisRecovery"), utf8(record.analysis_recovery)},
-                }
-            );
-        }
-        return rows;
+        return utf8(echo::desktop::memory_search_records_json_for_catalog(catalog.toStdString()));
     } catch (const rust::Error&) {
         qWarning("cannot prepare memory search records");
         return {};
@@ -262,21 +218,21 @@ void LibraryLookupController::startRecords() {
         return;
     records_working_ = true;
     records_started_ = records_requested_;
-    auto* watcher = new QFutureWatcher<QVariant>(this);
+    auto* watcher = new QFutureWatcher<QString>(this);
     connect(
         watcher,
         &QFutureWatcher<QVariant>::finished,
         this,
         [this, watcher, revision = records_started_] {
-            const auto records = watcher->result();
+            const auto records_json = watcher->result();
             watcher->deleteLater();
             records_working_ = false;
             if (revision == records_requested_)
-                emit recordsReady(revision, records);
+                emit recordsReady(revision, records_json);
             startRecords();
         }
     );
-    watcher->setFuture(QtConcurrent::run(readSearchRecords, catalog_path_));
+    watcher->setFuture(QtConcurrent::run(readSearchRecordsJson, catalog_path_));
 }
 
 void LibraryLookupController::lookupPassages(
