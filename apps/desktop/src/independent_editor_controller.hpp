@@ -18,7 +18,7 @@ class IndependentEditorController final : public QObject {
     Q_PROPERTY(QString errorText READ errorText NOTIFY stateChanged)
     Q_PROPERTY(QVariantList recentProjects READ recentProjects NOTIFY recentProjectsChanged)
   public:
-    explicit IndependentEditorController(QObject* parent = nullptr);
+    explicit IndependentEditorController(bool fixtureMode, QObject* parent = nullptr);
     ~IndependentEditorController() override;
     bool prepare();
     bool independent() const {

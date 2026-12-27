@@ -26,6 +26,7 @@
 #include "ui_preferences.hpp"
 #include "wave_collection_controller.hpp"
 #include "wave_library_controller.hpp"
+#include "wave_listening_controller.hpp"
 
 #if defined(Q_OS_MACOS)
 #include "mac_titlebar.hpp"
@@ -35,6 +36,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QQmlApplicationEngine>
@@ -74,8 +76,15 @@ int main(int argc, char* argv[]) {
         "InferencePreferences is created by the host application"
     );
 
+    const bool editor_fixture = qEnvironmentVariableIsSet("ECHO_DEBUG_INDEPENDENT_ROOT")
+                                && qEnvironmentVariableIsSet("ECHO_DEBUG_INDEPENDENT_REPORT");
+    if (!editor_fixture) {
+        if (const auto delegated =
+                WaveLibraryController::dispatchEditorCommand(application.arguments()))
+            return *delegated;
+    }
     UiPreferences ui_prefs(application);
-    IndependentEditorController independent_editor;
+    IndependentEditorController independent_editor(editor_fixture);
     if (!independent_editor.prepare()) {
         std::cerr << independent_editor.errorText().toStdString() << std::endl;
         QQmlApplicationEngine errorEngine;
@@ -115,6 +124,13 @@ int main(int argc, char* argv[]) {
         WaveLibraryController wave_library(
             QString::fromStdString(catalog),
             QString::fromStdString(cache_root)
+        );
+        WaveListeningController wave_listening(QString::fromStdString(catalog));
+        QObject::connect(
+            &wave_listening,
+            &WaveListeningController::libraryChanged,
+            &backend,
+            &DesktopBackend::refresh
         );
         PlaybackController player;
         PlaybackController material_player;
@@ -185,6 +201,7 @@ int main(int argc, char* argv[]) {
         );
         engine.rootContext()->setContextProperty(QStringLiteral("backend"), &backend);
         engine.rootContext()->setContextProperty(QStringLiteral("waveLibrary"), &wave_library);
+        engine.rootContext()->setContextProperty(QStringLiteral("waveListening"), &wave_listening);
         engine.rootContext()->setContextProperty(
             QStringLiteral("waveCollection"),
             &wave_collection
@@ -511,6 +528,53 @@ int main(int argc, char* argv[]) {
                 }
             );
             poll->start();
+        }
+        const QString waveProjectSmoke = qEnvironmentVariable("ECHO_DEBUG_WAVE_LISTENING_PROJECT");
+        const QString waveProjectReport = qEnvironmentVariable("ECHO_DEBUG_WAVE_LISTENING_REPORT");
+        if (!independent_editor.independent() && argc > 2 && !waveProjectSmoke.isEmpty()
+            && !waveProjectReport.isEmpty()) {
+            const auto source = qEnvironmentVariable("ECHO_DEBUG_WAVE_LISTENING_SOURCE");
+            const auto copy = qEnvironmentVariable("ECHO_DEBUG_WAVE_LISTENING_COPY");
+            const bool memory = !qEnvironmentVariableIsSet("ECHO_DEBUG_WAVE_LISTENING_MATERIAL");
+            const bool keep = qEnvironmentVariable("ECHO_DEBUG_WAVE_LISTENING_MODE") != "audio";
+            QObject::connect(
+                &wave_listening,
+                &WaveListeningController::stateChanged,
+                &application,
+                [&wave_listening, &backend, waveProjectReport, pending = QVariantList{}]() mutable {
+                    if (wave_listening.busy()) {
+                        pending = wave_listening.projects();
+                        return;
+                    }
+                    QFile report(waveProjectReport);
+                    const auto bytes =
+                        QJsonDocument(
+                            QJsonObject{
+                                {"pending", QJsonArray::fromVariantList(pending)},
+                                {"projects",
+                                 QJsonArray::fromVariantList(wave_listening.projects())},
+                                {"assets", QJsonArray::fromVariantList(backend.listAssets())}
+                            }
+                        ).toJson();
+                    const bool written =
+                        report.open(QIODevice::WriteOnly) && report.write(bytes) == bytes.size();
+                    QGuiApplication::exit(written && !pending.isEmpty() ? 0 : 1);
+                }
+            );
+            QTimer::singleShot(
+                400,
+                &application,
+                [&wave_listening, waveProjectSmoke, source, copy, memory, keep] {
+                    QVariantList sources;
+                    if (!source.isEmpty())
+                        sources.append(
+                            QVariantMap{{"kind", "recording"}, {"id", source}, {"revision", 0}}
+                        );
+                    wave_listening
+                        .render(QUrl::fromLocalFile(waveProjectSmoke), memory, keep, sources, copy);
+                }
+            );
+            QTimer::singleShot(90'000, &application, [] { QGuiApplication::exit(2); });
         }
         const QString listeningReport = qEnvironmentVariable("ECHO_DEBUG_LISTENING_REPORT");
         if (!independent_editor.independent() && argc > 2 && !listeningReport.isEmpty()) {

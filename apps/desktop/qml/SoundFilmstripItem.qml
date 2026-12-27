@@ -32,7 +32,7 @@ Rectangle {
             return;
         }
         try {
-            waveformLevels = backend.waveformForAsset(entry.id);
+            waveformLevels = backend.waveformForAsset(entry.playbackAssetId || entry.id);
         } catch (error) {
             waveformLevels = [];
         }

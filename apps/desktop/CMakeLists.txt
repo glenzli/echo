@@ -137,6 +137,8 @@ qt_add_executable(
     src/desktop_sound_library.cpp
     src/wave_library_controller.cpp
     src/wave_library_controller.hpp
+    src/wave_listening_controller.cpp
+    src/wave_listening_controller.hpp
     src/wave_collection_controller.cpp
     src/wave_collection_controller.hpp
         src/desktop_source_disclosure.cpp
@@ -269,6 +271,7 @@ qt_add_qml_module(
         qml/ListeningMode.qml
         qml/MainTitleBar.qml
         qml/WaveLibraryActions.qml
+        qml/WaveListeningDialog.qml
         qml/WaveRelationshipsDialog.qml
         qml/UnsavedEditDialog.qml
         qml/AssemblyHistoryDialog.qml

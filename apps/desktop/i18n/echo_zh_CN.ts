@@ -2790,16 +2790,8 @@
             <translation>保存版本</translation>
         </message>
         <message>
-            <source>Collect audio from Wave</source>
-            <translation>收录 Wave 音频</translation>
-        </message>
-        <message>
             <source>Edit selected sound in Wave</source>
             <translation>在 Wave 中编辑所选声音</translation>
-        </message>
-        <message>
-            <source>Existing Echo projects</source>
-            <translation>已有 Echo 工程</translation>
         </message>
         <message>
             <source>Open Wave</source>
@@ -2808,6 +2800,14 @@
         <message>
             <source>Open Wave project</source>
             <translation>打开 Wave 工程</translation>
+        </message>
+        <message>
+            <source>Collect from Wave</source>
+            <translation>从 Wave 收录</translation>
+        </message>
+        <message>
+            <source>Wave listening versions</source>
+            <translation>Wave 聆听版本</translation>
         </message>
     </context>
     <context>
@@ -5199,6 +5199,14 @@
             <source>Preparing waveform…</source>
             <translation>正在准备波形…</translation>
         </message>
+        <message>
+            <source>Waiting for listening render</source>
+            <translation>等待生成试听</translation>
+        </message>
+        <message>
+            <source>Wave project</source>
+            <translation>Wave 工程</translation>
+        </message>
     </context>
     <context>
         <name>SoundDuckingPanel</name>
@@ -6469,6 +6477,14 @@
         <message>
             <source>Related sounds</source>
             <translation>关联声音</translation>
+        </message>
+        <message>
+            <source>Waiting for listening render</source>
+            <translation>等待生成试听</translation>
+        </message>
+        <message>
+            <source>Wave project</source>
+            <translation>Wave 工程</translation>
         </message>
     </context>
     <context>
@@ -9346,16 +9362,8 @@ Text job: %4</source>
             <translation>所有文件 (*)</translation>
         </message>
         <message>
-            <source>Choose exported audio to preserve as a new library recording or reusable material.</source>
-            <translation>选择导出的音频，将其保存为新的声音记忆或可复用素材。</translation>
-        </message>
-        <message>
             <source>Collect audio from Wave</source>
             <translation>收录 Wave 音频</translation>
-        </message>
-        <message>
-            <source>Existing Echo projects</source>
-            <translation>已有 Echo 工程</translation>
         </message>
         <message>
             <source>Materials</source>
@@ -9366,32 +9374,12 @@ Text job: %4</source>
             <translation>记忆库</translation>
         </message>
         <message>
-            <source>No saved Echo projects.</source>
-            <translation>没有已保存的 Echo 工程。</translation>
-        </message>
-        <message>
             <source>Open Wave project</source>
             <translation>打开 Wave 工程</translation>
         </message>
         <message>
-            <source>Open a saved project as a private editing copy in Wave.</source>
-            <translation>在 Wave 中打开已保存工程的独立编辑副本。</translation>
-        </message>
-        <message>
-            <source>Open in Wave</source>
-            <translation>在 Wave 中打开</translation>
-        </message>
-        <message>
-            <source>Recover in Echo</source>
-            <translation>在 Echo 中恢复</translation>
-        </message>
-        <message>
             <source>Select exported audio</source>
             <translation>选择已导出的音频</translation>
-        </message>
-        <message>
-            <source>Wave and Echo projects (*.wave *.echo)</source>
-            <translation>Wave 和 Echo 工程 (*.wave *.echo)</translation>
         </message>
         <message>
             <source>Link to the selected version of %1</source>
@@ -9400,6 +9388,26 @@ Text job: %4</source>
         <message>
             <source>Link to %1 selected sound versions</source>
             <translation>与选中的 %1 个声音版本建立关联</translation>
+        </message>
+        <message>
+            <source>Choose a saved Wave project</source>
+            <translation>选择已保存的 Wave 工程</translation>
+        </message>
+        <message>
+            <source>Collect exported audio or choose a saved Wave project to render in the background.</source>
+            <translation>可以收录已导出的音频，也可以选择保存好的 Wave 工程，在后台生成音频。</translation>
+        </message>
+        <message>
+            <source>Finish as audio</source>
+            <translation>固化成音频</translation>
+        </message>
+        <message>
+            <source>Keep Wave project</source>
+            <translation>保留 Wave 工程</translation>
+        </message>
+        <message>
+            <source>Wave projects (*.wave)</source>
+            <translation>Wave 工程 (*.wave)</translation>
         </message>
     </context>
     <context>
@@ -9439,6 +9447,10 @@ Text job: %4</source>
         <message>
             <source>Wave is unavailable. Install Wave or set ECHO_WAVE_BINARY.</source>
             <translation>Wave 不可用。请安装 Wave 或设置 ECHO_WAVE_BINARY。</translation>
+        </message>
+        <message>
+            <source>Open saved projects in Wave.</source>
+            <translation>请用 Wave 打开已保存的工程。</translation>
         </message>
     </context>
     <context>
@@ -9498,6 +9510,84 @@ Text job: %4</source>
         <message>
             <source>The relationship could not be removed.</source>
             <translation>无法解除关联。</translation>
+        </message>
+    </context>
+    <context>
+        <name>WaveListeningController</name>
+        <message>
+            <source>A Wave version with background rendering is required.</source>
+            <translation>需要支持后台渲染的 Wave 版本。</translation>
+        </message>
+        <message>
+            <source>Could not register the Wave project: %1</source>
+            <translation>无法登记 Wave 工程：%1</translation>
+        </message>
+        <message>
+            <source>Could not select the listening version: %1</source>
+            <translation>无法选择聆听版本：%1</translation>
+        </message>
+        <message>
+            <source>Default listening version updated.</source>
+            <translation>已更新默认聆听版本。</translation>
+        </message>
+        <message>
+            <source>Listening version is ready.</source>
+            <translation>聆听版本已就绪。</translation>
+        </message>
+        <message>
+            <source>Preparing the Wave listening version…</source>
+            <translation>正在生成 Wave 聆听版本…</translation>
+        </message>
+        <message>
+            <source>Wave could not prepare the listening version: %1</source>
+            <translation>Wave 无法生成聆听版本：%1</translation>
+        </message>
+    </context>
+    <context>
+        <name>WaveListeningDialog</name>
+        <message>
+            <source>Collect a saved Wave project to prepare and retain its listening versions.</source>
+            <translation>收录已保存的 Wave 工程，即可生成并保留它的聆听版本。</translation>
+        </message>
+        <message>
+            <source>Default version</source>
+            <translation>默认版本</translation>
+        </message>
+        <message>
+            <source>Earlier listening versions</source>
+            <translation>更早的聆听版本</translation>
+        </message>
+        <message>
+            <source>Open in Wave</source>
+            <translation>在 Wave 中打开</translation>
+        </message>
+        <message>
+            <source>Render failed: %1</source>
+            <translation>渲染失败：%1</translation>
+        </message>
+        <message>
+            <source>Update listening version</source>
+            <translation>更新聆听版本</translation>
+        </message>
+        <message>
+            <source>Use for listening</source>
+            <translation>设为默认试听</translation>
+        </message>
+        <message>
+            <source>Waiting for a listening render.</source>
+            <translation>正在等待生成试听。</translation>
+        </message>
+        <message>
+            <source>Waiting for the new version. The previous version is ready to play.</source>
+            <translation>新版正在准备中，仍可聆听上一版。</translation>
+        </message>
+        <message>
+            <source>Wave listening versions</source>
+            <translation>Wave 聆听版本</translation>
+        </message>
+        <message>
+            <source>Wave project</source>
+            <translation>Wave 工程</translation>
         </message>
     </context>
 </TS>

@@ -27,6 +27,7 @@ fn owned_material_survives_external_deletion_and_reimport_preserves_memory_membe
         collect_as_memory: false,
         preserve_existing_source: false,
         wave_return: None,
+        wave_listening: None,
         category: "ambience".into(),
     };
     import_material(&catalog, &request).unwrap();
@@ -91,6 +92,7 @@ fn wave_collection_creates_memory_and_preserves_an_existing_original_path() {
         preserve_existing_source: true,
         category: String::new(),
         wave_return: None,
+        wave_listening: None,
     };
     import_material(&catalog, &request).unwrap();
     let asset = catalog

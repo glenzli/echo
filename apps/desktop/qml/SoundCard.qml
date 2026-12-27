@@ -82,7 +82,7 @@ Rectangle {
         if (asset.sourceTitle.length > 0) {
             return compactText(asset.sourceTitle, maximum);
         }
-        return fileName(asset.path);
+        return fileName(asset.displayPath || asset.path);
     }
 
     function keywordLineFor(asset: var): string {
@@ -96,6 +96,10 @@ Rectangle {
 
     function sourceFor(asset: var): string {
         const parts = [];
+        if (asset.waveProjectLinked)
+            parts.push(qsTr("Wave project"));
+        if (asset.waveListeningWaiting)
+            parts.push(qsTr("Waiting for listening render"));
         if (asset.sourceLocation.length > 0) {
             parts.push(asset.sourceLocation);
         }
@@ -214,7 +218,7 @@ Rectangle {
             return;
         }
         try {
-            waveformLevels = backend.waveformForAsset(entry.id);
+            waveformLevels = backend.waveformForAsset(entry.playbackAssetId || entry.id);
         } catch (error) {
             waveformLevels = [];
         }

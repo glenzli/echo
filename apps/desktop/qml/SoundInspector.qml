@@ -87,7 +87,7 @@ Rectangle {
             return;
         }
         if (asset.pathStatus !== "missing") {
-            waveformLevels = backend.waveformForAsset(asset.id);
+            waveformLevels = backend.waveformForAsset(asset.playbackAssetId || asset.id);
         }
         longAudioChapters = isAssemblyMemory ? [] : backend.longAudioChaptersForAsset(asset.id);
     }

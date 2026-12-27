@@ -12,12 +12,6 @@ Item {
     property var editingCopies: []
     property int copyIndex: -1
     property bool moreCopies: false
-    signal recoverLegacyRequested(string assemblyId)
-
-    function openLegacyProjects(): void {
-        legacyBox.model = backend.listSoundAssemblies();
-        legacyPicker.open();
-    }
     function openProject(): void { projectDialog.open(); }
     function collect(selected: var): void {
         if (waveCollection.busy)
@@ -31,7 +25,7 @@ Item {
         editingCopies = [];
         copyIndex = -1;
         loadEarlierCopies();
-        link.checked = false;
+        link.checked = chosenSources.length === 1;
         intakeDialog.open();
     }
 
@@ -40,11 +34,22 @@ Item {
         editingCopies = editingCopies.concat(copies);
         moreCopies = copies.length === 32;
     }
+    function selectedSources(): var {
+        return link.checked ? chosenSources.map(sound => ({kind: sound.kind, id: sound.id, revision: sound.revision})) : [];
+    }
+    function chooseSavedProject(retain: bool): void {
+        savedProjectDialog.collectAsMemory = memory.checked;
+        savedProjectDialog.sources = selectedSources();
+        savedProjectDialog.editingCopy = copyIndex >= 0 ? editingCopies[copyIndex].id : "";
+        savedProjectDialog.retainProject = retain;
+        intakeDialog.close();
+        savedProjectDialog.open();
+    }
     Dialog {
         id: intakeDialog
         parent: Overlay.overlay
         anchors.centerIn: parent
-        width: 440
+        width: 520
         modal: true
         title: qsTr("Collect audio from Wave")
         footer: DialogButtonBox {
@@ -60,7 +65,7 @@ Item {
         }
         onAccepted: {
             fileDialog.collectAsMemory = memory.checked;
-            fileDialog.sources = link.checked ? actions.chosenSources.map(sound => ({kind: sound.kind, id: sound.id, revision: sound.revision})) : [];
+            fileDialog.sources = actions.selectedSources();
             fileDialog.editingCopy = actions.copyIndex >= 0 ? actions.editingCopies[actions.copyIndex].id : "";
             fileDialog.open();
         }
@@ -70,7 +75,7 @@ Item {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
                 color: Theme.textPrimary
-                text: qsTr("Choose exported audio to preserve as a new library recording or reusable material.")
+                text: qsTr("Collect exported audio or choose a saved Wave project to render in the background.")
             }
             RadioButton { id: memory; text: qsTr("Memory library"); checked: true }
             RadioButton { text: qsTr("Materials") }
@@ -109,6 +114,19 @@ Item {
             }
             RowLayout {
                 Layout.fillWidth: true
+                EchoButton {
+                    text: qsTr("Finish as audio")
+                    enabled: !waveListening.busy
+                    onClicked: actions.chooseSavedProject(false)
+                }
+                EchoButton {
+                    text: qsTr("Keep Wave project")
+                    enabled: !waveListening.busy
+                    onClicked: actions.chooseSavedProject(true)
+                }
+            }
+            RowLayout {
+                Layout.fillWidth: true
                 visible: actions.copyIndex >= 0 || actions.moreCopies
                 EchoButton {
                     visible: actions.copyIndex >= 0
@@ -130,52 +148,16 @@ Item {
             }
         }
     }
-    Dialog {
-        id: legacyPicker
-        parent: Overlay.overlay
-        anchors.centerIn: parent
-        width: 430
-        modal: true
-        title: qsTr("Existing Echo projects")
-        ColumnLayout {
-            anchors.fill: parent
-            spacing: 10
-            Text {
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                color: Theme.textPrimary
-                text: legacyBox.count > 0 ? qsTr("Open a saved project as a private editing copy in Wave.")
-                                         : qsTr("No saved Echo projects.")
-            }
-            EchoComboBox {
-                id: legacyBox
-                visible: count > 0
-                Layout.fillWidth: true
-                textRole: "name"
-            }
-            RowLayout {
-                Layout.fillWidth: true
-                EchoButton {
-                    text: qsTr("Recover in Echo")
-                    enabled: legacyBox.currentIndex >= 0
-                    onClicked: {
-                        const saved = legacyBox.model[legacyBox.currentIndex];
-                        legacyPicker.close();
-                        actions.recoverLegacyRequested(saved.assemblyId);
-                    }
-                }
-                Item { Layout.fillWidth: true }
-                EchoButton {
-                    text: qsTr("Open in Wave")
-                    enabled: legacyBox.currentIndex >= 0 && !waveLibrary.busy
-                    onClicked: {
-                        const saved = legacyBox.model[legacyBox.currentIndex];
-                        waveLibrary.openAssembly(saved.assemblyId, Number(saved.revisionId));
-                        legacyPicker.close();
-                    }
-                }
-            }
-        }
+    FileDialog {
+        id: savedProjectDialog
+        property bool collectAsMemory: true
+        property var sources: []
+        property string editingCopy: ""
+        property bool retainProject: true
+        title: qsTr("Choose a saved Wave project")
+        fileMode: FileDialog.OpenFile
+        nameFilters: [qsTr("Wave projects (*.wave)")]
+        onAccepted: waveListening.render(selectedFile, collectAsMemory, retainProject, sources, editingCopy)
     }
     FileDialog {
         id: fileDialog
@@ -191,7 +173,7 @@ Item {
         id: projectDialog
         title: qsTr("Open Wave project")
         fileMode: FileDialog.OpenFile
-        nameFilters: [qsTr("Wave and Echo projects (*.wave *.echo)")]
+        nameFilters: [qsTr("Wave projects (*.wave)")]
         onAccepted: waveLibrary.openProject(selectedFile)
     }
 }

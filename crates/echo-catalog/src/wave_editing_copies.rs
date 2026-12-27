@@ -18,6 +18,8 @@ pub struct WaveEditingCopy {
     pub label: String,
     pub created_at_millis: i64,
     pub project_path: PathBuf,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub library_sound: Option<echo_domain::AssetId>,
     pub sources: Vec<WaveReturnSource>,
 }
 
@@ -28,7 +30,9 @@ fn validate(copy: &WaveEditingCopy) -> Result<(), CatalogError> {
     let file = components.next();
     if root != Some(Component::Normal("wave-handoffs".as_ref()))
         || !matches!(owner, Some(Component::Normal(_)))
-        || file != Some(Component::Normal("Editing copy.echo".as_ref()))
+        || !["Editing copy.wave", "Editing copy.echo"]
+            .iter()
+            .any(|name| file == Some(Component::Normal(name.as_ref())))
         || components.next().is_some()
         || copy.created_at_millis < 0
         || copy.sources.is_empty()
@@ -79,6 +83,33 @@ pub fn wave_editing_copy(
         return Err(invalid("editing copy identity does not match its key"));
     }
     Ok(Some(copy))
+}
+
+/// Looks up the exact selected archive if Echo originally prepared it.
+///
+/// # Errors
+/// Reports a corrupt editing copy or a catalog read error.
+pub fn wave_editing_copy_at_path(
+    tx: &Transaction<'_>,
+    path: &std::path::Path,
+) -> Result<Option<WaveEditingCopy>, CatalogError> {
+    let Some(path) = path.to_str() else {
+        return Ok(None);
+    };
+    let id = tx
+        .query_row(
+            "SELECT key FROM catalog_meta WHERE key GLOB ?1
+         AND CASE WHEN json_valid(value) THEN json_extract(value, '$.project_path') END = ?2
+         ORDER BY key DESC LIMIT 1",
+            (format!("{PREFIX}*"), path),
+            |row| row.get::<_, String>(0),
+        )
+        .optional()?;
+    let Some(id) = id else { return Ok(None) };
+    let id = id[PREFIX.len()..]
+        .parse()
+        .map_err(|_| invalid("invalid Wave editing copy identity"))?;
+    wave_editing_copy(tx, id)
 }
 
 /// Lists recent editing copies from newest to oldest by their time-ordered IDs.

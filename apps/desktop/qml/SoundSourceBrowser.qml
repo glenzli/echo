@@ -270,7 +270,7 @@ Rectangle {
                         }
                         Text {
                             Layout.fillWidth: true
-                            text: (sourceRow.asset.semanticCandidate ? qsTr("Semantic candidate") + " · " : "") + (Number(sourceRow.asset.durationMillis)/1000).toFixed(1) + qsTr(" s") + " · " + (sourceRow.asset.assemblyId ? qsTr("Saved mix") : Number(sourceRow.asset.adjustmentRevision) > 0 ? qsTr("Adjusted sound") : qsTr("Source audio"))
+                            text: (sourceRow.asset.semanticCandidate ? qsTr("Semantic candidate") + " · " : "") + (Number(sourceRow.asset.durationMillis)/1000).toFixed(1) + qsTr(" s") + " · " + (sourceRow.asset.waveProjectLinked ? qsTr("Wave project") : sourceRow.asset.assemblyId ? qsTr("Saved mix") : Number(sourceRow.asset.adjustmentRevision) > 0 ? qsTr("Adjusted sound") : qsTr("Source audio")) + (sourceRow.asset.waveListeningWaiting ? " · " + qsTr("Waiting for listening render") : "")
                             color: Theme.textMuted; font.pixelSize: Theme.fontMeta; elide: Text.ElideRight
                         }
                         Text {

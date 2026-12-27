@@ -5,8 +5,8 @@
 The main library shell opens Wave for selected recordings, a set of sources or a
 saved assembly revision through `WaveLibraryController`. The Rust private editor
 owner copies the exact selected source bytes, saved processing and disclosure into
-a new portable project. Existing `.echo` files remain readable by Wave; the legacy
-editor can recover saved projects. `Collect audio from Wave` queues the established
+a new `.wave` project. Wave can also open older `.echo` archives. Collecting a
+finished export queues the established
 owned-media intake with an explicit memory/material destination. It retains the
 source identity of available byte-identical recordings and imports the embedded
 source disclosure from exported media. Echo can associate the result with the saved
@@ -21,6 +21,15 @@ relationship ledger. The return workflow resolves the chosen copy's immutable
 source selection at admission. Reopening the copy uses the stored relative path
 under `wave-handoffs`. Both capability discovery and project preparation run off
 the GUI thread.
+
+`WaveListeningController` captures a saved project and requests Wave's
+`--editor-stdio --render-listening` capability off the GUI thread. Wave uses its
+normal mixdown renderer inside a disposable private project. Echo owns pending
+attempts, content-addressed audio intake and default edition selection in
+`wave_listening`. Publication verifies the requested attempt and audio identity
+in the same transaction as media admission. Existing auditions keep their
+captured media when the default edition changes. A failed or interrupted render
+can be retried from **Wave listening versions**.
 
 The isolated Qt integration check exercised the normal selected-recording route and
 native `WaveLibraryController` against a test Library and an actual Wave mixdown
@@ -312,13 +321,11 @@ those owners into filtering and selection.
 
 ## Independent editing
 
-`Echo --edit [audio files…]` opens `IndependentEditor.qml` directly. The toolbar's
-“Independent editing…” action starts another isolated window; the editor supports
-opening audio, drag-and-drop, source selection, single-source processing, multitrack
-arrangement, project save/Save As, and the existing audio exporters. `Echo --project
-/path/project.echo` opens a saved project. Independent windows do not open the
-normal Library catalog or start its worker pool, scans, automatic transcription, or indexes. Explicit range transcription
-is available in the shared editor and saves only to the project catalog.
+`Echo --edit [audio files…]` and `Echo --project /path/project.wave` delegate to
+the local Wave app. The historical `IndependentEditor.qml` is exercised by the
+isolated fixture mode with `ECHO_DEBUG_INDEPENDENT_ROOT` and
+`ECHO_DEBUG_INDEPENDENT_REPORT`. It operates on a private catalog and supports the
+saved-state tool handoff regression checks.
 
 `independent_editor_controller.*` owns process entry, a locked recovery directory,
 async source admission and portable file operations. The shared `DesktopBackend`
@@ -333,10 +340,8 @@ opening a moved project requires no global asset registration or original path.
 Source copies and append-only adjustment/assembly revisions remain separate from
 original input files. The private working store also supports recovery after an
 unclean exit; available sessions appear on the editor's empty page. A normal close
-asks about unsaved project changes. `--resume-editor /absolute/session-directory`
-opens an existing unlocked recovery session. Save a `.echo` file for durable,
-portable storage; library membership and automatic AI analysis are not part of
-this workflow.
+asks about unsaved project changes. Wave owns project recovery and durable project
+saves in the product workflow.
 
 ## Build and run
 

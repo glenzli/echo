@@ -58,10 +58,18 @@ mod source_disclosure;
 mod source_metadata;
 mod user_albums;
 mod wave_editing_copies;
+mod wave_listening;
 mod wave_returns;
 
 pub use wave_editing_copies::{
     WaveEditingCopy, recent_wave_editing_copies, record_wave_editing_copy, wave_editing_copy,
+    wave_editing_copy_at_path,
+};
+pub use wave_listening::{
+    WaveListeningCompletion, WaveListeningEdition, WaveListeningProject,
+    active_wave_listening_projects, bind_wave_listening_project, complete_wave_listening,
+    save_wave_listening_project, select_wave_listening_edition, wave_listening_editions,
+    wave_listening_project, wave_listening_projects,
 };
 pub use wave_returns::{
     RelatedWaveSound, WaveReturnEvidence, WaveReturnSource, record_wave_return,

@@ -25,6 +25,7 @@ mod infer_runtime;
 mod infer_runtime_credentials;
 mod long_audio;
 mod material_import;
+pub use material_import::import_material;
 mod metadata_queue;
 mod scanner;
 mod search;

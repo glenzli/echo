@@ -89,7 +89,7 @@ Popup {
                         return listening.skipped.length === listening.queue.length ? qsTr("No sounds could be played") : qsTr("End of sequence");
                     if (!sound)
                         return qsTr("%1 sounds ready to play").arg(listening.eligible.length);
-                    return sound.soundCaption || sound.sourceTitle || sound.path.split(/[\\/]/).pop();
+                    return sound.soundCaption || sound.sourceTitle || (sound.displayPath || sound.path).split(/[\\/]/).pop();
                 }
                 color: Theme.textPrimary
                 horizontalAlignment: Text.AlignHCenter

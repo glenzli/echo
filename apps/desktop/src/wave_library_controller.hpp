@@ -9,6 +9,7 @@
 #include <QVariantList>
 #include <QVariantMap>
 #include <functional>
+#include <optional>
 
 class WaveLibraryController final : public QObject {
     Q_OBJECT
@@ -28,8 +29,13 @@ class WaveLibraryController final : public QObject {
     openSelection(const QVariantList& assets, const QString& layout = {}, const QString& name = {});
     Q_INVOKABLE void openAssembly(const QString& id, qint64 revision);
     Q_INVOKABLE void openProject(const QUrl& path);
+    Q_INVOKABLE void openProjectPath(const QString& path) {
+        openProject(QUrl::fromLocalFile(path));
+    }
     Q_INVOKABLE QVariantList recentEditingCopies(int offset = 0) const;
     Q_INVOKABLE void reopenEditingCopy(const QString& id);
+    static QString listeningRenderer();
+    static std::optional<int> dispatchEditorCommand(const QStringList& arguments);
   signals:
     void stateChanged();
 

@@ -703,6 +703,24 @@ QVariantList DesktopBackend::listAssets(bool originals) const {
             QString::fromUtf8(asset.path.data(), asset.path.size())
         );
         entry.insert(
+            QStringLiteral("displayPath"),
+            QString::fromUtf8(asset.display_path.data(), asset.display_path.size())
+        );
+        entry.insert(
+            QStringLiteral("playbackAssetId"),
+            QString::fromUtf8(asset.playback_asset_id.data(), asset.playback_asset_id.size())
+        );
+        entry.insert(
+            QStringLiteral("waveProjectId"),
+            QString::fromUtf8(asset.wave_project_id.data(), asset.wave_project_id.size())
+        );
+        entry.insert(
+            QStringLiteral("waveProjectPath"),
+            QString::fromUtf8(asset.wave_project_path.data(), asset.wave_project_path.size())
+        );
+        entry.insert(QStringLiteral("waveProjectLinked"), asset.wave_project_linked);
+        entry.insert(QStringLiteral("waveListeningWaiting"), asset.wave_listening_waiting);
+        entry.insert(
             QStringLiteral("codec"),
             QString::fromUtf8(asset.codec.data(), asset.codec.size())
         );

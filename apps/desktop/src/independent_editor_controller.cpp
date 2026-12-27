@@ -19,7 +19,10 @@ QString absolute(const QString& path) {
 }
 } // namespace
 
-IndependentEditorController::IndependentEditorController(QObject* parent) : QObject(parent) {
+IndependentEditorController::IndependentEditorController(bool fixtureMode, QObject* parent) :
+    QObject(parent) {
+    if (!fixtureMode)
+        return;
     const auto args = QCoreApplication::arguments();
     for (int i = 1; i < args.size(); ++i) {
         if (args[i] == QStringLiteral("--edit")) {

@@ -8,7 +8,11 @@ use echo_catalog::{
     AssetLookup, AssetRegistrationInput, Catalog, JobKind, MaterialImportPayload, RegisterAsset,
 };
 
-pub(crate) fn import_material(
+/// Stages and validates a local audio file before publishing its library identity.
+///
+/// # Errors
+/// Returns an error if media admission, copying, probing, or publication fails.
+pub fn import_material(
     catalog: &Catalog,
     request: &MaterialImportPayload,
 ) -> Result<(), CoreError> {
@@ -38,6 +42,10 @@ fn import_staged(
         .wave_return
         .as_ref()
         .is_some_and(|wave| wave.output_hash != hash)
+        || request
+            .wave_listening
+            .as_ref()
+            .is_some_and(|render| render.audio_hash != hash)
     {
         return Err(failure(
             "the selected Wave export changed before collection",
@@ -130,6 +138,9 @@ fn import_staged(
         }
         if let Some(wave) = &request.wave_return {
             echo_catalog::record_wave_return(tx, asset.id, wave, now)?;
+        }
+        if let Some(render) = &request.wave_listening {
+            echo_catalog::complete_wave_listening(tx, render, asset.id, now)?;
         }
         echo_catalog::record_source_metadata(
             tx,

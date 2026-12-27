@@ -16,6 +16,19 @@ mod ffi {
             sources: &str,
             editing_copy: &str,
         ) -> Result<String>;
+        fn begin_wave_listening(catalog: &str, request: &str) -> Result<String>;
+        fn finish_wave_listening(
+            catalog: &str,
+            id: &str,
+            attempt: &str,
+            snapshot: &str,
+            audio: &str,
+        ) -> Result<()>;
+        fn fail_wave_listening(catalog: &str, id: &str, attempt: &str, message: &str)
+        -> Result<()>;
+        fn list_wave_listening(catalog: &str) -> Result<String>;
+        fn wave_listening_history(catalog: &str, id: &str, offset: u32) -> Result<String>;
+        fn select_wave_listening(catalog: &str, id: &str, edition: &str) -> Result<()>;
         fn recent_editing_copies(catalog: &str, offset: u32) -> Result<String>;
         fn editing_copy_project(catalog: &str, copy_id: &str) -> Result<String>;
         fn wave_collection_status(catalog: &str, ids: &str) -> Result<String>;
@@ -29,10 +42,15 @@ use rusqlite::{Connection, OpenFlags, Transaction};
 use serde::Serialize;
 mod collection;
 mod history;
+mod listening;
 use collection::{
     queue_wave_collection, related_wave_sounds, remove_wave_return, wave_collection_status,
 };
 use history::{editing_copy_project, recent_editing_copies};
+use listening::{
+    begin_wave_listening, fail_wave_listening, finish_wave_listening, list_wave_listening,
+    select_wave_listening, wave_listening_history,
+};
 
 fn read_library<T>(
     catalog: &str,

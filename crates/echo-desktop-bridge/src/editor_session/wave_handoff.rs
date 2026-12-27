@@ -21,6 +21,7 @@ use std::{
 #[serde(deny_unknown_fields)]
 struct Request {
     sources: Vec<Source>,
+    library_sound: Option<AssetId>,
     assembly_id: Option<SoundAssemblyId>,
     assembly_revision: Option<i64>,
     layout: Option<String>,
@@ -56,6 +57,20 @@ fn snapshot(catalog: &str, request: &Request) -> Result<Snapshot> {
     ))?;
     let tx = mapped(db.transaction())?;
     mapped(require_library(&tx))?;
+    if let Some(sound) = request.library_sound {
+        let is_selected_render = request.sources.len() == 1
+            && mapped(echo_catalog::active_wave_listening_projects(&tx))?
+                .into_iter()
+                .any(|project| {
+                    project.sound == Some(sound)
+                        && project
+                            .selected
+                            .is_some_and(|edition| edition.asset == request.sources[0].id)
+                });
+        if !is_selected_render {
+            return Err("the selected listening version is unavailable".into());
+        }
+    }
     let mut selected = BTreeSet::new();
     let assembly = match (request.assembly_id, request.assembly_revision) {
         (Some(id), Some(revision)) if request.sources.is_empty() && revision > 0 => {
@@ -420,7 +435,7 @@ pub fn export_wave_project(
         return Err("Wave copy must be prepared inside the library's handoff directory".into());
     }
     let workspace = directory.join("work");
-    let destination = directory.join("Editing copy.echo");
+    let destination = directory.join("Editing copy.wave");
     let record = editing_copy(
         &request,
         &snapshot,
@@ -481,6 +496,7 @@ fn editing_copy(request: &Request, snapshot: &Snapshot, path: &Path) -> WaveEdit
         label,
         created_at_millis: now_millis(),
         project_path: path.to_owned(),
+        library_sound: request.library_sound,
         sources,
     }
 }

@@ -98,6 +98,12 @@ mod ffi {
     #[derive(Debug)]
     struct AssetSummaryWire {
         id: String,
+        playback_asset_id: String,
+        display_path: String,
+        wave_project_id: String,
+        wave_project_path: String,
+        wave_project_linked: bool,
+        wave_listening_waiting: bool,
         in_memory: bool,
         in_materials: bool,
         material_category: String,

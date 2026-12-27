@@ -17,6 +17,7 @@ fn bounded_history_retains_older_copies_and_rejects_changed_receipts() {
                 label: "First recording".into(),
                 created_at_millis: 1,
                 project_path: "wave-handoffs/project-old/Editing copy.echo".into(),
+                library_sound: None,
                 sources: vec![source],
             };
             record_wave_editing_copy(tx, &original)?;
@@ -36,6 +37,10 @@ fn bounded_history_retains_older_copies_and_rejects_changed_receipts() {
             assert_eq!(recent.len(), 32);
             assert_eq!(recent[0].created_at_millis, 33);
             assert_eq!(recent_wave_editing_copies(tx, 32)?, vec![original.clone()]);
+            assert_eq!(
+                wave_editing_copy_at_path(tx, &original.project_path)?,
+                Some(original.clone())
+            );
 
             let changed = WaveEditingCopy {
                 label: "Other recording".into(),

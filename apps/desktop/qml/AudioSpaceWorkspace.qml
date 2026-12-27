@@ -414,7 +414,7 @@ Item {
             if (!matchesCollection(asset, memberIds) || !matchesFacets(asset))
                 continue;
             if (searching) {
-                const haystack = [fileName(asset.path), asset.soundCaption, asset.summary, asset.textPreview,
+                const haystack = [fileName(asset.displayPath || asset.path), asset.soundCaption, asset.summary, asset.textPreview,
                     asset.eventType, asset.mood, asset.language, asset.sourceTitle, asset.sourceLocation,
                     asset.keywords.join(" ")].join(" ").toLocaleLowerCase();
                 const indexedScore = indexedScores[asset.id];

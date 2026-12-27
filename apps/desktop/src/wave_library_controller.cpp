@@ -26,7 +26,7 @@ QStringList candidates() {
         home + QStringLiteral("/lab/.wave-local-build/current-debug/Wave.app/Contents/MacOS/Wave")
     };
 }
-bool compatible(const QString& executable) {
+bool compatible(const QString& executable, bool listening = false) {
     const QFileInfo file(executable);
     if (!file.isAbsolute() || !file.isFile() || !file.isExecutable())
         return false;
@@ -49,7 +49,8 @@ bool compatible(const QString& executable) {
            && cap.value("session_owner").toString() == "exclusive_tool_process"
            && cap.value("discovery_creates_session").isBool()
            && !cap.value("discovery_creates_session").toBool()
-           && cap.value("vox_dubbing_schema").toString() == "echo.vox-dubbing-request/1";
+           && cap.value("vox_dubbing_schema").toString() == "echo.vox-dubbing-request/1"
+           && (!listening || cap.value("listening_render_schema").toInt() == 1);
 }
 } // namespace
 
@@ -86,7 +87,8 @@ void WaveLibraryController::launch(QStringList arguments, std::function<QString(
         QtConcurrent::run([arguments = std::move(arguments),
                            prepareProject = std::move(prepareProject)]() mutable {
             const auto programs = candidates();
-            const auto program = std::ranges::find_if(programs, compatible);
+            const auto program =
+                std::ranges::find_if(programs, [](const auto& path) { return compatible(path); });
             if (program == programs.end())
                 return Reply{};
             try {
@@ -98,6 +100,45 @@ void WaveLibraryController::launch(QStringList arguments, std::function<QString(
             return Reply{*program, std::move(arguments), {}};
         })
     );
+}
+QString WaveLibraryController::listeningRenderer() {
+    const auto programs = candidates();
+    const auto renderer =
+        std::ranges::find_if(programs, [](const auto& path) { return compatible(path, true); });
+    return renderer == programs.end() ? QString{} : *renderer;
+}
+std::optional<int> WaveLibraryController::dispatchEditorCommand(const QStringList& arguments) {
+    QStringList request = arguments.mid(1);
+    const QString first = request.value(0);
+    const QString extension = QFileInfo(first).suffix().toLower();
+    if (first == "--resume-editor") {
+        qWarning("%s", qPrintable(tr("Open saved projects in Wave.")));
+        return 2;
+    }
+    if (first == "--project" && request.size() == 2)
+        request[1] = QFileInfo(request[1]).absoluteFilePath();
+    else if (first == "--edit") {
+        for (qsizetype index = 1; index < request.size(); ++index)
+            request[index] = QFileInfo(request[index]).absoluteFilePath();
+    } else if (request.size() == 1 && (extension == "wave" || extension == "echo"))
+        request = {QStringLiteral("--project"), QFileInfo(first).absoluteFilePath()};
+    else if (first == "--project") {
+        qWarning("%s", qPrintable(tr("Choose a local editing project.")));
+        return 2;
+    } else {
+        return std::nullopt;
+    }
+    const auto programs = candidates();
+    const auto program =
+        std::ranges::find_if(programs, [](const auto& path) { return compatible(path); });
+    if (program == programs.end()) {
+        qWarning(
+            "%s",
+            qPrintable(tr("Wave is unavailable. Install Wave or set ECHO_WAVE_BINARY."))
+        );
+        return 2;
+    }
+    return QProcess::startDetached(*program, request, QDir::tempPath()) ? 0 : 2;
 }
 void WaveLibraryController::openEditor() {
     launch({QStringLiteral("--edit")});
@@ -143,9 +184,13 @@ void WaveLibraryController::openSelection(
 ) {
     if (assets.isEmpty() || busy())
         return;
+    QString librarySound;
     if (assets.size() == 1) {
         const auto asset = assets.first().toMap();
-        if (!asset.value("assemblyId").toString().isEmpty()) {
+        const auto playback = asset.value("playbackAssetId").toString();
+        if (!playback.isEmpty() && playback != asset.value("id").toString())
+            librarySound = asset.value("id").toString();
+        else if (!asset.value("assemblyId").toString().isEmpty()) {
             openAssembly(
                 asset.value("assemblyId").toString(),
                 asset.value("assemblyRevisionId").toLongLong()
@@ -157,18 +202,22 @@ void WaveLibraryController::openSelection(
     for (const auto& item : assets) {
         const auto asset = item.toMap();
         if (asset.value("pathStatus").toString() != "present"
-            || !asset.value("assemblyId").toString().isEmpty()) {
+            || (librarySound.isEmpty() && !asset.value("assemblyId").toString().isEmpty())) {
             updateNotice(tr("Select available source recordings to arrange in Wave."));
             return;
         }
         sources.append(
             QVariantMap{
-                {"id", asset.value("id").toString()},
+                {"id",
+                 librarySound.isEmpty() ? asset.value("id").toString()
+                                        : asset.value("playbackAssetId").toString()},
                 {"revision", asset.value("adjustmentRevision").toLongLong()}
             }
         );
     }
     QVariantMap request{{"sources", sources}, {"name", name.isEmpty() ? tr("Editing copy") : name}};
+    if (!librarySound.isEmpty())
+        request.insert("library_sound", librarySound);
     if (!layout.isEmpty())
         request.insert("layout", layout);
     exportSelection(request);

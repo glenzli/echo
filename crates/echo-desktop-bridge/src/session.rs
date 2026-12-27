@@ -1005,6 +1005,12 @@ fn asset_summary_wire(
         "not_applicable".clone_into(&mut analysis.state);
     }
     AssetSummaryWire {
+        playback_asset_id: asset.id.clone(),
+        display_path: asset.path.to_string_lossy().into_owned(),
+        wave_project_id: String::new(),
+        wave_project_path: String::new(),
+        wave_project_linked: false,
+        wave_listening_waiting: false,
         in_memory: asset.in_memory,
         in_materials: asset.in_materials,
         material_category: asset.material_category,
@@ -1437,7 +1443,7 @@ impl LibrarySession {
         &self,
         originals: bool,
     ) -> Result<Vec<AssetSummaryWire>, SessionError> {
-        let (projection, statuses) = self
+        let (projection, statuses, wave_projects) = self
             .catalog
             .with_transaction(|transaction| -> Result<_, echo_catalog::CatalogError> {
                 Ok((
@@ -1448,6 +1454,11 @@ impl LibrarySession {
                         echo_core::CONTEXTUAL_JOB_REVISION,
                         echo_core::LONG_AUDIO_PLAN_VERSION,
                     )?,
+                    if originals || self.independent {
+                        Vec::new()
+                    } else {
+                        echo_catalog::active_wave_listening_projects(transaction)?
+                    },
                 ))
             })
             .map_err(SessionError::from)?;
@@ -1455,6 +1466,23 @@ impl LibrarySession {
             .into_iter()
             .map(|status| (status.asset_id.to_string(), status))
             .collect::<HashMap<_, _>>();
+        let projects = wave_projects
+            .into_iter()
+            .filter_map(|project| Some((project.sound?.to_string(), project)))
+            .collect::<HashMap<_, _>>();
+        let previews = if projects.is_empty() {
+            HashMap::new()
+        } else {
+            let selected = projects
+                .values()
+                .filter_map(|project| Some(project.selected.as_ref()?.asset.to_string()))
+                .collect::<std::collections::HashSet<_>>();
+            projection
+                .iter()
+                .filter(|asset| selected.contains(&asset.id))
+                .map(|asset| (asset.id.clone(), asset.clone()))
+                .collect()
+        };
         Ok(projection
             .into_iter()
             .filter(|asset| !originals || asset.assembly_id.is_empty())
@@ -1462,8 +1490,46 @@ impl LibrarySession {
                 if originals {
                     asset.adjustment = None;
                 }
+                let project = projects.get(&asset.id);
+                let display_path = asset.path.to_string_lossy().into_owned();
+                let preview = project
+                    .and_then(|state| state.selected.as_ref())
+                    .and_then(|edition| previews.get(&edition.asset.to_string()));
+                if let Some(preview) = preview {
+                    asset.path = preview.path.clone();
+                    asset.duration_millis = preview.duration_millis;
+                    asset.path_status.clone_from(&preview.path_status);
+                    asset.codec.clone_from(&preview.codec);
+                    asset.adjustment = None;
+                    asset
+                        .source_disclosure
+                        .clone_from(&preview.source_disclosure);
+                }
                 let status = statuses.remove(&asset.id);
-                asset_summary_wire(asset, status.as_ref(), &self.cache_root)
+                let mut row = asset_summary_wire(asset, status.as_ref(), &self.cache_root);
+                row.display_path = display_path;
+                if let Some(project) = project {
+                    row.wave_project_id = project.id.to_string();
+                    row.wave_project_path = project
+                        .selected
+                        .as_ref()
+                        .and_then(|edition| edition.project_path.as_deref())
+                        .unwrap_or(&project.path)
+                        .to_string_lossy()
+                        .into_owned();
+                    row.wave_project_linked = project
+                        .selected
+                        .as_ref()
+                        .map_or(project.retain_project, |edition| edition.retain_project);
+                    row.wave_listening_waiting = project.waiting;
+                    if let Some(preview) = preview {
+                        row.playback_asset_id.clone_from(&preview.id);
+                    }
+                    if preview.is_some_and(|preview| preview.id == row.id) {
+                        row.source_title.clone_from(&project.label);
+                    }
+                }
+                row
             })
             .collect())
     }

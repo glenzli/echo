@@ -435,6 +435,8 @@ pub struct MaterialImportPayload {
     pub preserve_existing_source: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wave_return: Option<crate::WaveReturnEvidence>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wave_listening: Option<crate::WaveListeningCompletion>,
     pub category: String,
 }
 
@@ -445,7 +447,12 @@ impl MaterialImportPayload {
     /// Rejects unowned intake and unknown categories or project identifiers.
     pub fn validate(&self) -> Result<(), CatalogError> {
         if !self.path.is_absolute()
-            || (!self.collect_globally && !self.collect_as_memory && self.assembly_id.is_empty())
+            || (!self.collect_globally
+                && !self.collect_as_memory
+                && self.assembly_id.is_empty()
+                && self.wave_listening.is_none())
+            || self.wave_listening.is_some()
+                && (!self.preserve_existing_source || !self.assembly_id.is_empty())
             || self.wave_return.as_ref().is_some_and(|evidence| {
                 !self.preserve_existing_source
                     || !self.assembly_id.is_empty()

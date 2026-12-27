@@ -53,7 +53,7 @@ Rectangle {
         if (!entry || !entry.asset || !entry.asset.id)
             return;
         try {
-            waveformLevels = backend.waveformForAsset(entry.asset.id);
+            waveformLevels = backend.waveformForAsset(entry.asset.playbackAssetId || entry.asset.id);
         } catch (error) {
             waveformLevels = [];
         }

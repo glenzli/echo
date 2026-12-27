@@ -44,6 +44,7 @@ impl LibrarySession {
             collect_as_memory: false,
             preserve_existing_source: false,
             wave_return: None,
+            wave_listening: None,
             category: category.to_owned(),
         };
         request.validate()?;

@@ -39,7 +39,7 @@ QtObject {
         const calibrated = asset.calibratedFields || [];
         if ((asset.assemblyId || calibrated.indexOf("sound_caption") >= 0) && asset.soundCaption)
             return asset.soundCaption;
-        return asset.sourceTitle || String(asset.path || "").split("/").pop() || asset.soundCaption || "";
+        return asset.sourceTitle || String(asset.displayPath || asset.path || "").split("/").pop() || asset.soundCaption || "";
     }
 
     function eventLabel(value) {

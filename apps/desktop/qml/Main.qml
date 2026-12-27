@@ -188,13 +188,15 @@ ApplicationWindow {
     }
 
     // Normal editing uses a private Wave project. The retained workspace is
-    // available for recovering pre-split Echo drafts and existing smoke tests.
+    // used by the existing smoke tests.
     readonly property bool legacyValidation: independentDisclosureValidation
         || memorySmokeMaterial !== "" || multitrackSmokeRoot !== "" || spectralSmokeRoot !== "" || noiseSmokeRoot !== ""
 
     function openSelectedInWave(): void {
         const selected = workspaceIndex === 4 ? materialsLibrary.selectedAsset : audioSpace.selectedAsset;
-        if (selected)
+        if (selected && selected.waveProjectLinked && selected.waveProjectPath)
+            waveLibrary.openProjectPath(selected.waveProjectPath);
+        else if (selected)
             waveLibrary.openSelection([selected], "", "");
     }
 
@@ -259,7 +261,9 @@ ApplicationWindow {
 
     WaveLibraryActions {
         id: waveActions
-        onRecoverLegacyRequested: id => { window.showSoundAssembly(); soundAssembly.openAssembly(id); }
+    }
+    WaveListeningDialog {
+        id: waveListeningDialog
     }
 
     function debugReplaySoundEditor(): void {
@@ -352,11 +356,14 @@ ApplicationWindow {
         onWaveRequested: waveLibrary.openEditor()
         onCollectRequested: window.collectFromWave()
         onOpenWaveProjectRequested: waveActions.openProject()
+        onWaveListeningRequested: {
+            const asset = window.workspaceIndex === 4 ? materialsLibrary.selectedAsset : audioSpace.selectedAsset;
+            waveListeningDialog.present(asset ? asset.waveProjectId || "" : "");
+        }
         jobsActive: window.jobsActive
         activeJobCount: window.jobSnapshot.pending + window.jobSnapshot.running
         onSoundWallRequested: window.showAudioSpace()
         onSoundEditorRequested: window.legacyValidation ? window.showSoundEditor() : window.openSelectedInWave()
-        onSoundAssemblyRequested: window.legacyValidation ? window.showSoundAssembly() : waveActions.openLegacyProjects()
         onMaterialsRequested: window.showMaterials()
         onSettingsRequested: window.openSettings()
     }

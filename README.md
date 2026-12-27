@@ -12,13 +12,14 @@
 
 Echo 是一款 local-first 的声音记忆与收藏库。记忆库保存想留下的原录音、处理版本和声音作品；素材提供配乐、环境声与音效。独立的 [Wave](https://github.com/glenzli/wave) 负责精细剪辑与编排，[Vox](https://github.com/glenzli/vox) 负责配音制作。
 
-Echo 与 [Shadow](../shadow) 属于同一系列：Shadow 面向照片与 RAW，Echo 面向声音与录音。长期方向是在用户控制下，把原始录音、可追溯的机器理解、聆听历史和用户校准组织成声音记忆。当前开发版提供记忆库、全局与项目素材、渐进式本地理解，以及非破坏性处理和多轨编排。
+Echo 与 [Shadow](../shadow) 属于同一系列：Shadow 面向照片与 RAW，Echo 面向声音与录音。长期方向是在用户控制下，把原始录音、可追溯的机器理解、聆听历史和用户校准组织成声音记忆。当前开发版提供记忆库、素材、渐进式本地理解和 Wave 聆听版本。
 
 ### 与 Wave 协作
 
 - 在记忆库、素材库选中录音后，点击在 Wave 中编辑。Echo 复制所选声音及其已保存的处理版本和来源声明，生成独立工程；原音频和收藏库保留。
-- 多选原始录音可以按顺序或分层编排；已有混音可打开固定的来源工程版本。已有 Echo 工程入口可打开 Wave 副本，也提供旧编辑器恢复入口。Wave 能将旧 `.echo` 工程另存为 `.wave`。
-- 在 Wave 中导出完成的声音，再用 Echo 的「收录 Wave 音频」选择记忆库或素材库。可关联当前选中的声音版本，也可从历史编辑副本选择当初送出的版本。「关联声音」可以往返查看或解除关联。Echo 按内容身份去重，保留文件内的来源声明，并为新音频排队生成波形和识别。
+- 多选原始录音可以按顺序或分层交给 Wave 编排。旧 `.echo` 工程可由 Wave 打开并另存为 `.wave`。
+- 在 Wave 保存工程后，用 Echo 的「从 Wave 收录」选择「固化成音频」或「保留 Wave 工程」。选择已保存的 `.wave` 文件，由本地 Wave 在后台渲染。Echo 将完成的音频保留为聆听版本。关联库内声音时，生成期间可以继续播放上一版。可在「Wave 聆听版本」里更新、重试或将历史版本设为默认。
+- Wave 已导出的音频也可直接收录为记忆或素材。从历史编辑副本可选定当初送出的来源版本，并在「关联声音」中双向查看。Echo 按内容身份去重，保留来源声明，并为新音频排队生成波形和识别。
 
 ### 聆听模式
 
@@ -37,7 +38,7 @@ Echo 与 [Shadow](../shadow) 属于同一系列：Shadow 面向照片与 RAW，E
 
 ### 当前可体验与旧工程兼容
 
-- **旧工程独立编辑**：保留单音处理、多轨编排、`.echo` 工程和音频导出用于历史工程恢复与兼容验证。`./scripts/run_debug.sh --edit` 可进入旧独立编辑器，日常编辑入口为 Wave。
+- **独立编辑**：`./scripts/run_debug.sh --edit` 调用本机 Wave。Echo 保存声音、来源和用于回听的版本。
 
 - **记忆库与重温**：导入本地文件夹，通过声音墙、声音带、单音详情、搜索、复合筛选、Like、评分和声音集整理录音；磁带可切换记忆、素材或原录音，将当前结果虚拟首尾相接以连续试听，不生成新的拼接文件；继续聆听、往年今日、最近聆听和新内容由可追溯的本地状态生成。
 - **来源标记**：可给原始时间选区或整份来源声明 AI 处理、生成补充或对白重建，并保留修改历史。标记随工程和可听的编排引用传递；磁带默认排除已标记的生成来源，也可显式包含。未标记不代表已验证实录。
@@ -99,8 +100,9 @@ Echo is the audio sibling of [Shadow](../shadow): Shadow works with photographs 
 ### Working with Wave
 
 - Select a recording in the memory or materials library and choose Edit selected sound in Wave. Echo creates a private project with the selected source, saved processing revision and source disclosure; the existing recordings and collection are preserved.
-- Arrange multiple selected originals in sequence or layers, or open the pinned project behind a retained mix. Existing Echo projects can be copied to Wave or recovered in the legacy editor. Wave can save old `.echo` projects as `.wave`.
-- Export finished audio from Wave, then use **Collect audio from Wave** to choose memories or materials. Link the current selection or pick an earlier editing copy to use the versions originally sent to Wave. Open **Related sounds** to inspect or unlink either side. Echo deduplicates by content, retains embedded source disclosures, and queues waveform preparation and recognition for new audio.
+- Arrange multiple selected originals in sequence or layers in Wave. Wave can open old `.echo` projects and save them as `.wave`.
+- Save the Wave project and use **Collect from Wave** in Echo. Choose **Finish as audio** or **Keep Wave project**, then select the saved `.wave` file. Wave renders in the background. Echo retains completed listening editions and keeps the previous edition available while rendering. Use **Wave listening versions** to refresh, retry, or select the default edition.
+- You can also collect finished exports as memories or materials. Pick an earlier editing copy to link the source versions originally sent to Wave. Open **Related sounds** to inspect or unlink either side. Echo deduplicates by content, retains embedded source disclosures, and queues waveform preparation and recognition for new audio.
 
 ### Listening mode
 
@@ -119,7 +121,7 @@ Listening continues past unreadable recordings and displays how many were skippe
 
 ### Available in the current build and legacy compatibility
 
-- **Legacy independent editing**: the existing single-source and multitrack engine remains available for recovery of older `.echo` projects and compatibility checks via `./scripts/run_debug.sh --edit`. Wave is the everyday editing entry.
+- **Independent editing**: `./scripts/run_debug.sh --edit` launches the local Wave app. Echo keeps the sounds, source relationships and listening editions.
 
 - **Memory library and Revisit**: import local folders and organize recordings through the Sound Wall, Sound Tape, single-sound detail, search, compound filters, Likes, ratings, and sound collections. Sound Tape switches between memories, materials, and originals and virtually joins the results for continuous listening without creating a concatenated file. Continue Listening, On This Day, Recently Played, and new additions are derived from traceable local state.
 - **Source labels**: Declare AI processing, generated additions, or reconstructed speech for Original-time intervals or entire sources, with correction history. Labels travel with projects and audible arrangement references. Tape excludes declared generated sources by default and offers explicit inclusion. Unmarked sources are not verified recordings.

@@ -20,9 +20,9 @@ EchoWindowChrome {
     signal waveRequested()
     signal collectRequested()
     signal openWaveProjectRequested()
+    signal waveListeningRequested()
     signal soundWallRequested()
     signal soundEditorRequested()
-    signal soundAssemblyRequested()
     signal settingsRequested()
     signal materialsRequested()
 
@@ -35,6 +35,10 @@ EchoWindowChrome {
     Connections {
         target: waveCollection
         function onStateChanged(): void { titleBar.waveNotice = waveCollection.notice; }
+    }
+    Connections {
+        target: waveListening
+        function onStateChanged(): void { titleBar.waveNotice = waveListening.notice; }
     }
 
     contentItem: Item {
@@ -97,14 +101,6 @@ EchoWindowChrome {
             }
             EchoWorkspaceTab {
                 height: parent.height
-                source: "qrc:/EchoDesktop/icons/assembly.svg"
-                toolTipText: qsTr("Existing Echo projects")
-                selected: titleBar.workspaceIndex === 3
-
-                onClicked: titleBar.soundAssemblyRequested()
-            }
-            EchoWorkspaceTab {
-                height: parent.height
                 source: "qrc:/EchoDesktop/icons/folder.svg"
                 toolTipText: qsTr("Materials")
                 selected: titleBar.workspaceIndex === 4
@@ -130,7 +126,7 @@ EchoWindowChrome {
                 HoverHandler { id: waveNoticeHover }
             }
             BusyIndicator {
-                visible: waveLibrary.busy || waveCollection.busy; running: visible
+                visible: waveLibrary.busy || waveCollection.busy || waveListening.busy; running: visible
                 Layout.preferredWidth: 18; Layout.preferredHeight: 18
             }
             Rectangle {
@@ -222,9 +218,14 @@ EchoWindowChrome {
                 onClicked: titleBar.openWaveProjectRequested()
             }
             EchoIconButton {
+                source: "qrc:/EchoDesktop/icons/assembly.svg"
+                toolTipText: qsTr("Wave listening versions")
+                onClicked: titleBar.waveListeningRequested()
+            }
+            EchoIconButton {
                 objectName: "collectWaveAudioButton"
                 source: "qrc:/EchoDesktop/icons/plus.svg"
-                toolTipText: qsTr("Collect audio from Wave")
+                toolTipText: qsTr("Collect from Wave")
                 enabled: !waveCollection.busy
                 onClicked: titleBar.collectRequested()
             }

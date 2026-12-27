@@ -38,6 +38,7 @@ fn returns_use_the_saved_copy_version_after_the_library_source_advances() {
                     label: "Original.wav".into(),
                     created_at_millis: 2,
                     project_path: "wave-handoffs/project-older/Editing copy.echo".into(),
+                    library_sound: None,
                     sources: vec![original],
                 },
             )?;

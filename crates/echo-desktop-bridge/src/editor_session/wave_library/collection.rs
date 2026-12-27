@@ -45,6 +45,7 @@ pub(super) fn queue_wave_collection(
         collect_as_memory: memory,
         preserve_existing_source: true,
         wave_return,
+        wave_listening: None,
         category: String::new(),
     };
     mapped(request.validate())?;
