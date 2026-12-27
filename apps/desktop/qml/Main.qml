@@ -314,8 +314,9 @@ ApplicationWindow {
         audioSpace.debugCreateAlbum(name);
     }
 
-    function debugSearch(text: string): void {
+    function debugSearch(text: string, showAssistant: bool): void {
         showAudioSpace();
+        audioSpace.assistantOpen = showAssistant;
         audioSpace.setSearchText(text);
     }
 

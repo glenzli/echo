@@ -229,12 +229,22 @@ impl SearchQuery {
     /// least half of the query. Unrelated characters never anchor a timestamp.
     #[must_use]
     pub fn passage_score(&self, text: &str) -> usize {
+        self.score_passage(text).1
+    }
+
+    /// Checks for all query terms in one passage, including index-supported spelling variants.
+    #[must_use]
+    pub fn all_terms_in_passage(&self, text: &str) -> bool {
+        !self.is_empty() && self.score_passage(text).0 == self.terms.len()
+    }
+
+    fn score_passage(&self, text: &str) -> (usize, usize) {
         if self.is_empty() {
-            return 0;
+            return (0, 0);
         }
         let text = normalize(text);
         if contains_term(&text, &self.phrase) {
-            return MAX_TERMS * 8;
+            return (self.terms.len(), MAX_TERMS * 8);
         }
         let mut matched = 0;
         let mut score = 0;
@@ -257,10 +267,10 @@ impl SearchQuery {
             score += strength;
         }
         if matched < self.terms.len().div_ceil(2) {
-            return 0;
+            return (matched, 0);
         }
         // Prefer broader coverage before exactness among individual words.
-        matched * 5 + score
+        (matched, matched * 5 + score)
     }
 }
 

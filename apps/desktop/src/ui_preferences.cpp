@@ -14,6 +14,7 @@ constexpr auto kListeningOrderKey = "listening/order";
 constexpr auto kListeningGapKey = "listening/gapMillis";
 constexpr auto kPlaybackVolumeKey = "listening/volumePercent";
 constexpr auto kScanOnLaunchKey = "library/scanOnLaunch";
+constexpr auto kLocalSearchAssistKey = "library/localSearchAssist";
 
 QString canonicalOrder(const QString& order) {
     return order == "oldest" || order == "current" ? order : QStringLiteral("newest");
@@ -69,6 +70,7 @@ UiPreferences::UiPreferences(QGuiApplication& application, QObject* parent) :
     listening_gap_ = canonicalGap(settings_->value(kListeningGapKey, 2000).toInt());
     playback_volume_ = std::clamp(settings_->value(kPlaybackVolumeKey, 80).toInt(), 0, 100);
     scan_on_launch_ = settings_->value(kScanOnLaunchKey, true).toBool();
+    local_search_assist_ = settings_->value(kLocalSearchAssistKey, false).toBool();
     QObject::connect(
         application_.styleHints(),
         &QStyleHints::colorSchemeChanged,
@@ -81,6 +83,14 @@ UiPreferences::UiPreferences(QGuiApplication& application, QObject* parent) :
 
 int UiPreferences::mode() const {
     return mode_;
+}
+
+void UiPreferences::setLocalSearchAssist(bool enabled) {
+    if (enabled == local_search_assist_)
+        return;
+    local_search_assist_ = enabled;
+    settings_->setValue(kLocalSearchAssistKey, enabled);
+    emit localSearchAssistChanged();
 }
 
 void UiPreferences::setMode(int mode) {

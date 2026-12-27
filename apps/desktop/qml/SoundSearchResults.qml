@@ -34,6 +34,8 @@ ListView {
         if (hit?.expanded)
             return qsTr("Expanded query");
         switch (hit?.evidence) {
+        case "confirmed":
+            return qsTr("Checked transcript")
         case "transcript":
             return qsTr("Transcript match");
         case "description":

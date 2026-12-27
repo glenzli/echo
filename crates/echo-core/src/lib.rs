@@ -70,10 +70,11 @@ pub use infer_runtime::{
     ContextualResponse, DetectedAudioEvent, EXPECTED_CONTRACT_VERSION, InferRuntimeClient,
     InferRuntimeConfig, InferRuntimeError, InferRuntimeErrorKind, MAX_AUDIO_UPLOAD_BYTES,
     MAX_CONTEXTUAL_INPUT_BYTES, RuntimeAttempt, RuntimeCandidateDecision, RuntimeJobConstraints,
-    RuntimeJobSnapshot, RuntimeProvenance, RuntimeRoutingDecision, SoundEventDetectionPolicy,
-    SoundEventOntology, SoundEventProvenance, SoundEventSmoothingPolicy, SpeechPresence,
-    SpeechPresenceStatus, TEXT_EMBEDDING_INTENT, TRANSCRIPTION_INTENT, TextEmbeddingIntent,
-    TextEmbeddingPayload, TextEmbeddingProviderProvenance, TranscriptionIntent,
+    RuntimeJobSnapshot, RuntimeProvenance, RuntimeRoutingDecision, SearchAssistantDecision,
+    SearchAssistantExcerpt, SearchAssistantMatch, SoundEventDetectionPolicy, SoundEventOntology,
+    SoundEventProvenance, SoundEventSmoothingPolicy, SpeechPresence, SpeechPresenceStatus,
+    TEXT_EMBEDDING_INTENT, TRANSCRIPTION_INTENT, TextEmbeddingIntent, TextEmbeddingPayload,
+    TextEmbeddingProviderProvenance, TranscriptionIntent,
 };
 pub use infer_runtime_credentials::{
     InferRuntimeCredentialError, InferRuntimeCredentialStore, infer_runtime_credential_available,

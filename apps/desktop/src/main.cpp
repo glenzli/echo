@@ -14,6 +14,7 @@
 #include "independent_editor_controller.hpp"
 #include "inference_preferences.hpp"
 #include "library_lookup_controller.hpp"
+#include "library_search_assistant_controller.hpp"
 #include "loudness_analysis_controller.hpp"
 #include "noise_profile_controller.hpp"
 #include "playback_controller.hpp"
@@ -176,6 +177,17 @@ int main(int argc, char* argv[]) {
             QString::fromStdString(catalog),
             inference_prefs.runtimeEndpoint()
         );
+        LibrarySearchAssistantController library_assistant(
+            QString::fromStdString(catalog),
+            inference_prefs.runtimeEndpoint(),
+            ui_prefs.localSearchAssist()
+        );
+        QObject::connect(
+            &ui_prefs,
+            &UiPreferences::localSearchAssistChanged,
+            &library_assistant,
+            [&] { library_assistant.setEnabled(ui_prefs.localSearchAssist()); }
+        );
         SelectionTranscriptionController selection_transcription(
             QString::fromStdString(catalog),
             QString::fromStdString(cache_root)
@@ -208,9 +220,10 @@ int main(int argc, char* argv[]) {
             &inference_prefs,
             &InferencePreferences::runtimeEndpointChanged,
             &semantic_search,
-            [&inference_prefs, &semantic_search, &library_lookup] {
+            [&inference_prefs, &semantic_search, &library_lookup, &library_assistant] {
                 semantic_search.setRuntimeEndpoint(inference_prefs.runtimeEndpoint());
                 library_lookup.setRuntimeEndpoint(inference_prefs.runtimeEndpoint());
+                library_assistant.setRuntimeEndpoint(inference_prefs.runtimeEndpoint());
             }
         );
         if (!independent_editor.independent())
@@ -310,6 +323,10 @@ int main(int argc, char* argv[]) {
             &semantic_search
         );
         engine.rootContext()->setContextProperty(QStringLiteral("libraryLookup"), &library_lookup);
+        engine.rootContext()->setContextProperty(
+            QStringLiteral("libraryAssistant"),
+            &library_assistant
+        );
         engine.rootContext()->setContextProperty(
             QStringLiteral("spectrogramPreview"),
             &spectrogram_preview
@@ -722,8 +739,14 @@ int main(int argc, char* argv[]) {
         if (const char* search_text = std::getenv("ECHO_DEBUG_SEARCH")) {
             QObject* root = engine.rootObjects().first();
             const QString query = QString::fromUtf8(search_text);
-            QTimer::singleShot(600, root, [root, query] {
-                QMetaObject::invokeMethod(root, "debugSearch", Q_ARG(QString, query));
+            const bool show_assistant = std::getenv("ECHO_DEBUG_SHOW_SEARCH_ASSISTANT") != nullptr;
+            QTimer::singleShot(600, root, [root, query, show_assistant] {
+                QMetaObject::invokeMethod(
+                    root,
+                    "debugSearch",
+                    Q_ARG(QString, query),
+                    Q_ARG(bool, show_assistant)
+                );
             });
         }
         if (std::getenv("ECHO_DEBUG_OPEN_TAPE") != nullptr) {
@@ -888,10 +911,14 @@ int main(int argc, char* argv[]) {
                                      || std::getenv("ECHO_DEBUG_OPEN_BATCH_EXPORT") != nullptr
                                      || replay_editor;
                 const bool semantic_search = std::getenv("ECHO_DEBUG_SEARCH") != nullptr;
-                const int delay = replay_editor     ? 5000
-                                  : semantic_search ? 6000
-                                  : delayed         ? 3000
-                                                    : 800;
+                const bool assistant_search =
+                    std::getenv("ECHO_DEBUG_SHOW_SEARCH_ASSISTANT") != nullptr
+                    && ui_prefs.localSearchAssist();
+                const int delay = replay_editor      ? 5000
+                                  : assistant_search ? 15'000
+                                  : semantic_search  ? 6000
+                                  : delayed          ? 3000
+                                                     : 800;
                 QTimer::singleShot(delay, window, [window, shot] {
                     window->grabWindow().save(QString::fromUtf8(shot));
                     QGuiApplication::exit(0);

@@ -935,6 +935,16 @@
             <source>The text index could not be read. Filename and label matches are still shown.</source>
             <translation>暂时无法读取文字索引，仍可查看文件名和标签的匹配结果。</translation>
         </message>
+        <message>
+            <location filename="../qml/AudioSpaceWorkspace.qml" line="561" />
+            <source>Recording</source>
+            <translation>录音</translation>
+        </message>
+        <message>
+            <location filename="../qml/AudioSpaceWorkspace.qml" line="903" />
+            <source>No matching passage could be verified.</source>
+            <translation>未找到可核实的录音片段。</translation>
+        </message>
     </context>
     <context>
         <name>AutoWahVfxPanel</name>
@@ -2694,6 +2704,129 @@
             <location filename="../qml/LibraryCloudSearchDialog.qml" line="46" />
             <source>Expand query</source>
             <translation>扩展搜索词</translation>
+        </message>
+    </context>
+    <context>
+        <name>LibrarySearchAssistantPanel</name>
+        <message>
+            <location filename="../qml/LibrarySearchAssistantPanel.qml" line="70" />
+            <source>Search assistant</source>
+            <translation>AI 搜索助手</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibrarySearchAssistantPanel.qml" line="78" />
+            <source>Turn off search assistance</source>
+            <translation>关闭搜索辅助</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibrarySearchAssistantPanel.qml" line="85" />
+            <source>Close assistant</source>
+            <translation>关闭助手侧栏</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibrarySearchAssistantPanel.qml" line="114" />
+            <source>Search for the words you remember.</source>
+            <translation>用你记得的话找回录音。</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibrarySearchAssistantPanel.qml" line="122" />
+            <source>When a search has weak evidence, Echo uses the local model to try other words and check transcript passages. Recordings and transcripts stay on this device.</source>
+            <translation>初步结果缺少明确证据时，Echo 会用本机模型换词和核对片段。录音与转写都留在本机。</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibrarySearchAssistantPanel.qml" line="129" />
+            <source>Cloud expansion is optional and sends only the search text you confirm.</source>
+            <translation>云端扩词可选，只会发送你确认的搜索文字。</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibrarySearchAssistantPanel.qml" line="136" />
+            <source>Enable local search assistance</source>
+            <translation>开启本机搜索辅助</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibrarySearchAssistantPanel.qml" line="163" />
+            <source>Ask for a meeting, a topic, or something you heard.</source>
+            <translation>输入会议主题，或一句你记得的话。</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibrarySearchAssistantPanel.qml" line="175" />
+            <source>Searched %1 · Checked %2 passages</source>
+            <translation>搜索了 %1 · 核对了 %2 段原话</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibrarySearchAssistantPanel.qml" line="186" />
+            <source>Checked %1 passages</source>
+            <translation>核对了 %1 段原话</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibrarySearchAssistantPanel.qml" line="176" />
+            <source>Planned the search from your query</source>
+            <translation>已根据你的问法准备搜索词</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibrarySearchAssistantPanel.qml" line="190" />
+            <source>Checking search evidence on this device…</source>
+            <translation>正在本机核对录音片段…</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibrarySearchAssistantPanel.qml" line="202" />
+            <source>I found these passages in the recordings.</source>
+            <translation>在录音里找到了这些片段。</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibrarySearchAssistantPanel.qml" line="203" />
+            <source>I couldn’t verify a matching passage. Try adding a date, project name, or phrase.</source>
+            <translation>未找到可核实的片段。可以补充日期、项目名或记得的一句话。</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibrarySearchAssistantPanel.qml" line="204" />
+            <source>The local model could not complete the review. The initial search results are still available.</source>
+            <translation>本机模型暂时无法完成核查，仍可查看初步搜索结果。</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibrarySearchAssistantPanel.qml" line="205" />
+            <source>The local search found a direct transcript match.</source>
+            <translation>本地搜索已找到匹配的原话。</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibrarySearchAssistantPanel.qml" line="206" />
+            <source>Search review stopped.</source>
+            <translation>已停止核查。</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibrarySearchAssistantPanel.qml" line="207" />
+            <source>Use up to 240 characters for search assistance.</source>
+            <translation>搜索辅助支持最多 240 个字符。</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibrarySearchAssistantPanel.qml" line="240" />
+            <source>Look for more passages</source>
+            <translation>继续查找片段</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibrarySearchAssistantPanel.qml" line="280" />
+            <source>Add a clue to the search…</source>
+            <translation>补充搜索线索…</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibrarySearchAssistantPanel.qml" line="298" />
+            <source>On this device</source>
+            <translation>在本机处理</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibrarySearchAssistantPanel.qml" line="305" />
+            <source>Stop search review</source>
+            <translation>停止核查</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibrarySearchAssistantPanel.qml" line="312" />
+            <source>Search</source>
+            <translation>搜索</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibrarySearchAssistantPanel.qml" line="323" />
+            <source>Expand search with cloud AI</source>
+            <translation>用云端 AI 扩词</translation>
         </message>
     </context>
     <context>
@@ -6245,14 +6378,14 @@
             <translation>搜索会议、主题或说过的话…</translation>
         </message>
         <message>
-            <location filename="../qml/SoundPresentationToolbar.qml" line="106" />
-            <source>Expand search with cloud AI</source>
-            <translation>用云端 AI 扩展搜索</translation>
-        </message>
-        <message>
             <location filename="../qml/SoundPresentationToolbar.qml" line="118" />
             <source>Searching recordings</source>
             <translation>正在搜索录音</translation>
+        </message>
+        <message>
+            <location filename="../qml/SoundPresentationToolbar.qml" line="104" />
+            <source>Search assistant</source>
+            <translation>AI 搜索助手</translation>
         </message>
     </context>
     <context>
@@ -6299,6 +6432,11 @@
             <location filename="../qml/SoundSearchResults.qml" line="44" />
             <source>Name or metadata</source>
             <translation>名称或标签匹配</translation>
+        </message>
+        <message>
+            <location filename="../qml/SoundSearchResults.qml" line="38" />
+            <source>Checked transcript</source>
+            <translation>已核对原话</translation>
         </message>
     </context>
     <context>

@@ -2,7 +2,9 @@
 
 use std::{collections::BTreeSet, path::Path};
 
-use echo_catalog::{CatalogError, SearchEvidence, SearchQuery, open_catalog, search_library_text};
+use echo_catalog::{
+    Catalog, CatalogError, SearchEvidence, SearchQuery, open_catalog, search_library_text,
+};
 use echo_core::{AlignmentPayload, TranscriptPayload, TranscriptSegment};
 use rusqlite::{OptionalExtension, Transaction};
 
@@ -12,6 +14,7 @@ use crate::{
 };
 
 mod aligned_passages;
+pub(super) mod assistant;
 
 const MAX_HITS: usize = 160;
 const MAX_PASSAGES: usize = 3;
@@ -95,42 +98,74 @@ pub(super) fn library_search_passages(
         return Ok(Vec::new());
     }
     let catalog = open_catalog(Path::new(catalog_path)).map_err(|error| error.to_string())?;
+    Ok(read_search_transcript(&catalog, asset_id)?
+        .map_or_else(Vec::new, |transcript| transcript.matching(&query)))
+}
+
+#[derive(Debug)]
+struct SearchTranscript {
+    transcript: TranscriptPayload,
+    alignment: Option<AlignmentPayload>,
+    original_path: String,
+    duration: Option<i64>,
+}
+
+fn read_search_transcript(
+    catalog: &Catalog,
+    asset_id: &str,
+) -> Result<Option<SearchTranscript>, String> {
     // Release the SQLite read transaction before JSON parsing and segment ranking.
     let Some((transcript, alignment, path, duration, online)) = catalog
         .with_transaction(|tx| passage_source(tx, asset_id).map_err(CatalogError::from))
         .map_err(|error| error.to_string())?
     else {
-        return Ok(Vec::new());
+        return Ok(None);
     };
     let transcript: TranscriptPayload =
         serde_json::from_str(&transcript).map_err(|_| "invalid_search_transcript".to_owned())?;
-    let alignment: Option<AlignmentPayload> =
-        alignment.and_then(|value| serde_json::from_str(&value).ok());
-    let mut ranked = alignment.as_ref().map_or_else(Vec::new, |alignment| {
-        aligned_passages::search(
-            &transcript.text,
-            &alignment.text,
-            &alignment.items,
-            &query,
-            duration,
-        )
-    });
-    if ranked.is_empty() {
-        let segments = if alignment.is_some() {
-            aligned_segments(&transcript, alignment.as_ref())
-        } else {
-            transcript.segments
-        };
-        ranked = rank_passages(&segments, &query, duration);
+    Ok(Some(SearchTranscript {
+        transcript,
+        alignment: alignment.and_then(|value| serde_json::from_str(&value).ok()),
+        original_path: if online { path } else { String::new() },
+        duration,
+    }))
+}
+
+impl SearchTranscript {
+    fn matching(&self, query: &SearchQuery) -> Vec<LibraryPassageWire> {
+        let mut ranked = self.alignment.as_ref().map_or_else(Vec::new, |alignment| {
+            aligned_passages::search(
+                &self.transcript.text,
+                &alignment.text,
+                &alignment.items,
+                query,
+                self.duration,
+            )
+        });
+        if ranked.is_empty() {
+            ranked = if self.alignment.is_some() {
+                rank_passages(
+                    &aligned_segments(&self.transcript, self.alignment.as_ref()),
+                    query,
+                    self.duration,
+                )
+            } else {
+                rank_passages(&self.transcript.segments, query, self.duration)
+            };
+        }
+        ranked
+            .into_iter()
+            .map(|(start, text)| self.passage(start, text))
+            .collect()
     }
-    Ok(ranked
-        .into_iter()
-        .map(|(start_millis, text)| LibraryPassageWire {
+
+    fn passage(&self, start_millis: u64, text: String) -> LibraryPassageWire {
+        LibraryPassageWire {
             text,
             start_millis,
-            original_path: if online { path.clone() } else { String::new() },
-        })
-        .collect())
+            original_path: self.original_path.clone(),
+        }
+    }
 }
 
 type PassageSource = (String, Option<String>, String, Option<i64>, bool);

@@ -17,6 +17,44 @@ struct Window {
     last_index: usize,
 }
 
+/// Resolve the first word of a verbatim quote, using proximity for repeated phrases.
+pub(super) fn quote_start(
+    transcript: &str,
+    aligned_text: &str,
+    items: &[AlignmentItem],
+    quote: &str,
+    near: u64,
+    duration: Option<i64>,
+) -> Option<u64> {
+    if !strip_punctuation(transcript).eq(strip_punctuation(aligned_text)) {
+        return None;
+    }
+    let mut text = String::new();
+    let mut offsets = Vec::with_capacity(items.len());
+    for item in items {
+        let start = text.len();
+        text.extend(strip_punctuation(&item.text));
+        if text.len() > start {
+            offsets.push((start, item.start));
+        }
+    }
+    if !text.chars().eq(strip_punctuation(transcript)) {
+        return None;
+    }
+    let quote = strip_punctuation(quote).collect::<String>();
+    if quote.is_empty() {
+        return None;
+    }
+    text.match_indices(&quote)
+        .filter_map(|(offset, _)| {
+            let index = offsets
+                .partition_point(|(start, _)| *start <= offset)
+                .checked_sub(1)?;
+            time_millis(offsets[index].1, duration)
+        })
+        .min_by_key(|start| start.abs_diff(near))
+}
+
 pub(super) fn search(
     transcript_text: &str,
     aligned_text: &str,

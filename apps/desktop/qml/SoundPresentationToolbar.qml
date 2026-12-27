@@ -19,11 +19,10 @@ ToolBar {
     required property string searchText
     required property bool semanticSearching
     required property bool revisitMode
-    property bool cloudSearchAvailable: false
-    property bool cloudSearchEnabled: false
+    property bool assistantOpen: false
 
     signal searchRequested(string text)
-    signal cloudSearchRequested
+    signal assistantRequested
     signal viewModeRequested(string mode)
     signal cardWidthRequested(real width)
     signal processingRecipesRequested
@@ -99,15 +98,14 @@ ToolBar {
         }
 
         EchoIconButton {
-            visible: toolbar.cloudSearchAvailable
-            enabled: toolbar.cloudSearchEnabled
-            objectName: "expandLibraryQuery"
+            selected: toolbar.assistantOpen
+            objectName: "toggleLibrarySearchAssistant"
             source: "qrc:/EchoDesktop/icons/sparkles.svg"
-            toolTipText: qsTr("Expand search with cloud AI")
+            toolTipText: qsTr("Search assistant")
             accessibleName: toolTipText
             buttonSize: 30
             iconSize: 15
-            onClicked: toolbar.cloudSearchRequested()
+            onClicked: toolbar.assistantRequested()
         }
 
         BusyIndicator {

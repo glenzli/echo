@@ -8,10 +8,13 @@ mod audio_embeddings;
 mod audio_events;
 mod embeddings;
 mod responses;
+mod search_assistant;
 mod search_expansion;
 pub(crate) mod sound_generation;
 pub(crate) mod speech;
 mod speech_input;
+
+pub use search_assistant::{SearchAssistantDecision, SearchAssistantExcerpt, SearchAssistantMatch};
 
 pub use audio_embeddings::{
     AUDIO_EMBEDDING_INTENT, AUDIO_TEXT_QUERY_EMBEDDING_INTENT, AudioEmbeddingPayload,

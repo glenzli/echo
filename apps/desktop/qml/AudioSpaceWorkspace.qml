@@ -30,6 +30,7 @@ Item {
     property var tapeExcludedAssets: []
     property int searchRevision: 0
     property var searchEvidence: ({})
+    property bool assistantOpen: false
     property var processingRecipes: []
     property int processingRecipeModelRevision: 0
     property var processingHistory: []
@@ -45,6 +46,12 @@ Item {
 
     readonly property bool revisitActive: selectedFilter === "revisit" && viewMode === "grid" && normalizedSearchText().length === 0
     readonly property bool searching: normalizedSearchText().length > 0
+    readonly property bool assistantCurrent: uiPrefs.localSearchAssist && workspace.searching
+        && libraryAssistant.query === normalizedSearchText()
+    readonly property bool assistantReviewed: assistantCurrent
+        && (libraryAssistant.status === "found" || libraryAssistant.status === "noEvidence")
+    readonly property bool assistantBusy: assistantCurrent
+        && (libraryAssistant.status === "pending" || libraryAssistant.status === "running")
     readonly property int visibleAssetCount: revisitActive ? revisitState.visibleAssetCount : filteredAssets.length
     readonly property bool listeningAvailable: filteredAssets.length > 0 || (tapeScope !== "originals" && tapeExcludedAssets.length > 0)
     readonly property string cardDensity: preferredCardWidth <= 205 ? "overview" : preferredCardWidth <= 330 ? "browse" : "rich"
@@ -100,6 +107,12 @@ Item {
     onViewModeChanged: refreshAssets()
     onIncludeGeneratedSourcesChanged: refreshAssets()
     onSelectedAssetChanged: refreshSearchPassages()
+    onVisibleChanged: {
+        if (visible)
+            refilter();
+        else
+            libraryAssistant.consider("", [], [], searchRevision, false);
+    }
 
     function refreshAssets(): void {
         const selectedId = selectedAsset !== null ? selectedAsset.id : "";
@@ -400,6 +413,7 @@ Item {
                         snippet: hit.snippet,
                         matchQuery: hit.matchQuery,
                         expanded: hit.expanded,
+                        lexical: !hit.expanded && hit.evidence === "transcript",
                         rank: hit.expanded ? 1.2 + 0.1 / (order + 1) : 2 + hit.quality + 0.25 / (order + 1)
                     };
                     ++order;
@@ -410,6 +424,17 @@ Item {
             for (const hit of semanticSearch.results) {
                 if (!evidence[hit.id])
                     evidence[hit.id] = { evidence: "semantic", rank: hit.score };
+            }
+        }
+        if (assistantReviewed && libraryAssistant.status === "found") {
+            let order = 0;
+            for (const hit of libraryAssistant.hits) {
+                evidence[hit.id] = {
+                    evidence: "confirmed",
+                    snippet: hit.text,
+                    passage: hit,
+                    rank: 8 + 0.25 / (++order)
+                };
             }
         }
         return evidence;
@@ -452,6 +477,8 @@ Item {
                 const hit = evidence[asset.id];
                 if (!hit && !literal && !reordered && !preview)
                     continue;
+                if (assistantReviewed && !hit?.passage && !hit?.lexical && !hit?.expanded && !literal && !preview)
+                    continue;
                 const directRank = named ? 6 : literal ? 5.4 : preview ? 5.1 : reordered ? 2.7 : 0;
                 ranks[asset.id] = Math.max(directRank, hit?.rank ?? 0);
                 if (!hit || directRank > hit.rank && hit.evidence === "semantic") {
@@ -489,6 +516,12 @@ Item {
         const query = normalizedSearchText();
         const scope = viewMode === "tape" ? candidates.concat(collectionCandidates(tapeExcludedAssets)) : candidates;
         libraryLookup.lookup(query, query.length > 0 ? scope.map(asset => asset.id) : [], searchRevision);
+        const seeds = semanticSearch.resultsQuery === query ? semanticSearch.results.map(hit => hit.id) : [];
+        const directTranscript = libraryLookup.resultsQuery === query && libraryLookup.matches.some(hit =>
+            !hit.expanded && hit.evidence === "transcript" && hit.quality === 3 && candidates.some(asset => asset.id === hit.id));
+        const assist = visible && uiPrefs.localSearchAssist && query.length > 0;
+        libraryAssistant.consider(assist ? query : "", assist ? candidates.map(asset => asset.id) : [], seeds,
+                                  searchRevision, directTranscript);
         const projection = projectResults(candidates);
         const admitted = projection.assets;
         searchEvidence = projection.evidence;
@@ -514,6 +547,23 @@ Item {
             hasTranscriptMatch ? (hit.matchQuery || query) : "",
             searchRevision
         );
+    }
+
+    function inspectorPassages(): var {
+        if (!searching || !selectedAsset)
+            return [];
+        const checked = searchEvidence[selectedAsset.id]?.passage;
+        return checked ? [checked] : libraryLookup.passages;
+    }
+
+    function assistantRecordingName(id: string): string {
+        const asset = assetForId(id);
+        return asset ? (asset.soundCaption || asset.sourceTitle || fileName(asset.displayPath || asset.path)) : qsTr("Recording");
+    }
+
+    function refineSearch(hint: string): void {
+        const query = normalizedSearchText();
+        setSearchText(query.length > 0 ? query + " · " + hint : hint);
     }
 
     function selectFilter(key: string): void {
@@ -730,6 +780,16 @@ Item {
         }
     }
 
+    Connections {
+        target: libraryAssistant
+        function onResultsChanged(): void { Qt.callLater(workspace.refilter); }
+    }
+
+    Connections {
+        target: uiPrefs
+        function onLocalSearchAssistChanged(): void { workspace.refilter(); }
+    }
+
     Timer {
         id: semanticSearchTimer
         interval: 320
@@ -809,15 +869,11 @@ Item {
                     onTapeScopeRequested: scope => workspace.tapeScope = scope
                     cardWidth: workspace.preferredCardWidth
                     searchText: workspace.searchText
-                    semanticSearching: libraryLookup.running || semanticSearch.running || libraryLookup.cloudRunning
-                    cloudSearchAvailable: workspace.searching && workspace.normalizedSearchText().length <= 240
-                    cloudSearchEnabled: !libraryLookup.cloudRunning && libraryLookup.cloudStatus !== "ready"
+                    semanticSearching: libraryLookup.running || semanticSearch.running || libraryLookup.cloudRunning || workspace.assistantBusy
+                    assistantOpen: workspace.assistantOpen
                     revisitMode: workspace.revisitActive
                     onSearchRequested: text => workspace.setSearchText(text)
-                    onCloudSearchRequested: {
-                        cloudSearchDialog.query = workspace.normalizedSearchText();
-                        cloudSearchDialog.open();
-                    }
+                    onAssistantRequested: workspace.assistantOpen = !workspace.assistantOpen
                     onViewModeRequested: mode => workspace.viewMode = mode
                     onCardWidthRequested: width => workspace.setPreferredCardWidth(width)
                     onBatchExportRequested: batchExportDialog.present()
@@ -843,6 +899,8 @@ Item {
                             return qsTr("Cloud AI returned no additional search terms.");
                         if (libraryLookup.failed)
                             return qsTr("The text index could not be read. Filename and label matches are still shown.");
+                        if (workspace.assistantCurrent && libraryAssistant.status === "noEvidence")
+                            return qsTr("No matching passage could be verified.");
                         return "";
                     }
                     wrapMode: Text.WordWrap
@@ -877,7 +935,7 @@ Item {
                         selectedAssetIds: soundSelection.selectedIds
                         searchText: workspace.searchText
                         searchEvidence: workspace.searchEvidence
-                        searchRunning: libraryLookup.running || semanticSearch.running || libraryLookup.cloudRunning
+                        searchRunning: libraryLookup.running || semanticSearch.running || libraryLookup.cloudRunning || workspace.assistantBusy
                         incompleteAnalysisCount: workspace.incompleteAnalysisCount
                         preferredCardWidth: workspace.preferredCardWidth
                         density: workspace.cardDensity
@@ -941,20 +999,54 @@ Item {
                 }
             }
 
-            SoundInspector {
-                onOpenProjectRequested: id => workspace.openProjectRequested(id)
-                onRelatedSoundsRequested: id => workspace.relatedSoundsRequested(id)
-                onListeningVersionsRequested: asset => workspace.listeningVersionsRequested(asset)
+            StackLayout {
                 Layout.preferredWidth: 390
                 Layout.minimumWidth: 350
                 Layout.fillHeight: true
-                asset: workspace.selectedAsset
-                searchPassages: workspace.searching ? libraryLookup.passages : []
-                jobStats: workspace.jobStats
-                onAffinityRequested: function (asset, liked, rating) {
-                    workspace.updateAffinity(asset, liked, rating);
+                currentIndex: workspace.assistantOpen ? 1 : 0
+
+                SoundInspector {
+                    onOpenProjectRequested: id => workspace.openProjectRequested(id)
+                    onRelatedSoundsRequested: id => workspace.relatedSoundsRequested(id)
+                    onListeningVersionsRequested: asset => workspace.listeningVersionsRequested(asset)
+                    asset: workspace.selectedAsset
+                    searchPassages: workspace.inspectorPassages()
+                    jobStats: workspace.jobStats
+                    onAffinityRequested: function (asset, liked, rating) {
+                        workspace.updateAffinity(asset, liked, rating);
+                    }
+                    onRetryAnalysisRequested: asset => workspace.retryAnalysis(asset)
                 }
-                onRetryAnalysisRequested: asset => workspace.retryAnalysis(asset)
+
+                LibrarySearchAssistantPanel {
+                    assistantEnabled: uiPrefs.localSearchAssist
+                    query: workspace.normalizedSearchText()
+                    status: workspace.assistantCurrent ? libraryAssistant.status : ""
+                    activity: workspace.assistantCurrent ? libraryAssistant.activity : []
+                    hits: workspace.assistantReviewed ? libraryAssistant.hits : []
+                    collection: workspace.collectionTitle()
+                    transport: player
+                    recordingName: id => workspace.assistantRecordingName(id)
+                    cloudAvailable: workspace.searching && workspace.normalizedSearchText().length <= 240
+                    cloudEnabled: !libraryLookup.cloudRunning && libraryLookup.cloudStatus !== "ready"
+                    onEnableRequested: uiPrefs.localSearchAssist = true
+                    onDisableRequested: uiPrefs.localSearchAssist = false
+                    onCloseRequested: workspace.assistantOpen = false
+                    onRetryRequested: libraryAssistant.retry()
+                    onStopRequested: libraryAssistant.stop()
+                    onHintRequested: hint => workspace.refineSearch(hint)
+                    onRecordingRequested: id => {
+                        const asset = workspace.assetForId(id);
+                        if (asset) {
+                            workspace.selectAssetOnly(asset);
+                            workspace.assistantOpen = false;
+                        }
+                    }
+                    onCloudRequested: {
+                        cloudSearchDialog.query = workspace.normalizedSearchText();
+                        cloudSearchDialog.open();
+                    }
+                }
             }
         }
 

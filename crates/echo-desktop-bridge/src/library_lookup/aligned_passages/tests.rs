@@ -51,3 +51,25 @@ fn chinese_aligner_characters_are_joined_for_contiguous_search() {
     );
     assert_eq!(hits, [(1_503_500, "续签".to_owned())]);
 }
+
+#[test]
+fn an_exact_quote_seeks_to_the_closest_source_occurrence() {
+    let transcript = "Roll back first. Roll back again.";
+    let aligned = "Roll back first Roll back again";
+    let words = items(&["Roll", "back", "first", "Roll", "back", "again"]);
+    assert_eq!(
+        quote_start(transcript, aligned, &words, "Roll back", 1_502_500, None),
+        Some(1_501_500)
+    );
+    assert_eq!(
+        quote_start(
+            transcript,
+            aligned,
+            &words[1..],
+            "Roll back",
+            1_502_500,
+            None
+        ),
+        None
+    );
+}

@@ -172,6 +172,8 @@ qt_add_executable(
     src/semantic_search_controller.hpp
     src/library_lookup_controller.cpp
     src/library_lookup_controller.hpp
+    src/library_search_assistant_controller.cpp
+    src/library_search_assistant_controller.hpp
     src/assembly_waveform_controller.cpp
     src/assembly_waveform_controller.hpp
     src/prepared_assembly_source_cache.cpp
@@ -236,6 +238,7 @@ qt_add_qml_module(
         qml/AdjustmentPanelHeader.qml
         qml/AudioSpaceWorkspace.qml
         qml/LibraryCloudSearchDialog.qml
+        qml/LibrarySearchAssistantPanel.qml
         qml/BasicAdjustmentPanel.qml
         qml/ChannelRepairPanel.qml
         qml/CreativeVfxPanel.qml
@@ -494,7 +497,11 @@ if(BUILD_TESTING)
         add_test(NAME echo-library-search-test
             COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/run_library_qml_test.py"
                 "${ECHO_QMLTESTRUNNER}" "${CMAKE_CURRENT_BINARY_DIR}/EchoDesktop" tst_library_search.qml)
+        add_test(NAME echo-library-search-assistant-test
+            COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/run_library_qml_test.py"
+                "${ECHO_QMLTESTRUNNER}" "${CMAKE_CURRENT_BINARY_DIR}/EchoDesktop" tst_library_search_assistant.qml)
         set_tests_properties(echo-listening-mode-test echo-library-import-test echo-library-search-test
+            echo-library-search-assistant-test
             PROPERTIES TIMEOUT 30)
     endif()
     if(UNIX)

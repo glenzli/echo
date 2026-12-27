@@ -601,8 +601,44 @@ mod ffi {
         original_path: String,
     }
 
+    #[derive(Debug, Clone)]
+    struct LibraryAssistHitWire {
+        asset_id: String,
+        text: String,
+        start_millis: u64,
+        original_path: String,
+    }
+
+    #[derive(Debug, Clone)]
+    struct LibraryAssistRoundWire {
+        terms: Vec<String>,
+        checked_passages: u32,
+    }
+
+    #[derive(Debug, Clone, Default)]
+    struct LibraryAssistSnapshotWire {
+        status: String,
+        problem: String,
+        round: u8,
+        activity: Vec<LibraryAssistRoundWire>,
+        hits: Vec<LibraryAssistHitWire>,
+    }
+
     extern "Rust" {
         type LibrarySession;
+        type LibraryAssistTask;
+
+        fn new_library_assist() -> Box<LibraryAssistTask>;
+        fn run(
+            self: &LibraryAssistTask,
+            catalog_path: &str,
+            runtime_endpoint: &str,
+            query: &str,
+            scope: &[String],
+            seeds: &[String],
+        );
+        fn snapshot(self: &LibraryAssistTask) -> LibraryAssistSnapshotWire;
+        fn cancel(self: &LibraryAssistTask);
 
         fn library_text_matches(
             catalog_path: &str,
@@ -1066,6 +1102,7 @@ mod ffi {
     }
 }
 
+pub use library_lookup::assistant::{LibraryAssistTask, new_library_assist};
 use library_lookup::{expand_library_query, library_search_passages, library_text_matches};
 
 fn infer_runtime_credential_available() -> bool {

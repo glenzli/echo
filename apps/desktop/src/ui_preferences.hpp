@@ -28,6 +28,10 @@ class UiPreferences : public QObject {
     )
     Q_PROPERTY(bool scanOnLaunch READ scanOnLaunch WRITE setScanOnLaunch NOTIFY scanOnLaunchChanged)
     Q_PROPERTY(
+        bool localSearchAssist READ localSearchAssist WRITE setLocalSearchAssist NOTIFY
+            localSearchAssistChanged
+    )
+    Q_PROPERTY(
         QString languageMode READ languageMode WRITE setLanguageMode NOTIFY languageModeChanged
     )
 
@@ -67,6 +71,10 @@ class UiPreferences : public QObject {
         return scan_on_launch_;
     }
     void setScanOnLaunch(bool enabled);
+    bool localSearchAssist() const {
+        return local_search_assist_;
+    }
+    void setLocalSearchAssist(bool enabled);
 
     /// Attaches the QML engine for live retranslation.
     void attachEngine(QQmlEngine& engine);
@@ -78,6 +86,7 @@ class UiPreferences : public QObject {
     void listeningDefaultsChanged();
     void playbackVolumeChanged();
     void scanOnLaunchChanged();
+    void localSearchAssistChanged();
 
   private:
     void refreshEffectiveAppearance();
@@ -96,4 +105,5 @@ class UiPreferences : public QObject {
     int listening_gap_ = 2000;
     int playback_volume_ = 80;
     bool scan_on_launch_ = true;
+    bool local_search_assist_ = false;
 };
