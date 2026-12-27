@@ -11,6 +11,8 @@ Rectangle {
     id: browser
     readonly property bool independentMode: backend.independentEditing === true
     property bool editorMode: false
+    property bool catalogActive: visible
+    property bool sourcesDirty: true
     property string assemblyId: ""
     property var projectDocument: ({})
     property var assets: []
@@ -58,6 +60,16 @@ Rectangle {
         assets = backend.listAssets();
         projectIds = assemblyId ? backend.projectMaterials(assemblyId) : [];
         selectedAsset = assets.find(asset => asset.id === selectedId) || null;
+        sourcesDirty = false;
+    }
+    function refreshSourcesIfNeeded(): void {
+        if (catalogActive && sourcesDirty)
+            refresh();
+    }
+    function invalidateSources(): void {
+        sourcesDirty = true;
+        if (catalogActive)
+            Qt.callLater(refreshSourcesIfNeeded);
     }
     function revealAsset(assetId: string): void {
         refresh();
@@ -109,11 +121,24 @@ Rectangle {
             if (browser.auditionId === asset.id && browser.visible) savedSound.play();
         });
     }
-    onAssemblyIdChanged: refresh()
-    onVisibleChanged: { if (!visible) { materialPlayer.stop(); auditionId = ""; auditionAsset = null; materialSearch.clear(); } else { refresh(); semanticTimer.restart(); } }
+    onAssemblyIdChanged: invalidateSources()
+    onCatalogActiveChanged: {
+        if (catalogActive) {
+            invalidateSources();
+            semanticTimer.restart();
+        }
+    }
+    onVisibleChanged: {
+        if (!visible) {
+            materialPlayer.stop();
+            auditionId = "";
+            auditionAsset = null;
+            materialSearch.clear();
+        }
+    }
     onSourceTabChanged: { category = ""; eventFilter = ""; }
-    Component.onCompleted: refresh()
-    Connections { target: backend; function onAssetsChanged(): void { browser.refresh(); } }
+    Component.onCompleted: invalidateSources()
+    Connections { target: backend; function onAssetsChanged(): void { browser.invalidateSources(); } }
     SoundPlaybackSource { id: savedSound; asset: browser.auditionAsset; transport: materialPlayer }
     SourceDisclosureDialog { id: disclosure; catalogBackend: backend }
 

@@ -10,6 +10,7 @@ import EchoDesktop
 Item {
     id: workspace
 
+    property bool catalogActive: visible
     property var jobStats: ({ pending: 0, running: 0, done: 0, failed: 0 })
     property string actionMessage: ""
     property bool actionFailed: false
@@ -467,9 +468,11 @@ Item {
         target: backend
 
         function onAssetsChanged() : void {
-            workspace.refresh()
+            if (workspace.catalogActive)
+                workspace.refresh()
         }
     }
 
-    Component.onCompleted: refresh()
+    onCatalogActiveChanged: if (catalogActive) refresh()
+    Component.onCompleted: if (catalogActive) refresh()
 }

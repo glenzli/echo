@@ -132,7 +132,7 @@ ApplicationWindow {
     }
 
     function openLibrary(): void {
-        navigate(() => { workspaceIndex = 2; audioLibrary.refresh(); });
+        navigate(() => { workspaceIndex = 2; });
     }
 
     function showAudioSpace(): void {
@@ -187,9 +187,8 @@ ApplicationWindow {
 
     function showSoundAssembly(): void {
         navigate(() => {
-            workspaceIndex = 3;
             materialPlayer.stop();
-            soundAssembly.refreshAssemblies();
+            workspaceIndex = 3;
         });
     }
 
@@ -441,6 +440,7 @@ ApplicationWindow {
         AudioLibraryWorkspace {
             id: audioLibrary
 
+            catalogActive: window.workspaceIndex === 2
             Layout.fillWidth: true
             Layout.fillHeight: true
             jobStats: window.jobSnapshot
@@ -451,6 +451,7 @@ ApplicationWindow {
         SoundAssemblyWorkspace {
             id: soundAssembly
 
+            catalogActive: window.workspaceIndex === 3
             Layout.fillWidth: true
             Layout.fillHeight: true
             onEditClipRequested: function (asset, revision, clipId) {
@@ -462,6 +463,7 @@ ApplicationWindow {
         }
         SoundSourceBrowser {
             id: materialsLibrary
+            catalogActive: visible && window.workspaceIndex === 4
             onLibraryImportRequested: window.importSounds()
             Layout.fillWidth: true
             Layout.fillHeight: true

@@ -1,5 +1,6 @@
 #include "desktop_backend.hpp"
 
+#include <QByteArrayView>
 #include <QDateTime>
 #include <QDebug>
 #include <QDir>
@@ -667,6 +668,12 @@ QVariantList DesktopBackend::listAssets(bool originals) const {
     QVariantList list;
     const auto assets =
         originals ? session_->session_list_originals() : session_->session_list_assets();
+    list.reserve(static_cast<qsizetype>(assets.size()));
+
+    // Consecutive rows often share the creative effects payload. Keep one projection
+    // for this read while the encoded bytes are owned by assets.
+    QByteArrayView previous_vfx_json;
+    QVariantMap projected_vfx;
     for (const auto& asset : assets) {
         QVariantMap entry;
         entry.insert(QStringLiteral("id"), QString::fromUtf8(asset.id.data(), asset.id.size()));
@@ -1045,7 +1052,15 @@ QVariantList DesktopBackend::listAssets(bool originals) const {
             QStringLiteral("convolutionWetGainCentibels"),
             static_cast<int>(asset.convolution_wet_gain_centibels)
         );
-        entry.insert(QStringLiteral("creativeVfx"), creativeVfxForQml(asset.creative_vfx_json));
+        const QByteArrayView vfx_json(
+            asset.creative_vfx_json.data(),
+            static_cast<qsizetype>(asset.creative_vfx_json.size())
+        );
+        if (vfx_json != previous_vfx_json) {
+            projected_vfx = creativeVfxForQml(asset.creative_vfx_json);
+            previous_vfx_json = vfx_json;
+        }
+        entry.insert(QStringLiteral("creativeVfx"), projected_vfx);
         entry.insert(
             QStringLiteral("spectralRepair"),
             spectralRepairForQml(asset.spectral_repair_json)

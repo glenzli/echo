@@ -16,6 +16,8 @@ Rectangle {
     property var document: ({})
     property var assemblies: []
     property var libraryAssets: []
+    // The independent editor opens its saved assembly during startup.
+    property bool catalogActive: true
     property string selectedClipId: ""
     property var selectedClipIds: []
     property string groupMoveId: ""
@@ -1535,7 +1537,8 @@ Rectangle {
     Connections {
         target: backend
         function onAssetsChanged(): void {
-            workspace.libraryAssets = backend.listAssets();
+            if (workspace.catalogActive)
+                workspace.libraryAssets = backend.listAssets();
         }
     }
     Connections {
@@ -1570,9 +1573,11 @@ Rectangle {
     Connections {
         target: backend
         function onSoundAssembliesChanged(): void {
-            workspace.refreshAssemblies();
+            if (workspace.catalogActive)
+                workspace.refreshAssemblies();
         }
     }
 
-    Component.onCompleted: refreshAssemblies()
+    onCatalogActiveChanged: if (catalogActive) refreshAssemblies()
+    Component.onCompleted: if (catalogActive) refreshAssemblies()
 }
