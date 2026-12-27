@@ -28,6 +28,8 @@ Item {
     property var allAssets: []
     property var filteredAssets: []
     property var tapeExcludedAssets: []
+    property int searchRevision: 0
+    property var searchEvidence: ({})
     property var processingRecipes: []
     property int processingRecipeModelRevision: 0
     property var processingHistory: []
@@ -42,6 +44,7 @@ Item {
         })
 
     readonly property bool revisitActive: selectedFilter === "revisit" && viewMode === "grid" && normalizedSearchText().length === 0
+    readonly property bool searching: normalizedSearchText().length > 0
     readonly property int visibleAssetCount: revisitActive ? revisitState.visibleAssetCount : filteredAssets.length
     readonly property bool listeningAvailable: filteredAssets.length > 0 || (tapeScope !== "originals" && tapeExcludedAssets.length > 0)
     readonly property string cardDensity: preferredCardWidth <= 205 ? "overview" : preferredCardWidth <= 330 ? "browse" : "rich"
@@ -96,6 +99,7 @@ Item {
     onTapeScopeChanged: { selectedFilter = "all"; refreshAssets(); }
     onViewModeChanged: refreshAssets()
     onIncludeGeneratedSourcesChanged: refreshAssets()
+    onSelectedAssetChanged: refreshSearchPassages()
 
     function refreshAssets(): void {
         const selectedId = selectedAsset !== null ? selectedAsset.id : "";
@@ -112,6 +116,7 @@ Item {
         tapeExcludedAssets = excluded;
         excludedGeneratedCount = excluded.length;
         allAssets = assets;
+        searchRevision += 1;
         albumState.refresh();
         revisitState.refresh();
         reconcileAlbumFilter();
@@ -184,7 +189,7 @@ Item {
         if (multiple)
             sounds = filteredAssets.filter(asset => selected.has(asset.id));
         else if (viewMode === "tape" && tapeScope !== "originals" && tapeExcludedAssets.length > 0)
-            sounds = projectResults(filteredAssets.concat(tapeExcludedAssets));
+            sounds = projectResults(collectionCandidates(filteredAssets.concat(tapeExcludedAssets))).assets;
         listeningMode.session.order = uiPrefs.listeningOrder;
         listeningMode.session.gapMillis = uiPrefs.listeningGap;
         listeningMode.present(sounds, multiple ? qsTr("Selected sounds") : collectionTitle(),
@@ -382,20 +387,32 @@ Item {
         return false;
     }
 
-    function matchingSearchScores(query: string): var {
-        const ids = Object.create(null);
-        if (query.length === 0) {
-            return ids;
-        }
-        for (const id of backend.literalSearchIds(query)) {
-            ids[id] = 2;
+    function currentSearchEvidence(query: string): var {
+        const evidence = Object.create(null);
+        if (query.length === 0)
+            return evidence;
+        if (libraryLookup.resultsQuery === query) {
+            let order = 0;
+            for (const hit of libraryLookup.matches) {
+                if (!hit.expanded || libraryLookup.cloudStatus === "ready") {
+                    evidence[hit.id] = {
+                        evidence: hit.evidence,
+                        snippet: hit.snippet,
+                        matchQuery: hit.matchQuery,
+                        expanded: hit.expanded,
+                        rank: hit.expanded ? 1.2 + 0.1 / (order + 1) : 2 + hit.quality + 0.25 / (order + 1)
+                    };
+                    ++order;
+                }
+            }
         }
         if (semanticSearch.resultsQuery === query) {
             for (const hit of semanticSearch.results) {
-                ids[hit.id] = Math.max(ids[hit.id] || 0, hit.score);
+                if (!evidence[hit.id])
+                    evidence[hit.id] = { evidence: "semantic", rank: hit.score };
             }
         }
-        return ids;
+        return evidence;
     }
 
     function matchesFacets(asset: var): bool {
@@ -403,34 +420,50 @@ Item {
         return analysisMatches && (!likedOnly || asset.liked) && (minimumRating === 0 || asset.rating >= minimumRating) && (!speechOnly || asset.textPreview.length > 0) && advancedFilterState.matches(asset);
     }
 
+    function collectionCandidates(assets: var): var {
+        const memberIds = collectionMemberIds();
+        return assets.filter(asset => matchesCollection(asset, memberIds) && matchesFacets(asset));
+    }
+
+    function metadataKey(text: string): string {
+        return text.toLocaleLowerCase().replace(/[\s_,.，。:：/\\–—-]+/g, " ").trim();
+    }
+
     function projectResults(candidates: var): var {
         const query = normalizedSearchText();
-        const searching = query.length > 0;
-        const indexedScores = matchingSearchScores(query);
-        // Literal admission preserves interior whitespace from the search field.
-        const rankQuery = query.toLocaleLowerCase();
+        const evidence = currentSearchEvidence(query);
         const literalQuery = searchText.trim().toLocaleLowerCase();
+        const key = metadataKey(query);
+        const terms = key.length > 0 ? key.split(" ") : [];
         const ranks = Object.create(null);
-        const memberIds = collectionMemberIds();
         const admitted = [];
         for (const asset of candidates) {
-            if (!matchesCollection(asset, memberIds) || !matchesFacets(asset))
-                continue;
-            if (searching) {
-                const haystack = [fileName(asset.displayPath || asset.path), asset.soundCaption, asset.summary, asset.textPreview,
+            if (query.length > 0) {
+                const name = fileName(asset.displayPath || asset.path);
+                const metadata = [name, asset.soundCaption, asset.summary,
                     asset.eventType, asset.mood, asset.language, asset.sourceTitle, asset.sourceLocation,
-                    asset.keywords.join(" ")].join(" ").toLocaleLowerCase();
-                const indexedScore = indexedScores[asset.id];
-                const literalMatch = haystack.includes(literalQuery);
-                if (indexedScore === undefined && !literalMatch)
+                    asset.keywords.join(" ")].join(" ");
+                const metadataWords = metadataKey(metadata);
+                const named = key.length > 0 && metadataKey(name).includes(key);
+                const literal = metadata.toLocaleLowerCase().includes(literalQuery)
+                    || (key.length > 0 && metadataWords.includes(key));
+                const reordered = terms.length > 1 && terms.every(term => term.length >= 2 && metadataWords.includes(term));
+                const preview = (asset.textPreview || "").toLocaleLowerCase().includes(literalQuery);
+                const hit = evidence[asset.id];
+                if (!hit && !literal && !reordered && !preview)
                     continue;
-                const rankMatch = rankQuery === literalQuery ? literalMatch : haystack.includes(rankQuery);
-                ranks[asset.id] = rankMatch ? 3 : indexedScore ?? 0;
+                const directRank = named ? 6 : literal ? 5.4 : preview ? 5.1 : reordered ? 2.7 : 0;
+                ranks[asset.id] = Math.max(directRank, hit?.rank ?? 0);
+                if (!hit || directRank > hit.rank && hit.evidence === "semantic") {
+                    evidence[asset.id] = preview && !literal
+                        ? { evidence: "transcript", snippet: asset.textPreview }
+                        : { evidence: "metadata" };
+                }
             }
             admitted.push(asset);
         }
         admitted.sort((left, right) => {
-            if (searching) {
+            if (query.length > 0) {
                 const relevance = ranks[right.id] - ranks[left.id];
                 if (Math.abs(relevance) > 0.000001)
                     return relevance;
@@ -448,11 +481,17 @@ Item {
             const rightTime = right.recordedAtMillis > 0 ? right.recordedAtMillis : right.importedAtMillis;
             return rightTime - leftTime;
         });
-        return admitted;
+        return { assets: admitted, evidence: evidence };
     }
 
     function refilter(): void {
-        const admitted = projectResults(allAssets);
+        const candidates = collectionCandidates(allAssets);
+        const query = normalizedSearchText();
+        const scope = viewMode === "tape" ? candidates.concat(collectionCandidates(tapeExcludedAssets)) : candidates;
+        libraryLookup.lookup(query, query.length > 0 ? scope.map(asset => asset.id) : [], searchRevision);
+        const projection = projectResults(candidates);
+        const admitted = projection.assets;
+        searchEvidence = projection.evidence;
         filteredAssets = admitted;
         soundSelection.reconcile();
         if (soundSelection.selectedCount > 0) {
@@ -462,6 +501,19 @@ Item {
         } else {
             selectAssetOnly(admitted.length > 0 ? admitted[0] : null);
         }
+        refreshSearchPassages();
+    }
+
+    function refreshSearchPassages(): void {
+        const query = normalizedSearchText();
+        const asset = selectedAsset;
+        const hit = asset ? searchEvidence[asset.id] : null;
+        const hasTranscriptMatch = query.length > 0 && hit?.evidence === "transcript";
+        libraryLookup.lookupPassages(
+            hasTranscriptMatch ? asset.id : "",
+            hasTranscriptMatch ? (hit.matchQuery || query) : "",
+            searchRevision
+        );
     }
 
     function selectFilter(key: string): void {
@@ -489,11 +541,16 @@ Item {
     }
 
     function setSearchText(text: string): void {
+        const previous = normalizedSearchText();
         searchText = text;
-        if (normalizedSearchText().length > 0 && selectedFilter === "revisit")
+        const query = normalizedSearchText();
+        if (query.length > 0 && selectedFilter === "revisit")
             selectedFilter = "all";
         refilter();
-        semanticSearchTimer.restart();
+        if (previous !== query) {
+            semanticSearch.clear();
+            semanticSearchTimer.restart();
+        }
     }
 
     function setSortMode(mode: string): void {
@@ -661,6 +718,18 @@ Item {
         }
     }
 
+    Connections {
+        target: libraryLookup
+        function onMatchesChanged(): void {
+            if (libraryLookup.resultsQuery === workspace.normalizedSearchText())
+                workspace.refilter();
+        }
+        function onCloudChanged(): void {
+            if (!libraryLookup.cloudStatus)
+                workspace.refilter();
+        }
+    }
+
     Timer {
         id: semanticSearchTimer
         interval: 320
@@ -740,9 +809,15 @@ Item {
                     onTapeScopeRequested: scope => workspace.tapeScope = scope
                     cardWidth: workspace.preferredCardWidth
                     searchText: workspace.searchText
-                    semanticSearching: semanticSearch.running
+                    semanticSearching: libraryLookup.running || semanticSearch.running || libraryLookup.cloudRunning
+                    cloudSearchAvailable: workspace.searching && workspace.normalizedSearchText().length <= 240
+                    cloudSearchEnabled: !libraryLookup.cloudRunning && libraryLookup.cloudStatus !== "ready"
                     revisitMode: workspace.revisitActive
                     onSearchRequested: text => workspace.setSearchText(text)
+                    onCloudSearchRequested: {
+                        cloudSearchDialog.query = workspace.normalizedSearchText();
+                        cloudSearchDialog.open();
+                    }
                     onViewModeRequested: mode => workspace.viewMode = mode
                     onCardWidthRequested: width => workspace.setPreferredCardWidth(width)
                     onBatchExportRequested: batchExportDialog.present()
@@ -751,6 +826,28 @@ Item {
                     onProcessingHistoryRequested: workspace.presentProcessingHistory()
                     listeningAvailable: workspace.listeningAvailable
                     onListeningRequested: workspace.openListeningMode()
+                }
+
+                Text {
+                    Layout.fillWidth: true
+                    Layout.leftMargin: 16
+                    Layout.rightMargin: 16
+                    Layout.topMargin: visible ? 8 : 0
+                    visible: workspace.searching && text.length > 0
+                    text: {
+                        if (libraryLookup.cloudStatus === "route")
+                            return qsTr("Enable the Sol 6.2 search route for Echo in Infer Runtime to use cloud expansion.");
+                        if (libraryLookup.cloudStatus === "unavailable")
+                            return qsTr("Cloud search is unavailable. Local matches are still shown.");
+                        if (libraryLookup.cloudStatus === "empty")
+                            return qsTr("Cloud AI returned no additional search terms.");
+                        if (libraryLookup.failed)
+                            return qsTr("The text index could not be read. Filename and label matches are still shown.");
+                        return "";
+                    }
+                    wrapMode: Text.WordWrap
+                    color: Theme.textSecondary
+                    font.pixelSize: Theme.fontMeta
                 }
 
                 StackLayout {
@@ -779,6 +876,9 @@ Item {
                         selectedAsset: workspace.selectedAsset
                         selectedAssetIds: soundSelection.selectedIds
                         searchText: workspace.searchText
+                        searchEvidence: workspace.searchEvidence
+                        searchRunning: libraryLookup.running || semanticSearch.running || libraryLookup.cloudRunning
+                        incompleteAnalysisCount: workspace.incompleteAnalysisCount
                         preferredCardWidth: workspace.preferredCardWidth
                         density: workspace.cardDensity
                         userAlbums: albumState.userAlbums
@@ -849,6 +949,7 @@ Item {
                 Layout.minimumWidth: 350
                 Layout.fillHeight: true
                 asset: workspace.selectedAsset
+                searchPassages: workspace.searching ? libraryLookup.passages : []
                 jobStats: workspace.jobStats
                 onAffinityRequested: function (asset, liked, rating) {
                     workspace.updateAffinity(asset, liked, rating);
@@ -877,6 +978,11 @@ Item {
             onRetryFailedAnalysisRequested: workspace.retryFailedAnalysis()
             onClearAllFiltersRequested: workspace.clearAllFilters()
         }
+    }
+
+    LibraryCloudSearchDialog {
+        id: cloudSearchDialog
+        onExpansionRequested: query => libraryLookup.expand(query)
     }
 
     BatchExportDialog {

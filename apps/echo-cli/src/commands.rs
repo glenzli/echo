@@ -113,7 +113,7 @@ pub(crate) enum Command {
         /// Catalog database path.
         catalog: std::path::PathBuf,
     },
-    /// Searches indexed transcripts.
+    /// Finds recordings by indexed transcript or description, with fuzzy recall.
     Search {
         /// Catalog database path.
         catalog: std::path::PathBuf,

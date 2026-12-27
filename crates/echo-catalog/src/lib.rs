@@ -36,6 +36,10 @@ mod generated_audio;
 mod impulse_response;
 mod inference_run;
 mod job_queue;
+mod library_search;
+pub use library_search::{
+    LibrarySearchHit, MatchQuality, SearchEvidence, SearchQuery, search_library_text,
+};
 mod listening_state;
 mod long_audio;
 mod memory_info;

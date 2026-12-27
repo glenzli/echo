@@ -25,6 +25,7 @@ pub(crate) struct FakeTransport {
         VecDeque<Result<(SdkAudioEventDetectionResponse, SdkJobSnapshot), InferRuntimeError>>,
     >,
     contextual: Mutex<VecDeque<Result<(ResponsesResult, SdkJobSnapshot), InferRuntimeError>>>,
+    pub(crate) response_requests: Mutex<Vec<ResponsesRequest>>,
     embeddings: Mutex<VecDeque<Result<(TextEmbeddingResponse, SdkJobSnapshot), InferRuntimeError>>>,
 }
 
@@ -114,14 +115,16 @@ impl RuntimeTransport for FakeTransport {
         pop(&self.audio_event_detections)
     }
 
-    fn contextualize(
+    fn responses(
         &self,
         request: &ResponsesRequest,
     ) -> Result<(ResponsesResult, SdkJobSnapshot), InferRuntimeError> {
-        assert_eq!(request.model, CONTEXTUAL_INTENT);
         assert!(!request.stream);
         assert!(!request.background);
-        assert_echo_constraints(&request.metadata);
+        if request.model == CONTEXTUAL_INTENT {
+            assert_echo_constraints(&request.metadata);
+        }
+        self.response_requests.lock().unwrap().push(request.clone());
         pop(&self.contextual)
     }
 

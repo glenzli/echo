@@ -13,7 +13,7 @@ use super::{
 pub const CONTEXTUAL_INTENT: &str = "text.summarize";
 pub const MAX_CONTEXTUAL_INPUT_BYTES: usize = 64 * 1024;
 
-const RESPONSES_CAPABILITY: &str = "infer.responses@20260812.1";
+pub(super) const RESPONSES_CAPABILITY: &str = "infer.responses@20260812.1";
 const MAX_CONTEXTUAL_OUTPUT_BYTES: usize = 16 * 1024;
 const CONTEXTUAL_INSTRUCTIONS: &str = r#"Analyze the supplied transcript as evidence about a real recording. Return exactly one compact JSON object and no markdown, using this exact shape and JSON types: {"schema_version":3,"sound_caption":"...","summary":"","keywords":[],"mood":null,"place_hint":null,"event_type":null,"people_hints":[]}. Keep every key even when evidence is absent. schema_version must be the JSON integer 3, never a string. sound_caption is a one-line sound sketch for a visual card: describe the audible scene or event in the transcript's primary language, use at most 14 CJK characters or 7 words, do not quote or excerpt the transcript, and do not use meta wording such as 'this recording', 'the audio', 'a person', or 'the speaker'. summary is optional compression, not a paraphrase: for a transcript shorter than 60 CJK characters or 30 words, summary must be the empty string. For longer transcripts, summary may be empty; when present it must use the transcript's primary language, use at most 40 CJK characters or 16 words, and contain no more than about one third as many characters or words as the transcript. keywords must be a JSON array of 0 to 8 short strings. mood, place_hint, and event_type must each be one short string or JSON null; use null instead of an explanation such as 'unknown' or 'not mentioned'. A non-null place_hint must be at most 20 CJK characters or 8 words. people_hints must be a JSON array of 0 to 8 short strings. Do not invent identities, locations, or events that are not supported by the transcript."#;
 
@@ -74,7 +74,7 @@ impl InferRuntimeClient {
             reasoning: None,
             max_output_tokens: Some(intent.max_output_tokens),
         };
-        let (response, job) = self.transport()?.contextualize(&request)?;
+        let (response, job) = self.transport()?.responses(&request)?;
         if response.model != CONTEXTUAL_INTENT || response.status != "completed" {
             return Err(protocol("invalid_contextual_identity"));
         }
@@ -95,7 +95,10 @@ impl InferRuntimeClient {
     }
 }
 
-fn extract_output_text(extra: &BTreeMap<String, Value>, output: &[Value]) -> Option<String> {
+pub(super) fn extract_output_text(
+    extra: &BTreeMap<String, Value>,
+    output: &[Value],
+) -> Option<String> {
     if let Some(text) = extra.get("output_text").and_then(Value::as_str) {
         return Some(text.trim().to_owned());
     }

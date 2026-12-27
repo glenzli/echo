@@ -13,6 +13,7 @@ Rectangle {
     required property var jobStats
     property var waveformLevels: []
     property var longAudioChapters: []
+    property var searchPassages: []
     property string loadedPath: ""
     property double loadedSessionId: 0
     property bool calibratingMetadata: false
@@ -433,6 +434,19 @@ Rectangle {
                     text: qsTr("Related sounds")
                     ghost: true
                     onClicked: inspector.relatedSoundsRequested(inspector.asset.id)
+                }
+
+                InspectorSection {
+                    Layout.fillWidth: true
+                    title: qsTr("Matching passages")
+                    visible: inspector.searchPassages.length > 0
+
+                    SoundSearchPassages {
+                        Layout.fillWidth: true
+                        passages: inspector.searchPassages
+                        transport: player
+                        formatPosition: millis => inspector.formatPosition(millis)
+                    }
                 }
 
                 InspectorSection {

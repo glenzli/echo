@@ -915,6 +915,26 @@
             <source>Original tape</source>
             <translation>原始磁带</translation>
         </message>
+        <message>
+            <location filename="../qml/AudioSpaceWorkspace.qml" line="839" />
+            <source>Enable the Sol 6.2 search route for Echo in Infer Runtime to use cloud expansion.</source>
+            <translation>在 Infer Runtime 为 Echo 启用 Sol 6.2 搜索路由后，即可使用云端扩词。</translation>
+        </message>
+        <message>
+            <location filename="../qml/AudioSpaceWorkspace.qml" line="841" />
+            <source>Cloud search is unavailable. Local matches are still shown.</source>
+            <translation>云端搜索暂不可用，仍可查看本地匹配结果。</translation>
+        </message>
+        <message>
+            <location filename="../qml/AudioSpaceWorkspace.qml" line="843" />
+            <source>Cloud AI returned no additional search terms.</source>
+            <translation>云端 AI 未找到可补充的搜索词。</translation>
+        </message>
+        <message>
+            <location filename="../qml/AudioSpaceWorkspace.qml" line="845" />
+            <source>The text index could not be read. Filename and label matches are still shown.</source>
+            <translation>暂时无法读取文字索引，仍可查看文件名和标签的匹配结果。</translation>
+        </message>
     </context>
     <context>
         <name>AutoWahVfxPanel</name>
@@ -2651,6 +2671,29 @@
             <location filename="../qml/IndependentTitleBar.qml" line="128" />
             <source>Export audio…</source>
             <translation>导出音频…</translation>
+        </message>
+    </context>
+    <context>
+        <name>LibraryCloudSearchDialog</name>
+        <message>
+            <location filename="../qml/LibraryCloudSearchDialog.qml" line="8" />
+            <source>Expand search with cloud AI</source>
+            <translation>用云端 AI 扩展搜索</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibraryCloudSearchDialog.qml" line="18" />
+            <source>Send the search text below to Sol 6.2 for alternative keywords. Echo searches your recordings and transcripts on this device.</source>
+            <translation>将下方的搜索文字发送给 Sol 6.2，获取备选关键词。Echo 在本机检索录音和转写。</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibraryCloudSearchDialog.qml" line="44" />
+            <source>Cancel</source>
+            <translation>取消</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibraryCloudSearchDialog.qml" line="46" />
+            <source>Expand query</source>
+            <translation>扩展搜索词</translation>
         </message>
     </context>
     <context>
@@ -6071,6 +6114,11 @@
             <source>Listening versions</source>
             <translation>聆听版本</translation>
         </message>
+        <message>
+            <location filename="../qml/SoundInspector.qml" line="441" />
+            <source>Matching passages</source>
+            <translation>命中的录音片段</translation>
+        </message>
     </context>
     <context>
         <name>SoundMultiSelectionToolbar</name>
@@ -6168,16 +6216,6 @@
             <translation>继续批量导出</translation>
         </message>
         <message>
-            <location filename="../qml/SoundPresentationToolbar.qml" line="91" />
-            <source>Search sounds by words or meaning…</source>
-            <translation>按文字或含义搜索声音…</translation>
-        </message>
-        <message>
-            <location filename="../qml/SoundPresentationToolbar.qml" line="100" />
-            <source>Searching meaning</source>
-            <translation>正在理解搜索含义</translation>
-        </message>
-        <message>
             <location filename="../qml/SoundPresentationToolbar.qml" line="70" />
             <source>%1 visible</source>
             <translation>%1 段可见</translation>
@@ -6200,6 +6238,67 @@
         <message>
             <source>Listening mode</source>
             <translation>聆听模式</translation>
+        </message>
+        <message>
+            <location filename="../qml/SoundPresentationToolbar.qml" line="97" />
+            <source>Search meetings, topics, or spoken words…</source>
+            <translation>搜索会议、主题或说过的话…</translation>
+        </message>
+        <message>
+            <location filename="../qml/SoundPresentationToolbar.qml" line="106" />
+            <source>Expand search with cloud AI</source>
+            <translation>用云端 AI 扩展搜索</translation>
+        </message>
+        <message>
+            <location filename="../qml/SoundPresentationToolbar.qml" line="118" />
+            <source>Searching recordings</source>
+            <translation>正在搜索录音</translation>
+        </message>
+    </context>
+    <context>
+        <name>SoundSearchPassages</name>
+        <message>
+            <location filename="../qml/SoundSearchPassages.qml" line="68" />
+            <source>Pause excerpt</source>
+            <translation>暂停片段</translation>
+        </message>
+        <message>
+            <location filename="../qml/SoundSearchPassages.qml" line="68" />
+            <source>Resume excerpt</source>
+            <translation>继续片段</translation>
+        </message>
+        <message>
+            <location filename="../qml/SoundSearchPassages.qml" line="69" />
+            <source>Play original at %1</source>
+            <translation>试听原录音 %1</translation>
+        </message>
+    </context>
+    <context>
+        <name>SoundSearchResults</name>
+        <message>
+            <location filename="../qml/SoundSearchResults.qml" line="35" />
+            <source>Expanded query</source>
+            <translation>扩词匹配</translation>
+        </message>
+        <message>
+            <location filename="../qml/SoundSearchResults.qml" line="38" />
+            <source>Transcript match</source>
+            <translation>转写匹配</translation>
+        </message>
+        <message>
+            <location filename="../qml/SoundSearchResults.qml" line="40" />
+            <source>Description match</source>
+            <translation>声音描述匹配</translation>
+        </message>
+        <message>
+            <location filename="../qml/SoundSearchResults.qml" line="42" />
+            <source>Related meaning</source>
+            <translation>语义相关</translation>
+        </message>
+        <message>
+            <location filename="../qml/SoundSearchResults.qml" line="44" />
+            <source>Name or metadata</source>
+            <translation>名称或标签匹配</translation>
         </message>
     </context>
     <context>
@@ -6844,13 +6943,23 @@
         </message>
         <message>
             <location filename="../qml/SoundWall.qml" line="107" />
-            <source>Try another word, event, or filename.</source>
-            <translation>试试其他文字、事件或文件名。</translation>
-        </message>
-        <message>
-            <location filename="../qml/SoundWall.qml" line="107" />
             <source>Imported recordings will appear here as sound cards.</source>
             <translation>导入的录音会以声音卡片的形式出现在这里。</translation>
+        </message>
+        <message>
+            <location filename="../qml/SoundWall.qml" line="116" />
+            <source>Searching recordings…</source>
+            <translation>正在搜索录音…</translation>
+        </message>
+        <message>
+            <location filename="../qml/SoundWall.qml" line="126" />
+            <source>Try a project name, a shorter phrase, or a word spoken in the meeting.</source>
+            <translation>试试项目名、更短的短语，或会议里说过的一个词。</translation>
+        </message>
+        <message>
+            <location filename="../qml/SoundWall.qml" line="135" />
+            <source>Recordings awaiting local analysis (%1)</source>
+            <translation>还有 %1 段录音等待本地分析。</translation>
         </message>
     </context>
     <context>

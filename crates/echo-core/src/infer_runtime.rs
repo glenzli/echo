@@ -8,6 +8,7 @@ mod audio_embeddings;
 mod audio_events;
 mod embeddings;
 mod responses;
+mod search_expansion;
 pub(crate) mod sound_generation;
 pub(crate) mod speech;
 mod speech_input;
@@ -456,7 +457,7 @@ pub(crate) trait RuntimeTransport: fmt::Debug + Send + Sync {
         metadata: &BTreeMap<String, String>,
     ) -> Result<(SdkAudioEventDetectionResponse, SdkJobSnapshot), InferRuntimeError>;
 
-    fn contextualize(
+    fn responses(
         &self,
         request: &ResponsesRequest,
     ) -> Result<(ResponsesResult, SdkJobSnapshot), InferRuntimeError>;
@@ -565,7 +566,7 @@ impl RuntimeTransport for SdkTransport {
         })
     }
 
-    fn contextualize(
+    fn responses(
         &self,
         request: &ResponsesRequest,
     ) -> Result<(ResponsesResult, SdkJobSnapshot), InferRuntimeError> {

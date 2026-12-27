@@ -42,7 +42,7 @@ pub fn segment_cjk(text: &str) -> String {
     segmented
 }
 
-fn is_cjk(character: char) -> bool {
+pub(crate) fn is_cjk(character: char) -> bool {
     matches!(character as u32,
         0x3400..=0x4DBF    // CJK Extension A
         | 0x4E00..=0x9FFF  // CJK Unified

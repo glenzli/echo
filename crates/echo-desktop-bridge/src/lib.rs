@@ -11,6 +11,7 @@ mod editor_session;
 mod editor_tools;
 mod generated_audio;
 pub mod headless_editor;
+mod library_lookup;
 mod render_exports;
 mod selection_transcription;
 use generated_audio::GeneratedAudioCandidate;
@@ -583,8 +584,38 @@ mod ffi {
         score: f64,
     }
 
+    #[derive(Debug)]
+    struct LibraryMatchWire {
+        asset_id: String,
+        evidence: String,
+        snippet: String,
+        quality: u8,
+        expanded: bool,
+        match_query: String,
+    }
+
+    #[derive(Debug)]
+    struct LibraryPassageWire {
+        text: String,
+        start_millis: u64,
+        original_path: String,
+    }
+
     extern "Rust" {
         type LibrarySession;
+
+        fn library_text_matches(
+            catalog_path: &str,
+            query: &str,
+            expansions: &[String],
+            eligible_ids: &[String],
+        ) -> Result<Vec<LibraryMatchWire>>;
+        fn library_search_passages(
+            catalog_path: &str,
+            asset_id: &str,
+            match_query: &str,
+        ) -> Result<Vec<LibraryPassageWire>>;
+        fn expand_library_query(runtime_endpoint: &str, query: &str) -> Result<Vec<String>>;
 
         /// Reports whether Echo's owner-only Runtime credential is available.
         fn infer_runtime_credential_available() -> bool;
@@ -1034,6 +1065,8 @@ mod ffi {
         ) -> Result<Vec<SearchHitWire>>;
     }
 }
+
+use library_lookup::{expand_library_query, library_search_passages, library_text_matches};
 
 fn infer_runtime_credential_available() -> bool {
     echo_core::infer_runtime_credential_available()

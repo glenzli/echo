@@ -16,8 +16,12 @@ Rectangle {
     required property int preferredCardWidth
     required property string density
     required property var userAlbums
+    property var searchEvidence: ({})
+    property bool searchRunning: false
+    property int incompleteAnalysisCount: 0
 
     readonly property int cardHeight: density === "overview" ? 176 : density === "rich" ? 270 : 218
+    readonly property bool searching: searchText.trim().length > 0
 
     signal assetSelectionRequested(var asset, int modifiers)
     signal assetOpened(var asset)
@@ -42,7 +46,8 @@ Rectangle {
         anchors.topMargin: 16
         anchors.bottomMargin: 12
         clip: true
-        model: wall.assets
+        visible: !wall.searching
+        model: visible ? wall.assets : []
         cellWidth: width / columns
         cellHeight: wall.cardHeight + spacing
         boundsBehavior: Flickable.StopAtBounds
@@ -72,6 +77,19 @@ Rectangle {
         ScrollBar.vertical: ScrollBar {}
     }
 
+    SoundSearchResults {
+        anchors.fill: parent
+        anchors.margins: 16
+        bottomMargin: singleSelectionToolbar.visible ? singleSelectionToolbar.height + 24
+                     : multiSelectionToolbar.visible ? multiSelectionToolbar.height + 24 : 12
+        visible: wall.searching
+        assets: wall.assets
+        evidence: wall.searchEvidence
+        selectedAssetIds: wall.selectedAssetIds
+        onSelectionRequested: (asset, modifiers) => wall.assetSelectionRequested(asset, modifiers)
+        onOpenRequested: asset => wall.assetOpened(asset)
+    }
+
     ColumnLayout {
         anchors.centerIn: parent
         width: Math.min(parent.width - 60, 360)
@@ -95,7 +113,7 @@ Rectangle {
 
         Text {
             Layout.fillWidth: true
-            text: wall.searchText.trim().length > 0 ? qsTr("No matching sounds") : qsTr("This collection is empty")
+            text: wall.searching ? (wall.searchRunning ? qsTr("Searching recordings…") : qsTr("No matching sounds")) : qsTr("This collection is empty")
             color: Theme.textPrimary
             font.pixelSize: 16
             font.bold: true
@@ -104,9 +122,19 @@ Rectangle {
 
         Text {
             Layout.fillWidth: true
-            text: wall.searchText.trim().length > 0 ? qsTr("Try another word, event, or filename.") : qsTr("Imported recordings will appear here as sound cards.")
+            visible: !wall.searching || !wall.searchRunning
+            text: wall.searching ? qsTr("Try a project name, a shorter phrase, or a word spoken in the meeting.") : qsTr("Imported recordings will appear here as sound cards.")
             color: Theme.textSecondary
             font.pixelSize: Theme.fontBody
+            wrapMode: Text.WordWrap
+            horizontalAlignment: Text.AlignHCenter
+        }
+        Text {
+            Layout.fillWidth: true
+            visible: wall.searching && !wall.searchRunning && wall.incompleteAnalysisCount > 0
+            text: qsTr("Recordings awaiting local analysis (%1)").arg(wall.incompleteAnalysisCount)
+            color: Theme.textMuted
+            font.pixelSize: Theme.fontMeta
             wrapMode: Text.WordWrap
             horizontalAlignment: Text.AlignHCenter
         }

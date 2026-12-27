@@ -13,6 +13,7 @@
 #include "impulse_response_controller.hpp"
 #include "independent_editor_controller.hpp"
 #include "inference_preferences.hpp"
+#include "library_lookup_controller.hpp"
 #include "loudness_analysis_controller.hpp"
 #include "noise_profile_controller.hpp"
 #include "playback_controller.hpp"
@@ -171,6 +172,10 @@ int main(int argc, char* argv[]) {
             QString::fromStdString(catalog),
             inference_prefs.runtimeEndpoint()
         );
+        LibraryLookupController library_lookup(
+            QString::fromStdString(catalog),
+            inference_prefs.runtimeEndpoint()
+        );
         SelectionTranscriptionController selection_transcription(
             QString::fromStdString(catalog),
             QString::fromStdString(cache_root)
@@ -203,8 +208,9 @@ int main(int argc, char* argv[]) {
             &inference_prefs,
             &InferencePreferences::runtimeEndpointChanged,
             &semantic_search,
-            [&inference_prefs, &semantic_search] {
+            [&inference_prefs, &semantic_search, &library_lookup] {
                 semantic_search.setRuntimeEndpoint(inference_prefs.runtimeEndpoint());
+                library_lookup.setRuntimeEndpoint(inference_prefs.runtimeEndpoint());
             }
         );
         if (!independent_editor.independent())
@@ -303,6 +309,7 @@ int main(int argc, char* argv[]) {
             QStringLiteral("semanticSearch"),
             &semantic_search
         );
+        engine.rootContext()->setContextProperty(QStringLiteral("libraryLookup"), &library_lookup);
         engine.rootContext()->setContextProperty(
             QStringLiteral("spectrogramPreview"),
             &spectrogram_preview

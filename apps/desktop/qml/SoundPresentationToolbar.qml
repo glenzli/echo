@@ -19,8 +19,11 @@ ToolBar {
     required property string searchText
     required property bool semanticSearching
     required property bool revisitMode
+    property bool cloudSearchAvailable: false
+    property bool cloudSearchEnabled: false
 
     signal searchRequested(string text)
+    signal cloudSearchRequested
     signal viewModeRequested(string mode)
     signal cardWidthRequested(real width)
     signal processingRecipesRequested
@@ -84,14 +87,27 @@ ToolBar {
             onActivated: toolbar.tapeScopeRequested(["memories","materials","originals"][currentIndex])
         }
         EchoTextField {
+            objectName: "librarySearchField"
             Layout.leftMargin: 4
             Layout.minimumWidth: 100
-            Layout.preferredWidth: toolbar.viewMode === "tape" ? 150 : 240
-            Layout.maximumWidth: 300
+            Layout.preferredWidth: toolbar.viewMode === "tape" ? 150 : 260
+            Layout.maximumWidth: 320
             implicitHeight: Theme.compactControlHeight
             text: toolbar.searchText
-            placeholderText: qsTr("Search sounds by words or meaning…")
+            placeholderText: qsTr("Search meetings, topics, or spoken words…")
             onTextEdited: toolbar.searchRequested(text)
+        }
+
+        EchoIconButton {
+            visible: toolbar.cloudSearchAvailable
+            enabled: toolbar.cloudSearchEnabled
+            objectName: "expandLibraryQuery"
+            source: "qrc:/EchoDesktop/icons/sparkles.svg"
+            toolTipText: qsTr("Expand search with cloud AI")
+            accessibleName: toolTipText
+            buttonSize: 30
+            iconSize: 15
+            onClicked: toolbar.cloudSearchRequested()
         }
 
         BusyIndicator {
@@ -99,7 +115,7 @@ ToolBar {
             running: visible
             Layout.preferredWidth: 18
             Layout.preferredHeight: 18
-            Accessible.name: qsTr("Searching meaning")
+            Accessible.name: qsTr("Searching recordings")
         }
 
         Item {
@@ -205,7 +221,7 @@ ToolBar {
         }
 
         Item {
-            visible: toolbar.viewMode === "grid" && !toolbar.revisitMode
+            visible: toolbar.viewMode === "grid" && !toolbar.revisitMode && toolbar.searchText.trim().length === 0
             Layout.preferredWidth: 154
             Layout.preferredHeight: 28
 
