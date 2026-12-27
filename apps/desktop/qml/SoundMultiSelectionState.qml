@@ -29,12 +29,12 @@ QtObject {
         return selectedIds.indexOf(assetId) >= 0;
     }
 
-    function orderedUnique(ids: var): var {
+    function orderedUnique(ids: var, rows = assets): var {
         const admitted = new Set(ids || []);
         const ordered = [];
-        if (!assets || assets.length === undefined)
+        if (!rows || rows.length === undefined)
             return ordered;
-        for (const asset of assets) {
+        for (const asset of rows) {
             if (admitted.has(asset.id))
                 ordered.push(asset.id);
         }
@@ -103,11 +103,14 @@ QtObject {
         }
     }
 
-    function reconcile(): void {
-        selectedIds = orderedUnique(selectedIds);
-        if (selectedIds.indexOf(primaryId) < 0)
-            primaryId = selectedIds.length > 0 ? selectedIds[0] : "";
+    function restore(ids: var, preferred: string): void {
+        selectedIds = orderedUnique(ids);
+        primaryId = selectedIds.includes(preferred) ? preferred : (selectedIds[0] ?? "");
         anchorIndex = assetIndex(primaryId);
+    }
+
+    function reconcile(): void {
+        restore(selectedIds, primaryId);
     }
 
     onAssetsChanged: reconcile()

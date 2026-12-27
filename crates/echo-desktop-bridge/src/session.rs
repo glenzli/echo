@@ -8,6 +8,7 @@ mod processing_recipe;
 mod rendered_spectral_working_copy;
 mod sound_assembly;
 mod sound_library;
+pub(crate) use sound_library::memory_search_records_for_path;
 mod source_disclosure;
 
 use std::{

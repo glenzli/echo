@@ -630,6 +630,7 @@ mod ffi {
     #[derive(Debug)]
     struct LibraryMatchWire {
         asset_id: String,
+        path: String,
         evidence: String,
         snippet: String,
         quality: u8,
@@ -728,6 +729,14 @@ mod ffi {
             expansions: &[String],
             eligible_ids: &[String],
         ) -> Result<Vec<LibraryMatchWire>>;
+        fn library_memory_text_matches(
+            catalog_path: &str,
+            query: &str,
+            expansions: &[String],
+        ) -> Result<Vec<LibraryMatchWire>>;
+        fn memory_search_records_for_catalog(
+            catalog_path: &str,
+        ) -> Result<Vec<MemorySearchRecordWire>>;
         fn library_search_passages(
             catalog_path: &str,
             asset_id: &str,
@@ -830,9 +839,6 @@ mod ffi {
         ) -> Result<SoundAssemblyRevisionWire>;
         fn session_list_originals(self: &LibrarySession) -> Result<Vec<AssetSummaryWire>>;
         fn session_list_assets(self: &LibrarySession) -> Result<Vec<AssetSummaryWire>>;
-        fn session_memory_search_records(
-            self: &LibrarySession,
-        ) -> Result<Vec<MemorySearchRecordWire>>;
         fn session_missing_recording_paths(self: &LibrarySession) -> Result<Vec<String>>;
         fn session_list_source_assets(
             self: &LibrarySession,
@@ -1200,7 +1206,17 @@ mod ffi {
 
 pub use library_codex::{LibraryCodex, new_library_codex};
 pub use library_lookup::assistant::{LibraryAssistTask, new_library_assist};
-use library_lookup::{expand_library_query, library_search_passages, library_text_matches};
+use library_lookup::{
+    expand_library_query, library_memory_text_matches, library_search_passages,
+    library_text_matches,
+};
+
+fn memory_search_records_for_catalog(
+    catalog_path: &str,
+) -> Result<Vec<ffi::MemorySearchRecordWire>, String> {
+    session::memory_search_records_for_path(std::path::Path::new(catalog_path))
+        .map_err(|error| error.to_string())
+}
 
 fn infer_runtime_credential_available() -> bool {
     echo_core::infer_runtime_credential_available()
@@ -1378,10 +1394,6 @@ impl LibrarySession {
     }
     fn session_list_assets(&self) -> Result<Vec<ffi::AssetSummaryWire>, String> {
         self.list_assets().map_err(|error| error.message)
-    }
-
-    fn session_memory_search_records(&self) -> Result<Vec<ffi::MemorySearchRecordWire>, String> {
-        self.memory_search_records().map_err(|error| error.message)
     }
 
     fn session_missing_recording_paths(&self) -> Result<Vec<String>, String> {

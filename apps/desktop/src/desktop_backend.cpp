@@ -1122,53 +1122,6 @@ QVariantList DesktopBackend::listAssets(bool originals) const {
     );
 }
 
-QVariant DesktopBackend::listMemorySearchRecords() const {
-    try {
-        auto records = session_->session_memory_search_records();
-        QVariantList rows;
-        rows.reserve(static_cast<qsizetype>(records.size()));
-        const auto string = [](const rust::String& value) {
-            return QString::fromUtf8(value.data(), value.size());
-        };
-        for (const auto& record : records) {
-            rows.append(
-                QVariantMap{
-                    {QStringLiteral("id"), string(record.id)},
-                    {QStringLiteral("path"), string(record.path)},
-                    {QStringLiteral("displayPath"), string(record.display_path)},
-                    {QStringLiteral("pathStatus"), string(record.path_status)},
-                    {QStringLiteral("durationMillis"),
-                     static_cast<qlonglong>(record.duration_millis)},
-                    {QStringLiteral("recordedAtMillis"),
-                     static_cast<qlonglong>(record.recorded_at_millis)},
-                    {QStringLiteral("importedAtMillis"),
-                     static_cast<qlonglong>(record.imported_at_millis)},
-                    {QStringLiteral("lastListenedAtMillis"),
-                     static_cast<qlonglong>(record.last_listened_at_millis)},
-                    {QStringLiteral("liked"), record.liked},
-                    {QStringLiteral("rating"), static_cast<int>(record.rating)},
-                    {QStringLiteral("isAssembly"), record.is_assembly},
-                    {QStringLiteral("soundCaption"), string(record.sound_caption)},
-                    {QStringLiteral("summary"), string(record.summary)},
-                    {QStringLiteral("eventType"), string(record.event_type)},
-                    {QStringLiteral("mood"), string(record.mood)},
-                    {QStringLiteral("keywords"), stringsForQml(record.keywords)},
-                    {QStringLiteral("textPreview"), string(record.text_preview)},
-                    {QStringLiteral("language"), string(record.language)},
-                    {QStringLiteral("sourceTitle"), string(record.source_title)},
-                    {QStringLiteral("sourceLocation"), string(record.source_location)},
-                    {QStringLiteral("analysisState"), string(record.analysis_state)},
-                    {QStringLiteral("analysisRecovery"), string(record.analysis_recovery)},
-                }
-            );
-        }
-        return rows;
-    } catch (const rust::Error& error) {
-        qWarning("cannot read memory search records: %s", error.what());
-        return {};
-    }
-}
-
 QVariant DesktopBackend::listSourceAssets(const QString& collection, const QStringList& ids) const {
     rust::Vec<rust::String> wire_ids;
     wire_ids.reserve(static_cast<std::size_t>(ids.size()));

@@ -22,6 +22,7 @@ pub enum SearchEvidence {
 #[derive(Debug, Clone)]
 pub struct LibrarySearchHit {
     pub asset_id: String,
+    pub path: String,
     pub snippet: String,
     pub evidence: SearchEvidence,
     pub quality: MatchQuality,
@@ -39,7 +40,7 @@ pub fn search_library_text(
     scope: Option<&[String]>,
     limit: usize,
 ) -> Result<Vec<LibrarySearchHit>, CatalogError> {
-    if limit == 0 || scope.is_some_and(<[String]>::is_empty) {
+    if scope.is_some_and(<[String]>::is_empty) {
         return Ok(Vec::new());
     }
     let scope_json = scope
@@ -48,13 +49,52 @@ pub fn search_library_text(
         .map_err(|error| {
             CatalogError::new(crate::error::CatalogErrorKind::Other, error.to_string())
         })?;
+    search_index(
+        transaction,
+        query,
+        scope_json
+            .as_deref()
+            .map_or(SearchScope::Catalog, SearchScope::Ids),
+        limit,
+    )
+}
+
+/// Searches the memory library without materializing its recording identities.
+///
+/// # Errors
+///
+/// Returns a catalog error when the search indexes cannot be read.
+pub fn search_memory_text(
+    transaction: &Transaction<'_>,
+    query: &SearchQuery,
+    limit: usize,
+) -> Result<Vec<LibrarySearchHit>, CatalogError> {
+    search_index(transaction, query, SearchScope::Memory, limit)
+}
+
+#[derive(Clone, Copy)]
+enum SearchScope<'a> {
+    Catalog,
+    Memory,
+    Ids(&'a str),
+}
+
+fn search_index(
+    transaction: &Transaction<'_>,
+    query: &SearchQuery,
+    scope: SearchScope<'_>,
+    limit: usize,
+) -> Result<Vec<LibrarySearchHit>, CatalogError> {
+    if limit == 0 {
+        return Ok(Vec::new());
+    }
     let mut hits = Vec::new();
     let mut seen = std::collections::BTreeSet::new();
     for (quality, expression) in query.expressions() {
         collect_matches(
             transaction,
             &expression,
-            scope_json.as_deref(),
+            scope,
             quality,
             limit,
             &mut hits,
@@ -70,7 +110,7 @@ pub fn search_library_text(
         collect_matches(
             transaction,
             &expression,
-            scope_json.as_deref(),
+            scope,
             MatchQuality::Related,
             limit,
             &mut hits,
@@ -83,7 +123,7 @@ pub fn search_library_text(
 fn collect_matches(
     transaction: &Transaction<'_>,
     expression: &str,
-    scope: Option<&str>,
+    scope: SearchScope<'_>,
     quality: MatchQuality,
     limit: usize,
     hits: &mut Vec<LibrarySearchHit>,
@@ -95,23 +135,30 @@ fn collect_matches(
     ] {
         // Only the fixed index name is interpolated. In particular, text typed into the
         // search bar is passed solely as a quoted FTS expression parameter.
-        let scope_filter = if scope.is_some() {
-            "AND doc.asset_id IN (SELECT value FROM json_each(?2))"
-        } else {
-            ""
+        let (scope_filter, ids) = match scope {
+            SearchScope::Catalog => ("", None),
+            SearchScope::Memory => (
+                "AND COALESCE((SELECT s.in_memory FROM sound_items s WHERE s.asset_id = a.id), 1)",
+                None,
+            ),
+            SearchScope::Ids(ids) => (
+                "AND doc.asset_id IN (SELECT value FROM json_each(?2))",
+                Some(ids),
+            ),
         };
         let mut statement = transaction.prepare_cached(&format!(
-            "SELECT doc.asset_id, snippet({table}, 1, '', '', '…', 24)
+            "SELECT doc.asset_id, a.path, snippet({table}, 1, '', '', '…', 24)
              FROM {table} doc JOIN assets a ON a.id = doc.asset_id
              WHERE {table} MATCH ?1 {scope_filter}
              ORDER BY rank, doc.asset_id LIMIT ?3"
         ))?;
         let rows = statement.query_map(
-            params![expression, scope, i64::try_from(limit).unwrap_or(i64::MAX)],
+            params![expression, ids, i64::try_from(limit).unwrap_or(i64::MAX)],
             |row| {
-                let snippet: String = row.get(1)?;
+                let snippet: String = row.get(2)?;
                 Ok(LibrarySearchHit {
                     asset_id: row.get(0)?,
+                    path: row.get(1)?,
                     snippet: query::display_snippet(&snippet),
                     evidence,
                     quality,

@@ -140,7 +140,7 @@ fn scoped_browse_preserves_the_selected_wave_edition_and_explicit_sources() {
     let navigation = session.revisit_navigation(100, false).unwrap();
     assert_eq!((navigation.all, navigation.missing), (2, 1));
     assert!(navigation.memory_ids.is_empty());
-    let search = session.memory_search_records().unwrap();
+    let search = super::memory_search_records_for_path(session.catalog_path()).unwrap();
     let details = session.list_source_assets("memories", &[]).unwrap();
     assert_eq!(search.len(), details.len());
     for (hit, detail) in search.iter().zip(&details) {

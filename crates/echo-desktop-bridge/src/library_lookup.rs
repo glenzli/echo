@@ -4,6 +4,7 @@ use std::{collections::BTreeSet, path::Path};
 
 use echo_catalog::{
     Catalog, CatalogError, SearchEvidence, SearchQuery, open_catalog, search_library_text,
+    search_memory_text,
 };
 use echo_core::{AlignmentPayload, TranscriptPayload, TranscriptSegment};
 use rusqlite::{OptionalExtension, Transaction};
@@ -46,6 +47,23 @@ pub(super) fn library_text_matches(
     expansions: &[String],
     eligible_ids: &[String],
 ) -> Result<Vec<LibraryMatchWire>, String> {
+    text_matches(catalog_path, query, expansions, Some(eligible_ids))
+}
+
+pub(super) fn library_memory_text_matches(
+    catalog_path: &str,
+    query: &str,
+    expansions: &[String],
+) -> Result<Vec<LibraryMatchWire>, String> {
+    text_matches(catalog_path, query, expansions, None)
+}
+
+fn text_matches(
+    catalog_path: &str,
+    query: &str,
+    expansions: &[String],
+    eligible_ids: Option<&[String]>,
+) -> Result<Vec<LibraryMatchWire>, String> {
     let catalog = open_catalog(Path::new(catalog_path)).map_err(|error| error.to_string())?;
     catalog
         .with_transaction(|tx| -> Result<_, CatalogError> {
@@ -56,14 +74,19 @@ pub(super) fn library_text_matches(
                 .chain(expansions.iter().take(4).map(String::as_str))
                 .enumerate()
             {
-                let hits =
-                    search_library_text(tx, &SearchQuery::new(text), Some(eligible_ids), MAX_HITS)?;
+                let query = SearchQuery::new(text);
+                let hits = if eligible_ids.is_some() {
+                    search_library_text(tx, &query, eligible_ids, MAX_HITS)?
+                } else {
+                    search_memory_text(tx, &query, MAX_HITS)?
+                };
                 for hit in hits {
                     if !seen.insert(hit.asset_id.clone()) {
                         continue;
                     }
                     results.push(LibraryMatchWire {
                         asset_id: hit.asset_id,
+                        path: hit.path,
                         evidence: match hit.evidence {
                             SearchEvidence::Transcript => "transcript",
                             SearchEvidence::Description => "description",

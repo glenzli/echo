@@ -105,3 +105,30 @@ fn fuzzy_recall_preserves_literal_precedence_and_stays_inside_scope() {
         })
         .unwrap();
 }
+
+#[test]
+fn memory_lookup_limits_index_results_inside_memory_membership() {
+    let catalog = open_catalog(Path::new(":memory:")).unwrap();
+    catalog
+        .with_transaction(|tx| -> Result<(), CatalogError> {
+            let material = fixture(tx, 1, "Atlas Atlas Atlas", "")?;
+            let memory = fixture(tx, 2, "We discussed Atlas today.", "")?;
+            let legacy = fixture(tx, 3, "The Atlas report is ready.", "")?;
+            crate::set_sound_membership(tx, &material, false, true, "voice")?;
+            tx.execute("DELETE FROM sound_items WHERE asset_id = ?1", [&legacy])?;
+
+            let query = SearchQuery::new("Atlas");
+            let eligible = [memory, legacy];
+            let explicit = search_library_text(tx, &query, Some(&eligible), 2)?;
+            let indexed = search_memory_text(tx, &query, 2)?;
+            assert_eq!(indexed.len(), 2);
+            for (index_hit, explicit_hit) in indexed.iter().zip(&explicit) {
+                assert_eq!(index_hit.asset_id, explicit_hit.asset_id);
+                assert_eq!(index_hit.path, explicit_hit.path);
+                assert_eq!(index_hit.quality, explicit_hit.quality);
+                assert_ne!(index_hit.asset_id, material);
+            }
+            Ok(())
+        })
+        .unwrap();
+}

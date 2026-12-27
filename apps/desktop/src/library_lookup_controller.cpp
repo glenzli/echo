@@ -25,6 +25,59 @@ std::vector<rust::String> rustStrings(const QStringList& strings) {
     return result;
 }
 
+QStringList keywordLabels(const rust::Vec<rust::String>& keywords) {
+    QStringList labels;
+    labels.reserve(static_cast<qsizetype>(keywords.size()));
+    for (const auto& keyword : keywords)
+        labels.append(utf8(keyword));
+    return labels;
+}
+
+QVariant readSearchRecords(const QString& catalog) {
+    try {
+        const auto records =
+            echo::desktop::memory_search_records_for_catalog(catalog.toStdString());
+        QVariantList rows;
+        rows.reserve(static_cast<qsizetype>(records.size()));
+        for (const auto& record : records) {
+            rows.append(
+                QVariantMap{
+                    {QStringLiteral("id"), utf8(record.id)},
+                    {QStringLiteral("path"), utf8(record.path)},
+                    {QStringLiteral("displayPath"), utf8(record.display_path)},
+                    {QStringLiteral("pathStatus"), utf8(record.path_status)},
+                    {QStringLiteral("durationMillis"),
+                     static_cast<qlonglong>(record.duration_millis)},
+                    {QStringLiteral("recordedAtMillis"),
+                     static_cast<qlonglong>(record.recorded_at_millis)},
+                    {QStringLiteral("importedAtMillis"),
+                     static_cast<qlonglong>(record.imported_at_millis)},
+                    {QStringLiteral("lastListenedAtMillis"),
+                     static_cast<qlonglong>(record.last_listened_at_millis)},
+                    {QStringLiteral("liked"), record.liked},
+                    {QStringLiteral("rating"), static_cast<int>(record.rating)},
+                    {QStringLiteral("isAssembly"), record.is_assembly},
+                    {QStringLiteral("soundCaption"), utf8(record.sound_caption)},
+                    {QStringLiteral("summary"), utf8(record.summary)},
+                    {QStringLiteral("eventType"), utf8(record.event_type)},
+                    {QStringLiteral("mood"), utf8(record.mood)},
+                    {QStringLiteral("keywords"), keywordLabels(record.keywords)},
+                    {QStringLiteral("textPreview"), utf8(record.text_preview)},
+                    {QStringLiteral("language"), utf8(record.language)},
+                    {QStringLiteral("sourceTitle"), utf8(record.source_title)},
+                    {QStringLiteral("sourceLocation"), utf8(record.source_location)},
+                    {QStringLiteral("analysisState"), utf8(record.analysis_state)},
+                    {QStringLiteral("analysisRecovery"), utf8(record.analysis_recovery)},
+                }
+            );
+        }
+        return rows;
+    } catch (const rust::Error&) {
+        qWarning("cannot prepare memory search records");
+        return {};
+    }
+}
+
 struct LookupOutcome {
     QVariantList rows;
     bool ok = false;
@@ -39,22 +92,30 @@ LookupOutcome searchCatalog(
     const QString& catalog,
     const QString& query,
     const QStringList& terms,
-    const QStringList& ids
+    const QStringList& ids,
+    bool wholeMemory
 ) {
     LookupOutcome result;
     try {
         const auto expansions = rustStrings(terms);
         const auto eligible = rustStrings(ids);
-        const auto hits = echo::desktop::library_text_matches(
-            catalog.toStdString(),
-            query.toStdString(),
-            {expansions.data(), expansions.size()},
-            {eligible.data(), eligible.size()}
-        );
+        const auto catalog_path = catalog.toStdString();
+        const auto text = query.toStdString();
+        const rust::Slice<const rust::String> expansion_slice(expansions.data(), expansions.size());
+        const auto hits =
+            wholeMemory
+                ? echo::desktop::library_memory_text_matches(catalog_path, text, expansion_slice)
+                : echo::desktop::library_text_matches(
+                      catalog_path,
+                      text,
+                      expansion_slice,
+                      {eligible.data(), eligible.size()}
+                  );
         for (const auto& hit : hits) {
             result.rows.append(
                 QVariantMap{
                     {QStringLiteral("id"), utf8(hit.asset_id)},
+                    {QStringLiteral("path"), utf8(hit.path)},
                     {QStringLiteral("snippet"), utf8(hit.snippet)},
                     {QStringLiteral("evidence"), utf8(hit.evidence)},
                     {QStringLiteral("quality"), static_cast<int>(hit.quality)},
@@ -125,11 +186,13 @@ LibraryLookupController::LibraryLookupController(
 void LibraryLookupController::lookup(
     const QString& query,
     const QStringList& eligibleIds,
-    int revision
+    int revision,
+    bool wholeMemory
 ) {
     const auto normalized = query.simplified();
     if (normalized == query_
-        && (normalized.isEmpty() || (eligibleIds == ids_ && revision == revision_)))
+        && (normalized.isEmpty()
+            || (eligibleIds == ids_ && revision == revision_ && wholeMemory == whole_memory_)))
         return;
     if (normalized != query_) {
         query_ = normalized;
@@ -137,17 +200,19 @@ void LibraryLookupController::lookup(
     }
     ids_ = query_.isEmpty() ? QStringList{} : eligibleIds;
     revision_ = revision;
+    whole_memory_ = wholeMemory;
     scheduleLookup();
 }
 
 void LibraryLookupController::scheduleLookup() {
     ++search_generation_;
     failed_ = false;
-    running_ = !query_.isEmpty() && !ids_.isEmpty();
+    running_ = !query_.isEmpty() && (whole_memory_ || !ids_.isEmpty());
     if (running_) {
         debounce_.start();
     } else {
         debounce_.stop();
+        results_generation_ = search_generation_;
         results_query_ = query_;
         matches_.clear();
         emit matchesChanged();
@@ -173,6 +238,7 @@ void LibraryLookupController::startLookup() {
             if (generation == search_generation_) {
                 running_ = false;
                 failed_ = !outcome.ok;
+                results_generation_ = generation;
                 results_query_ = query;
                 matches_ = outcome.rows;
                 emit matchesChanged();
@@ -181,7 +247,36 @@ void LibraryLookupController::startLookup() {
             startLookup();
         }
     );
-    watcher->setFuture(QtConcurrent::run(searchCatalog, catalog_path_, query_, expansions_, ids_));
+    watcher->setFuture(
+        QtConcurrent::run(searchCatalog, catalog_path_, query_, expansions_, ids_, whole_memory_)
+    );
+}
+
+void LibraryLookupController::prepareRecords(int revision) {
+    records_requested_ = revision;
+    startRecords();
+}
+
+void LibraryLookupController::startRecords() {
+    if (records_working_ || records_requested_ == records_started_)
+        return;
+    records_working_ = true;
+    records_started_ = records_requested_;
+    auto* watcher = new QFutureWatcher<QVariant>(this);
+    connect(
+        watcher,
+        &QFutureWatcher<QVariant>::finished,
+        this,
+        [this, watcher, revision = records_started_] {
+            const auto records = watcher->result();
+            watcher->deleteLater();
+            records_working_ = false;
+            if (revision == records_requested_)
+                emit recordsReady(revision, records);
+            startRecords();
+        }
+    );
+    watcher->setFuture(QtConcurrent::run(readSearchRecords, catalog_path_));
 }
 
 void LibraryLookupController::lookupPassages(

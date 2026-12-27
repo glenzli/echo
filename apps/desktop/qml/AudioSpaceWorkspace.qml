@@ -30,6 +30,9 @@ Item {
     property bool fullProjectionLoaded: false
     property var searchRecords: null
     property var searchDetail: null
+    property var selectionBeforeSearchRecords: null
+    property bool searchStatusesDirty: false
+    property bool showingIndexedRows: false
     property var filteredAssets: []
     property var tapeExcludedAssets: []
     property int searchRevision: 0
@@ -52,17 +55,23 @@ Item {
     readonly property bool revisitActive: selectedFilter === "revisit" && viewMode === "grid" && normalizedSearchText().length === 0
     readonly property bool searching: normalizedSearchText().length > 0
     readonly property bool searchProjectionActive: searching && viewMode === "grid" && !fullProjectionLoaded
+    readonly property bool preparingSearchRecords: searchProjectionActive && searchRecords === null
+    readonly property bool wholeMemorySearch: searchProjectionActive && (selectedFilter === "all" || selectedFilter === "revisit")
+        && !likedOnly && minimumRating === 0 && !speechOnly && analysisFilter === "all" && advancedFilterState.activeCount === 0
     readonly property var catalogRows: fullProjectionLoaded ? allAssets : (searchRecords ?? [])
+    readonly property var browseResults: showingIndexedRows ? [] : filteredAssets
     readonly property bool assistantCurrent: uiPrefs.localSearchAssist && workspace.searching
         && libraryAssistant.query === normalizedSearchText()
     readonly property bool assistantReviewed: assistantCurrent
         && (libraryAssistant.status === "found" || libraryAssistant.status === "noEvidence")
     readonly property bool assistantBusy: assistantCurrent
         && (libraryAssistant.status === "pending" || libraryAssistant.status === "running")
+    readonly property bool searchBusy: preparingSearchRecords || libraryLookup.running
+        || semanticSearch.running || libraryLookup.cloudRunning || assistantBusy
     readonly property int visibleAssetCount: revisitActive ? revisitState.visibleAssetCount : filteredAssets.length
-    readonly property bool listeningAvailable: fullProjectionLoaded || searchProjectionActive
+    readonly property bool listeningAvailable: !preparingSearchRecords && (fullProjectionLoaded || searchProjectionActive
         ? filteredAssets.length > 0 || (tapeScope !== "originals" && tapeExcludedAssets.length > 0)
-        : (revisitState.navigation?.counts?.all ?? 0) > 0
+        : (revisitState.navigation?.counts?.all ?? 0) > 0)
     readonly property string cardDensity: preferredCardWidth <= 205 ? "overview" : preferredCardWidth <= 330 ? "browse" : "rich"
     readonly property int incompleteAnalysisCount: catalogRows.filter(asset => !(asset.assemblyId || asset.isAssembly) && asset.analysisState !== "done").length
     readonly property int failedAnalysisCount: catalogRows.filter(asset => asset.analysisState === "failed" || asset.analysisState === "cancelled").length
@@ -121,8 +130,11 @@ Item {
             libraryCodex.setSelected(visible && selectedAsset ? selectedAsset.id : "");
     }
     onSearchTextChanged: {
-        if (!normalizedSearchText())
+        if (!normalizedSearchText()) {
             searchMetadata = Object.create(null);
+            if (showingIndexedRows)
+                searchRevision += 1;
+        }
     }
     onVisibleChanged: {
         if (visible)
@@ -192,6 +204,10 @@ Item {
         jobStats = backend.jobStats();
         if (!catalogInitialized)
             return;
+        if (preparingSearchRecords) {
+            searchStatusesDirty = true;
+            return;
+        }
         const compact = searchProjectionActive && searchRecords !== null;
         if (!fullProjectionLoaded && !compact) {
             refreshRevisit();
@@ -314,6 +330,8 @@ Item {
         soundSelection.selectOnly(asset !== null ? asset.id : "");
         if (searchProjectionActive)
             syncSelectedRecording();
+        if (preparingSearchRecords)
+            rememberSearchSelection(true);
     }
 
     function revealLibraryAsset(id: string): void {
@@ -376,6 +394,8 @@ Item {
             refilter();
         soundSelection.activate(asset.id, modifiers);
         syncSelectedRecording();
+        if (preparingSearchRecords)
+            rememberSearchSelection(true);
     }
 
     function refreshProcessingRecipes(): void {
@@ -551,7 +571,7 @@ Item {
         const evidence = Object.create(null);
         if (query.length === 0)
             return evidence;
-        if (libraryLookup.resultsQuery === query) {
+        if (libraryLookup.matchesCurrent && libraryLookup.resultsQuery === query) {
             let order = 0;
             for (const hit of libraryLookup.matches) {
                 if (!hit.expanded || libraryLookup.cloudStatus === "ready") {
@@ -615,9 +635,9 @@ Item {
         return entry;
     }
 
-    function projectResults(candidates: var): var {
+    function projectResults(candidates: var, metadataOnly = false): var {
         const query = normalizedSearchText();
-        const evidence = currentSearchEvidence(query);
+        const evidence = metadataOnly ? Object.create(null) : currentSearchEvidence(query);
         const literalQuery = searchText.trim().toLocaleLowerCase();
         const key = metadataKey(query);
         const terms = key.length > 0 ? key.split(" ") : [];
@@ -634,11 +654,11 @@ Item {
                 const hit = evidence[asset.id];
                 if (!hit && !literal && !reordered && !preview)
                     continue;
-                if (assistantReviewed && !hit?.passage && !hit?.lexical && !hit?.expanded && !literal && !preview)
+                if (!metadataOnly && assistantReviewed && !hit?.passage && !hit?.lexical && !hit?.expanded && !literal && !preview)
                     continue;
                 const directRank = named ? 6 : literal ? 5.4 : preview ? 5.1 : reordered ? 2.7 : 0;
                 ranks[asset.id] = Math.max(directRank, hit?.rank ?? 0);
-                if (!hit || directRank > hit.rank && hit.evidence === "semantic") {
+                if (!metadataOnly && (!hit || directRank > hit.rank && hit.evidence === "semantic")) {
                     evidence[asset.id] = preview && !literal
                         ? { evidence: "transcript", snippet: asset.textPreview }
                         : { evidence: "metadata" };
@@ -668,35 +688,48 @@ Item {
         return { assets: admitted, evidence: evidence };
     }
 
-    function refilter(): void {
-        if (!catalogInitialized)
-            return;
-        if (needsFullProjection())
-            ensureFullProjection();
-        if (searchProjectionActive && searchRecords === null) {
-            const records = backend.listMemorySearchRecords();
-            if (records)
-                searchRecords = records;
-            else
-                ensureFullProjection();
-        }
-        const candidates = collectionCandidates(fullProjectionLoaded || searchProjectionActive ? catalogRows : revisitState.homeAssets);
-        publishCodexScope(candidates);
-        const query = normalizedSearchText();
-        const scope = viewMode === "tape" ? candidates.concat(collectionCandidates(tapeExcludedAssets)) : candidates;
-        libraryLookup.lookup(query, query.length > 0 ? scope.map(asset => asset.id) : [], searchRevision);
-        const seeds = semanticSearch.resultsQuery === query ? semanticSearch.results.map(hit => hit.id) : [];
-        const directTranscript = libraryLookup.resultsQuery === query && libraryLookup.matches.some(hit =>
-            !hit.expanded && hit.evidence === "transcript" && hit.quality === 3 && candidates.some(asset => asset.id === hit.id));
-        const assist = visible && uiPrefs.localSearchAssist && query.length > 0;
-        libraryAssistant.consider(assist ? query : "", assist ? candidates.map(asset => asset.id) : [], seeds,
-                                  searchRevision, directTranscript);
-        const projection = projectResults(candidates);
+    function rememberSearchSelection(manual: bool): void {
+        selectionBeforeSearchRecords = {
+            ids: soundSelection.selectedIds.slice(),
+            primary: soundSelection.primaryId,
+            inspector: selectedAsset?.id ?? "",
+            manualQuery: manual ? normalizedSearchText() : ""
+        };
+    }
+
+    function showIndexedSearch(query: string): void {
+        if (selectionBeforeSearchRecords === null)
+            rememberSearchSelection(false);
+        libraryLookup.lookup(wholeMemorySearch ? query : "", [], searchRevision, wholeMemorySearch);
+        const indexed = wholeMemorySearch && libraryLookup.matchesCurrent && libraryLookup.resultsQuery === query;
+        // Let a whole-library lookup publish before preparing the broader metadata.
+        // A filtered collection needs its exact membership before it can query the index.
+        if (indexed || !wholeMemorySearch)
+            libraryLookup.prepareRecords(searchRevision);
+        const evidence = indexed ? currentSearchEvidence(query) : Object.create(null);
+        const rows = indexed ? libraryLookup.matches.filter(hit => evidence[hit.id])
+            .map(hit => ({id: hit.id, path: hit.path})) : [];
+        rows.sort((left, right) => evidence[right.id].rank - evidence[left.id].rank);
+        searchEvidence = evidence;
+        showingIndexedRows = true;
+        filteredAssets = rows;
+        soundSelection.reconcile();
+        syncSelectedRecording();
+        refreshSearchPassages();
+        publishCodexScope([]);
+        libraryAssistant.consider("", [], [], searchRevision, false);
+    }
+
+    function publishSearchResults(projection: var, previous = null): void {
         const admitted = projection.assets;
-        const priorSelection = selectedAsset?.id ?? "";
+        const priorSelection = previous === null ? (selectedAsset?.id ?? "") : previous.inspector;
         searchEvidence = projection.evidence;
         filteredAssets = admitted;
-        soundSelection.reconcile();
+        showingIndexedRows = false;
+        if (previous === null)
+            soundSelection.reconcile();
+        else
+            soundSelection.restore(previous.ids, previous.primary);
         if (soundSelection.selectedCount > 0) {
             syncSelectedRecording();
         } else if (priorSelection && admitted.some(asset => asset.id === priorSelection)) {
@@ -706,6 +739,50 @@ Item {
             selectAssetOnly(admitted.length > 0 ? admitted[0] : null);
         }
         refreshSearchPassages();
+    }
+
+    function metadataSelection(candidates: var, previous: var): var {
+        const rows = projectResults(candidates, true).assets;
+        const ids = soundSelection.orderedUnique(previous.ids, rows);
+        if (ids.length === 0) {
+            const fallback = rows.some(asset => asset.id === previous.inspector)
+                ? previous.inspector : (rows[0]?.id ?? "");
+            if (fallback)
+                ids.push(fallback);
+        }
+        const primary = ids.includes(previous.primary) ? previous.primary : (ids[0] ?? "");
+        return {ids: ids, primary: primary, inspector: primary};
+    }
+
+    function refilter(): void {
+        if (!catalogInitialized)
+            return;
+        if (needsFullProjection())
+            ensureFullProjection();
+        const query = normalizedSearchText();
+        if (preparingSearchRecords) {
+            showIndexedSearch(query);
+            return;
+        }
+        const candidates = collectionCandidates(fullProjectionLoaded || searchProjectionActive ? catalogRows : revisitState.homeAssets);
+        publishCodexScope(candidates);
+        const scope = viewMode === "tape" ? candidates.concat(collectionCandidates(tapeExcludedAssets)) : candidates;
+        const eligible = query.length > 0 && !wholeMemorySearch ? scope.map(asset => asset.id) : [];
+        libraryLookup.lookup(query, eligible, searchRevision, wholeMemorySearch);
+        const seeds = semanticSearch.resultsQuery === query ? semanticSearch.results.map(hit => hit.id) : [];
+        const indexCurrent = libraryLookup.matchesCurrent && libraryLookup.resultsQuery === query;
+        const directTranscript = indexCurrent && libraryLookup.matches.some(hit =>
+            !hit.expanded && hit.evidence === "transcript" && hit.quality === 3 && candidates.some(asset => asset.id === hit.id));
+        const assist = visible && uiPrefs.localSearchAssist && query.length > 0;
+        libraryAssistant.consider(assist ? query : "", assist ? candidates.map(asset => asset.id) : [], seeds,
+                                  searchRevision, directTranscript);
+        let previous = selectionBeforeSearchRecords;
+        selectionBeforeSearchRecords = null;
+        // Reproduce the initial selection from direct metadata if the user has
+        // not picked a result from this query's index preview.
+        if (previous && previous.manualQuery !== query && indexCurrent && libraryLookup.matches.length > 0)
+            previous = metadataSelection(candidates, previous);
+        publishSearchResults(projectResults(candidates), previous);
     }
 
     function publishCodexScope(candidates: var): void {
@@ -841,6 +918,10 @@ Item {
                 searchRecords = searchRecords.map(asset => asset.id === assetId
                     ? Object.assign({}, asset, { lastListenedAtMillis: lastListenedAtMillis })
                     : asset);
+                if (searchDetail)
+                    searchDetail = update(searchDetail);
+            } else if (preparingSearchRecords) {
+                searchRevision += 1;
                 if (searchDetail)
                     searchDetail = update(searchDetail);
             }
@@ -1032,6 +1113,19 @@ Item {
 
     Connections {
         target: libraryLookup
+        function onRecordsReady(revision: int, records: var): void {
+            if (!workspace.preparingSearchRecords || revision !== workspace.searchRevision)
+                return;
+            if (records)
+                workspace.searchRecords = records;
+            else
+                workspace.ensureFullProjection();
+            if (workspace.searchStatusesDirty) {
+                workspace.searchStatusesDirty = false;
+                Qt.callLater(workspace.refreshAnalysisStatuses);
+            }
+            workspace.refilter();
+        }
         function onMatchesChanged(): void {
             if (libraryLookup.resultsQuery === workspace.normalizedSearchText())
                 workspace.refilter();
@@ -1132,7 +1226,7 @@ Item {
                     onTapeScopeRequested: scope => workspace.tapeScope = scope
                     cardWidth: workspace.preferredCardWidth
                     searchText: workspace.searchText
-                    semanticSearching: libraryLookup.running || semanticSearch.running || libraryLookup.cloudRunning || workspace.assistantBusy
+                    semanticSearching: workspace.searchBusy
                     assistantOpen: workspace.assistantOpen
                     assistantReviewPending: Boolean(libraryCodex.library.proposal)
                     revisitMode: workspace.revisitActive
@@ -1199,12 +1293,12 @@ Item {
                     SoundWall {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
-                        assets: workspace.filteredAssets
+                        assets: workspace.searching ? workspace.filteredAssets : workspace.browseResults
                         selectedAsset: workspace.selectedAsset
                         selectedAssetIds: soundSelection.selectedIds
                         searchText: workspace.searchText
                         searchEvidence: workspace.searchEvidence
-                        searchRunning: libraryLookup.running || semanticSearch.running || libraryLookup.cloudRunning || workspace.assistantBusy
+                        searchRunning: workspace.searchBusy
                         incompleteAnalysisCount: workspace.incompleteAnalysisCount
                         preferredCardWidth: workspace.preferredCardWidth
                         density: workspace.cardDensity
@@ -1217,7 +1311,11 @@ Item {
                         onAssemblyRequested: function (assetIds, layout) {
                             workspace.assemblyRequested(assetIds, layout);
                         }
-                        onSelectionClearRequested: soundSelection.collapseToPrimary()
+                        onSelectionClearRequested: {
+                            soundSelection.collapseToPrimary();
+                            if (workspace.preparingSearchRecords)
+                                workspace.rememberSearchSelection(true);
+                        }
                         onAffinityRequested: function (asset, liked, rating) {
                             workspace.updateAffinity(asset, liked, rating);
                         }
@@ -1236,7 +1334,7 @@ Item {
 
                         Layout.fillHeight: true
                         Layout.fillWidth: true
-                        assets: workspace.filteredAssets
+                        assets: workspace.viewMode === "tape" ? workspace.browseResults : []
                         selectedAsset: workspace.selectedAsset
                         jobStats: workspace.jobStats
                         active: workspace.visible && workspace.viewMode === "tape" && !workspace.revisitActive
@@ -1250,7 +1348,7 @@ Item {
                     SoundFocusView {
                         Layout.fillHeight: true
                         Layout.fillWidth: true
-                        assets: workspace.filteredAssets
+                        assets: workspace.viewMode === "focus" ? workspace.browseResults : []
                         selectedAsset: workspace.selectedAsset
                         jobStats: workspace.jobStats
                         userAlbums: albumState.userAlbums
@@ -1302,7 +1400,7 @@ Item {
                             transport: player
                             recordingName: id => workspace.assistantRecordingName(id)
                             cloudAvailable: workspace.searching && workspace.normalizedSearchText().length <= 240
-                            cloudEnabled: !libraryLookup.cloudRunning && libraryLookup.cloudStatus !== "ready"
+                            cloudEnabled: !workspace.preparingSearchRecords && !libraryLookup.cloudRunning && libraryLookup.cloudStatus !== "ready"
                             onEnableRequested: uiPrefs.localSearchAssist = true
                             onDisableRequested: uiPrefs.localSearchAssist = false
                             onRetryRequested: libraryAssistant.retry()
