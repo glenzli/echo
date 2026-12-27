@@ -4,7 +4,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import EchoDesktop
 
-Rectangle {
+Item {
     id: panel
     objectName: "libraryCodexPanel"
 
@@ -12,28 +12,16 @@ Rectangle {
     required property var transport
     required property var recordingName
     property bool showSettings: false
+    property string revealedProposalId: ""
 
-    signal localSearchRequested
-    signal closeRequested
     signal approveRequested(string proposalId)
     signal dismissRequested(string proposalId)
     signal revealRequested(string assetId)
 
-    color: Theme.panelRaised
-
     onVisibleChanged: {
         if (visible && controller.allowed && controller.models.length === 0 && !controller.busy)
             controller.discover();
-    }
-
-    function position(millis: double): string {
-        const seconds = Math.floor(millis / 1000);
-        return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
-    }
-
-    function send(): void {
-        if (controller.send(prompt.text))
-            prompt.clear();
+        revealProposal();
     }
 
     function replyMarkup(text: string): string {
@@ -62,56 +50,23 @@ Rectangle {
         }
     }
 
-    Rectangle {
-        anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
-        width: 1
-        color: Theme.border
+    readonly property var pendingProposal: controller.library.proposal ?? null
+    onPendingProposalChanged: revealProposal()
+
+    function revealProposal(): void {
+        const id = pendingProposal?.id ?? "";
+        if (!visible || !id || id === revealedProposalId)
+            return;
+        revealedProposalId = id;
+        Qt.callLater(() => {
+            if (visible && pendingProposal?.id === id)
+                feed.contentItem.contentY = Math.max(0, proposalCard.y + proposalCard.height - feed.availableHeight);
+        });
     }
 
     ColumnLayout {
         anchors.fill: parent
         spacing: 0
-
-        RowLayout {
-            Layout.fillWidth: true
-            Layout.margins: 12
-            spacing: 6
-            Text {
-                Layout.fillWidth: true
-                text: "Codex"
-                color: Theme.textPrimary
-                font.pixelSize: Theme.fontBody
-                font.weight: Font.DemiBold
-            }
-            EchoButton {
-                text: qsTr("Local search")
-                ghost: true
-                implicitHeight: Theme.compactControlHeight
-                onClicked: panel.localSearchRequested()
-            }
-            EchoIconButton {
-                source: "qrc:/EchoDesktop/icons/plus.svg"
-                toolTipText: qsTr("New Codex conversation")
-                accessibleName: toolTipText
-                buttonSize: 27
-                enabled: panel.controller.allowed && !panel.controller.busy
-                onClicked: panel.controller.newConversation()
-            }
-            EchoIconButton {
-                source: "qrc:/EchoDesktop/icons/tune.svg"
-                toolTipText: qsTr("Codex settings")
-                accessibleName: toolTipText
-                buttonSize: 27
-                onClicked: panel.showSettings = !panel.showSettings
-            }
-            EchoIconButton {
-                source: "qrc:/EchoDesktop/icons/circle-x.svg"
-                toolTipText: qsTr("Close assistant")
-                accessibleName: toolTipText
-                buttonSize: 27
-                onClicked: panel.closeRequested()
-            }
-        }
 
         ColumnLayout {
             visible: panel.showSettings
@@ -158,7 +113,7 @@ Rectangle {
 
                 Text {
                     Layout.fillWidth: true
-                    visible: !panel.controller.allowed
+                    visible: !panel.controller.allowed && (!panel.controller.externalConnected || panel.showSettings)
                     text: qsTr("Use the Codex account signed in on this device. Codex receives the instructions you send and anonymous tool receipts. Recordings, transcripts, names, and file paths stay in Echo.")
                     wrapMode: Text.WordWrap
                     color: Theme.textSecondary
@@ -166,7 +121,7 @@ Rectangle {
                 }
                 EchoButton {
                     objectName: "enableLibraryCodex"
-                    visible: !panel.controller.allowed
+                    visible: !panel.controller.allowed && (!panel.controller.externalConnected || panel.showSettings)
                     text: qsTr("Enable Codex chat")
                     onClicked: panel.controller.setAllowed(true)
                 }
@@ -204,32 +159,20 @@ Rectangle {
 
                 Repeater {
                     model: panel.controller.activity.filter(item => item.status !== "running")
-                    delegate: Text {
+                    delegate: LibraryAssistantStep {
                         required property var modelData
                         Layout.fillWidth: true
-                        text: panel.toolTitle(modelData.tool)
-                        wrapMode: Text.WordWrap
-                        color: Theme.textSecondary
-                        font.pixelSize: Theme.fontMeta
+                        label: panel.toolTitle(modelData.tool)
                     }
                 }
 
-                RowLayout {
+                LibraryAssistantStep {
                     Layout.fillWidth: true
                     visible: panel.controller.busy || panel.controller.library.searching === true
-                    BusyIndicator {
-                        Layout.preferredWidth: 17
-                        Layout.preferredHeight: 17
-                        running: parent.visible
-                    }
-                    Text {
-                        Layout.fillWidth: true
-                        text: panel.controller.status === "connecting" ? qsTr("Connecting to Codex…")
-                              : panel.controller.library.searching ? qsTr("Checking the library on this device…")
-                                                                   : qsTr("Codex is working…")
-                        color: Theme.textSecondary
-                        font.pixelSize: Theme.fontBody
-                    }
+                    busy: visible
+                    label: panel.controller.status === "connecting" ? qsTr("Connecting to Codex…")
+                           : panel.controller.library.searching ? qsTr("Checking the library on this device…")
+                                                                : qsTr("Codex is working…")
                 }
                 Text {
                     Layout.fillWidth: true
@@ -257,41 +200,9 @@ Rectangle {
                     color: Theme.textSecondary
                     font.pixelSize: Theme.fontBody
                 }
-                Repeater {
-                    model: panel.controller.library.matches ?? []
-                    delegate: ColumnLayout {
-                        required property var modelData
-                        Layout.fillWidth: true
-                        spacing: 4
-                        EchoButton {
-                            Layout.fillWidth: true
-                            implicitHeight: Theme.compactControlHeight
-                            text: panel.recordingName(modelData.assetId)
-                            ghost: true
-                            onClicked: panel.revealRequested(modelData.assetId)
-                        }
-                        SoundSearchPassages {
-                            Layout.fillWidth: true
-                            visible: modelData.originalPath.length > 0
-                            passages: visible ? [modelData] : []
-                            transport: panel.transport
-                            formatPosition: millis => panel.position(millis)
-                        }
-                        Text {
-                            Layout.fillWidth: true
-                            visible: !modelData.originalPath.length && modelData.text.length > 0
-                            text: modelData.text
-                            textFormat: Text.PlainText
-                            wrapMode: Text.Wrap
-                            color: Theme.textSecondary
-                            font.pixelSize: Theme.fontBody
-                        }
-                    }
-                }
-
                 Rectangle {
                     id: proposalCard
-                    readonly property var proposal: panel.controller.library.proposal ?? null
+                    readonly property var proposal: panel.pendingProposal
                     Layout.fillWidth: true
                     visible: proposal !== null
                     radius: 10
@@ -354,14 +265,40 @@ Rectangle {
                 }
                 Text {
                     Layout.fillWidth: true
-                    visible: panel.controller.library.reviewStatus === "failed" || panel.controller.library.reviewStatus === "scope_changed"
-                    text: panel.controller.library.reviewStatus === "scope_changed"
-                          ? qsTr("The library scope changed. Ask Codex to prepare the action again.")
-                          : qsTr("Echo could not apply this proposal.")
+                    visible: text.length > 0
+                    text: {
+                        switch (panel.controller.library.reviewStatus) {
+                        case "scope_changed": return qsTr("The library scope changed. Ask Codex to prepare the action again.")
+                        case "failed": return qsTr("Echo could not apply this proposal.")
+                        case "applied": return qsTr("Proposal applied in Echo.")
+                        case "dismissed": return qsTr("Proposal dismissed.")
+                        default: return ""
+                        }
+                    }
                     wrapMode: Text.WordWrap
                     color: Theme.textSecondary
                     font.pixelSize: Theme.fontBody
                 }
+                Text {
+                    Layout.fillWidth: true
+                    visible: (panel.controller.library.matches?.length ?? 0) > 0
+                    text: qsTr("Recent library evidence")
+                    color: Theme.textPrimary
+                    font.pixelSize: Theme.fontBody
+                    font.weight: Font.DemiBold
+                }
+                Repeater {
+                    model: panel.controller.library.matches ?? []
+                    delegate: LibraryAssistantEvidence {
+                        required property var modelData
+                        Layout.fillWidth: true
+                        recordingTitle: panel.recordingName(modelData.assetId)
+                        passage: modelData
+                        transport: panel.transport
+                        onRecordingRequested: panel.revealRequested(modelData.assetId)
+                    }
+                }
+
             }
         }
 
@@ -391,59 +328,19 @@ Rectangle {
                 }
             }
 
-            Rectangle {
+            LibraryAssistantComposer {
                 Layout.fillWidth: true
                 visible: panel.controller.allowed
-                radius: 10
-                color: Theme.window
-                border.color: prompt.activeFocus ? Theme.accent : Theme.border
-                implicitHeight: input.implicitHeight + 14
-                ColumnLayout {
-                    id: input
-                    width: parent.width - 14
-                    x: 7
-                    y: 7
-                    spacing: 4
-
-                    TextArea {
-                        id: prompt
-                        objectName: "libraryCodexPrompt"
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 53
-                        padding: 4
-                        wrapMode: TextEdit.Wrap
-                        textFormat: TextEdit.PlainText
-                        placeholderText: qsTr("Ask Codex to search or organize this library…")
-                        Accessible.name: placeholderText
-                        color: Theme.textPrimary
-                        placeholderTextColor: Theme.textMuted
-                        font.pixelSize: Theme.fontBody
-                        background: Item {}
-                        Keys.onReturnPressed: event => {
-                            if (!inputMethodComposing && !(event.modifiers & Qt.ShiftModifier)) {
-                                event.accepted = true;
-                                panel.send();
-                            }
-                        }
-                    }
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        Item { Layout.fillWidth: true }
-                        EchoButton {
-                            visible: panel.controller.busy
-                            text: qsTr("Stop Codex")
-                            ghost: true
-                            onClicked: panel.controller.stop()
-                        }
-                        EchoButton {
-                            objectName: "sendLibraryCodexPrompt"
-                            text: qsTr("Send to Codex")
-                            enabled: !panel.controller.busy && panel.controller.models.length > 0 && prompt.text.trim().length > 0
-                            onClicked: panel.send()
-                        }
-                    }
-                }
+                placeholder: qsTr("Ask Codex to search or organize this library…")
+                submitLabel: qsTr("Send to Codex")
+                privacyLabel: qsTr("Sent to Codex")
+                stopLabel: qsTr("Stop Codex")
+                inputName: "libraryCodexPrompt"
+                submitName: "sendLibraryCodexPrompt"
+                canSubmit: !panel.controller.busy && panel.controller.models.length > 0
+                busy: panel.controller.busy
+                submitText: input => panel.controller.send(input)
+                onStopRequested: panel.controller.stop()
             }
 
             Text {

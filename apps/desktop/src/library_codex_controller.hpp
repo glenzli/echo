@@ -6,6 +6,7 @@
 #include <QTimer>
 #include <QVariant>
 
+#include <limits>
 #include <memory>
 
 class LibraryCodexController final : public QObject {
@@ -22,7 +23,7 @@ class LibraryCodexController final : public QObject {
     Q_PROPERTY(QVariantList models READ models NOTIFY changed)
     Q_PROPERTY(QVariantList messages READ messages NOTIFY changed)
     Q_PROPERTY(QVariantList activity READ activity NOTIFY changed)
-    Q_PROPERTY(QVariantMap library READ library NOTIFY changed)
+    Q_PROPERTY(QVariantMap library READ library NOTIFY libraryChanged)
 
   public:
     explicit LibraryCodexController(QString catalog, QString endpoint, QObject* parent = nullptr);
@@ -80,12 +81,14 @@ class LibraryCodexController final : public QObject {
     Q_INVOKABLE void newConversation();
     Q_INVOKABLE void setExternalConnected(bool connected);
     Q_INVOKABLE void setScope(const QStringList& ids, int revision, const QString& selected);
+    Q_INVOKABLE void setSelected(const QString& selected);
     Q_INVOKABLE QVariantMap takeProposal(const QString& id, bool approved);
     Q_INVOKABLE void reportProposal(const QString& id, bool applied);
 
   signals:
     void changed();
     void accessChanged();
+    void libraryChanged();
 
   private:
     struct Host;
@@ -118,6 +121,6 @@ class LibraryCodexController final : public QObject {
     QVariantList messages_;
     QVariantList activity_;
     QVariantMap library_;
-    QByteArray last_view_;
+    quint64 last_view_version_ = std::numeric_limits<quint64>::max();
     QByteArray last_progress_;
 };

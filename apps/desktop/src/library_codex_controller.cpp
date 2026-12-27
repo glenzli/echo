@@ -138,12 +138,22 @@ void LibraryCodexController::setScope(
     int revision,
     const QString& selected
 ) {
-    if (ids_ == ids && revision_ == revision && selected_ == selected)
+    if (ids_ == ids && revision_ == revision) {
+        setSelected(selected);
         return;
+    }
     ids_ = ids;
     revision_ = revision;
     selected_ = selected;
     refreshScope();
+}
+
+void LibraryCodexController::setSelected(const QString& selected) {
+    if (selected_ == selected)
+        return;
+    selected_ = selected;
+    if (allowed_ || external_connected_)
+        host_->bridge->codex_selection(selected_.toStdString());
 }
 
 void LibraryCodexController::refreshScope() {
@@ -152,6 +162,10 @@ void LibraryCodexController::refreshScope() {
         ids.reserve(static_cast<std::size_t>(ids_.size()));
         for (const auto& id : ids_)
             ids.emplace_back(id.toStdString());
+    } else {
+        ids_.clear();
+        selected_.clear();
+        revision_ = -1;
     }
     host_->bridge->codex_scope(
         {ids.data(), ids.size()},
@@ -307,19 +321,18 @@ void LibraryCodexController::appendMessage(const QString& role, const QString& t
 }
 
 void LibraryCodexController::poll() {
-    const auto view = bytes(host_->bridge->codex_view());
-    const auto progress = bytes(host_->bridge->codex_progress());
-    const bool toolProgress =
-        busy_ && status_ == QStringLiteral("running") && last_progress_ != progress;
-    if (view == last_view_ && !toolProgress)
-        return;
-    if (view != last_view_) {
-        last_view_ = view;
+    const auto view = bytes(host_->bridge->codex_view_since(last_view_version_));
+    if (!view.isEmpty()) {
         library_ = QJsonDocument::fromJson(view).toVariant().toMap();
+        last_view_version_ = library_.value(QStringLiteral("version")).toULongLong();
+        emit libraryChanged();
     }
-    if (toolProgress) {
-        last_progress_ = progress;
-        activity_ = QJsonDocument::fromJson(progress).toVariant().toList();
-    }
+    if (!busy_ || status_ != QStringLiteral("running"))
+        return;
+    const auto progress = bytes(host_->bridge->codex_progress());
+    if (last_progress_ == progress)
+        return;
+    last_progress_ = progress;
+    activity_ = QJsonDocument::fromJson(progress).toVariant().toList();
     emit changed();
 }

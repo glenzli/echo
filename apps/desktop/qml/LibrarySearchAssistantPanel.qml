@@ -4,96 +4,40 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import EchoDesktop
 
-Rectangle {
+Item {
     id: panel
     objectName: "librarySearchAssistantPanel"
 
     required property bool assistantEnabled
     required property string query
     required property string status
-    required property string collection
     required property var activity
     required property var hits
     required property var transport
     required property var recordingName
+    property bool showSettings: false
     property bool cloudAvailable: false
     property bool cloudEnabled: false
     readonly property bool busy: status === "pending" || status === "running"
 
     signal enableRequested
     signal disableRequested
-    signal closeRequested
     signal retryRequested
     signal stopRequested
     signal hintRequested(string hint)
     signal recordingRequested(string id)
     signal cloudRequested
-    signal codexRequested
-
-    color: Theme.panelRaised
-
-    function formatPosition(millis: double): string {
-        const seconds = Math.floor(millis / 1000);
-        const minutes = Math.floor(seconds / 60);
-        const clock = (minutes % 60) + ":" + String(seconds % 60).padStart(2, "0");
-        return minutes < 60 ? clock : Math.floor(minutes / 60) + ":" + clock.padStart(5, "0");
-    }
-
-    function send(): void {
-        const hint = composer.text.trim();
-        if (assistantEnabled && hint.length > 0) {
-            hintRequested(hint);
-            composer.clear();
-        }
-    }
-
-    Rectangle {
-        anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
-        width: 1
-        color: Theme.border
-    }
 
     ColumnLayout {
         anchors.fill: parent
         spacing: 0
 
-        RowLayout {
-            Layout.fillWidth: true
+        EchoButton {
             Layout.margins: 12
-            spacing: 8
-            EchoIcon {
-                source: "qrc:/EchoDesktop/icons/sparkles.svg"
-                size: 15
-                color: Theme.textSecondary
-            }
-            Text {
-                Layout.fillWidth: true
-                text: qsTr("Search assistant")
-                color: Theme.textPrimary
-                font.pixelSize: Theme.fontBody
-                font.weight: Font.DemiBold
-            }
-            EchoButton {
-                text: "Codex"
-                ghost: true
-                implicitHeight: Theme.compactControlHeight
-                onClicked: panel.codexRequested()
-            }
-            EchoIconButton {
-                visible: panel.assistantEnabled
-                source: "qrc:/EchoDesktop/icons/clear-selection.svg"
-                toolTipText: qsTr("Turn off search assistance")
-                accessibleName: toolTipText
-                buttonSize: 27
-                onClicked: panel.disableRequested()
-            }
-            EchoIconButton {
-                source: "qrc:/EchoDesktop/icons/circle-x.svg"
-                toolTipText: qsTr("Close assistant")
-                accessibleName: toolTipText
-                buttonSize: 27
-                onClicked: panel.closeRequested()
-            }
+            visible: panel.showSettings && panel.assistantEnabled
+            text: qsTr("Turn off search assistance")
+            ghost: true
+            onClicked: panel.disableRequested()
         }
 
         ScrollView {
@@ -175,41 +119,21 @@ Rectangle {
 
                 Repeater {
                     model: panel.assistantEnabled ? panel.activity : []
-                    delegate: RowLayout {
+                    delegate: LibraryAssistantStep {
                         required property var modelData
                         Layout.fillWidth: true
-                        spacing: 6
-                        EchoIcon {
-                            Layout.alignment: Qt.AlignTop
-                            source: "qrc:/EchoDesktop/icons/history.svg"
-                            size: 12
-                            color: Theme.textMuted
-                        }
-                        Text {
-                            Layout.fillWidth: true
-                            text: modelData.terms.length > 0
-                                  ? qsTr("Searched %1 · Checked %2 passages").arg(modelData.terms.join(" · ")).arg(modelData.checked)
-                                  : modelData.checked > 0 ? qsTr("Checked %1 passages").arg(modelData.checked)
-                                                        : qsTr("Planned the search from your query")
-                            textFormat: Text.PlainText
-                            wrapMode: Text.Wrap
-                            color: Theme.textSecondary
-                            font.pixelSize: Theme.fontMeta
-                        }
+                        label: modelData.terms.length > 0
+                               ? qsTr("Searched %1 · Checked %2 passages").arg(modelData.terms.join(" · ")).arg(modelData.checked)
+                               : modelData.checked > 0 ? qsTr("Checked %1 passages").arg(modelData.checked)
+                                                       : qsTr("Planned the search from your query")
                     }
                 }
 
-                RowLayout {
-                    visible: panel.busy
+                LibraryAssistantStep {
                     Layout.fillWidth: true
-                    BusyIndicator { Layout.preferredWidth: 18; Layout.preferredHeight: 18; running: parent.visible }
-                    Text {
-                        Layout.fillWidth: true
-                        text: qsTr("Checking search evidence on this device…")
-                        wrapMode: Text.WordWrap
-                        color: Theme.textSecondary
-                        font.pixelSize: Theme.fontBody
-                    }
+                    visible: panel.busy
+                    busy: panel.busy
+                    label: qsTr("Checking search evidence on this device…")
                 }
 
                 Text {
@@ -233,23 +157,13 @@ Rectangle {
 
                 Repeater {
                     model: panel.assistantEnabled ? panel.hits : []
-                    delegate: ColumnLayout {
+                    delegate: LibraryAssistantEvidence {
                         required property var modelData
                         Layout.fillWidth: true
-                        spacing: 5
-                        EchoButton {
-                            Layout.fillWidth: true
-                            text: panel.recordingName(modelData.id)
-                            ghost: true
-                            implicitHeight: Theme.compactControlHeight
-                            onClicked: panel.recordingRequested(modelData.id)
-                        }
-                        SoundSearchPassages {
-                            Layout.fillWidth: true
-                            passages: [modelData]
-                            transport: panel.transport
-                            formatPosition: millis => panel.formatPosition(millis)
-                        }
+                        recordingTitle: panel.recordingName(modelData.id)
+                        passage: modelData
+                        transport: panel.transport
+                        onRecordingRequested: panel.recordingRequested(modelData.id)
                     }
                 }
 
@@ -265,76 +179,24 @@ Rectangle {
         ColumnLayout {
             Layout.fillWidth: true
             Layout.margins: 12
+            visible: panel.assistantEnabled || panel.cloudAvailable
             spacing: 8
 
-            Rectangle {
-                visible: panel.assistantEnabled
+            LibraryAssistantComposer {
                 Layout.fillWidth: true
-                implicitHeight: entry.implicitHeight + 14
-                radius: 10
-                color: Theme.window
-                border.color: composer.activeFocus ? Theme.accent : Theme.border
-                ColumnLayout {
-                    id: entry
-                    width: parent.width - 14
-                    x: 7
-                    y: 7
-                    spacing: 5
-                    Text {
-                        Layout.fillWidth: true
-                        text: panel.collection
-                        elide: Text.ElideRight
-                        textFormat: Text.PlainText
-                        color: Theme.textMuted
-                        font.pixelSize: Theme.fontMeta
-                    }
-                    TextArea {
-                        id: composer
-                        objectName: "assistantSearchHint"
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 54
-                        padding: 3
-                        wrapMode: TextEdit.Wrap
-                        placeholderText: qsTr("Add a clue to the search…")
-                        Accessible.name: placeholderText
-                        textFormat: TextEdit.PlainText
-                        color: Theme.textPrimary
-                        placeholderTextColor: Theme.textMuted
-                        font.pixelSize: Theme.fontBody
-                        background: Item {}
-                        Keys.onReturnPressed: event => {
-                            if (!inputMethodComposing && !(event.modifiers & Qt.ShiftModifier)) {
-                                event.accepted = true;
-                                panel.send();
-                            }
-                        }
-                    }
-                    RowLayout {
-                        Layout.fillWidth: true
-                        Text {
-                            Layout.fillWidth: true
-                            text: qsTr("On this device")
-                            color: Theme.textMuted
-                            font.pixelSize: Theme.fontMeta
-                        }
-                        EchoIconButton {
-                            visible: panel.busy
-                            source: "qrc:/EchoDesktop/icons/stop.svg"
-                            toolTipText: qsTr("Stop search review")
-                            accessibleName: toolTipText
-                            buttonSize: 28
-                            onClicked: panel.stopRequested()
-                        }
-                        EchoButton {
-                            objectName: "assistantSendHint"
-                            text: qsTr("Search")
-                            implicitHeight: Theme.compactControlHeight
-                            enabled: composer.text.trim().length > 0
-                            onClicked: panel.send()
-                        }
-                    }
-                }
+                visible: panel.assistantEnabled
+                placeholder: qsTr("Add a clue to the search…")
+                submitLabel: qsTr("Search")
+                privacyLabel: qsTr("On this device")
+                stopLabel: qsTr("Stop search review")
+                inputName: "assistantSearchHint"
+                submitName: "assistantSendHint"
+                canSubmit: panel.assistantEnabled
+                busy: panel.busy
+                submitText: hint => { panel.hintRequested(hint); return true; }
+                onStopRequested: panel.stopRequested()
             }
+
             EchoButton {
                 visible: panel.cloudAvailable
                 Layout.fillWidth: true

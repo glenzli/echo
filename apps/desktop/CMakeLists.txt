@@ -242,6 +242,10 @@ qt_add_qml_module(
         qml/LibraryCloudSearchDialog.qml
         qml/LibrarySearchAssistantPanel.qml
         qml/LibraryCodexPanel.qml
+        qml/LibraryAssistantSidebar.qml
+        qml/LibraryAssistantComposer.qml
+        qml/LibraryAssistantEvidence.qml
+        qml/LibraryAssistantStep.qml
         qml/BasicAdjustmentPanel.qml
         qml/ChannelRepairPanel.qml
         qml/CreativeVfxPanel.qml

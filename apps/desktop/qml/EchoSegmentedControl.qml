@@ -11,6 +11,7 @@ Rectangle {
 
     property var model: []
     property int currentIndex: 0
+    property bool keyboardFocusable: false
     signal activated(int index)
 
     implicitWidth: Math.max(180, choices.implicitWidth + 6)
@@ -37,18 +38,20 @@ Rectangle {
 
                 objectName: "segmentedChoice-" + index
                 Accessible.name: String(choice.modelData)
+                Accessible.checkable: true
+                Accessible.checked: choice.index === control.currentIndex
 
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 padding: 0
-                focusPolicy: Qt.NoFocus
+                focusPolicy: control.keyboardFocusable ? Qt.StrongFocus : Qt.NoFocus
                 onClicked: control.activated(choice.index)
 
                 background: Rectangle {
                     radius: Theme.compactControlRadius - 1
                     color: choice.index === control.currentIndex ? Theme.panelRaised : choice.hovered ? Theme.buttonGhostHover : Theme.transparent
-                    border.width: choice.index === control.currentIndex ? 1 : 0
-                    border.color: Theme.borderStrong
+                    border.width: choice.visualFocus || choice.index === control.currentIndex ? 1 : 0
+                    border.color: choice.visualFocus ? Theme.focusRing : Theme.borderStrong
                 }
 
                 contentItem: Text {

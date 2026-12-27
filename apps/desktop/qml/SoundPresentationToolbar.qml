@@ -20,6 +20,7 @@ ToolBar {
     required property bool semanticSearching
     required property bool revisitMode
     property bool assistantOpen: false
+    property bool assistantReviewPending: false
 
     signal searchRequested(string text)
     signal assistantRequested
@@ -101,11 +102,19 @@ ToolBar {
             selected: toolbar.assistantOpen
             objectName: "toggleLibrarySearchAssistant"
             source: "qrc:/EchoDesktop/icons/sparkles.svg"
-            toolTipText: qsTr("Search assistant")
+            toolTipText: toolbar.assistantReviewPending ? qsTr("Assistant proposal awaiting review") : qsTr("Search assistant")
             accessibleName: toolTipText
             buttonSize: 30
             iconSize: 15
             onClicked: toolbar.assistantRequested()
+            Rectangle {
+                visible: toolbar.assistantReviewPending
+                anchors { right: parent.right; top: parent.top; margins: 3 }
+                width: 6
+                height: 6
+                radius: 3
+                color: Theme.accent
+            }
         }
 
         BusyIndicator {

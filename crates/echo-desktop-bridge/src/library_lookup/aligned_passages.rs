@@ -124,9 +124,23 @@ pub(super) fn search(
             break;
         }
     }
+    if accepted.is_empty() {
+        return Vec::new();
+    }
+    let source_ranges = source_item_ranges(transcript_text, items);
     accepted
         .into_iter()
         .map(|window| {
+            if let Some(text) = source_ranges.as_ref().and_then(|ranges| {
+                source_excerpt(
+                    transcript_text,
+                    &ranges[window.start_index..=window.last_index],
+                    query,
+                    window.score,
+                )
+            }) {
+                return (window.start, excerpt(text));
+            }
             let mut text = String::new();
             for item in &items[window.start_index..=window.last_index] {
                 append_word(&mut text, &item.text);
@@ -134,6 +148,53 @@ pub(super) fn search(
             (window.start, excerpt(&text))
         })
         .collect()
+}
+
+type SourceRange = Option<(usize, usize)>;
+
+// Match alignment items to the original transcript by position. Repeated words
+// must recover punctuation from their own occurrence rather than the first hit.
+fn source_item_ranges(transcript: &str, items: &[AlignmentItem]) -> Option<Vec<SourceRange>> {
+    let mut chars = transcript
+        .char_indices()
+        .filter(|&(_, c)| c.is_alphanumeric())
+        .flat_map(|(start, c)| {
+            c.to_lowercase()
+                .map(move |unit| (start, start + c.len_utf8(), unit))
+        });
+    let mut ranges = Vec::with_capacity(items.len());
+    for item in items {
+        let mut range: SourceRange = None;
+        for unit in strip_punctuation(&item.text) {
+            let (start, end, original) = chars.next()?;
+            if unit != original {
+                return None;
+            }
+            range = Some((range.map_or(start, |(first, _)| first), end));
+        }
+        ranges.push(range);
+    }
+    chars.next().is_none().then_some(ranges)
+}
+
+fn source_excerpt<'a>(
+    transcript: &'a str,
+    ranges: &[SourceRange],
+    query: &SearchQuery,
+    score: usize,
+) -> Option<&'a str> {
+    let (start, _) = ranges.iter().flatten().next()?;
+    let (_, end) = ranges.iter().rev().flatten().next()?;
+    let punctuation = |c: char| matches!(c, '.' | '!' | '?' | '。' | '！' | '？' | '”' | '’' | '"');
+    let suffix = transcript[*end..].trim_start_matches(punctuation);
+    let through = transcript.len() - suffix.len();
+    let text = &transcript[*start..through];
+    Some(
+        text.match_indices(['.', '!', '?', '。', '！', '？'])
+            .map(|(index, mark)| &text[..index + mark.len()])
+            .find(|sentence| query.passage_score(sentence) >= score)
+            .unwrap_or(text),
+    )
 }
 
 fn strip_punctuation(text: &str) -> impl Iterator<Item = char> + '_ {

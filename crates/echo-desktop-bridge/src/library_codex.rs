@@ -131,6 +131,10 @@ impl LibraryCodex {
         );
     }
 
+    pub fn codex_selection(&self, selected: &str) {
+        self.tools.select(selected);
+    }
+
     #[must_use]
     pub fn codex_ticket(&self) -> u64 {
         self.epoch.load(Ordering::Acquire)
@@ -235,7 +239,13 @@ impl LibraryCodex {
 
     #[must_use]
     pub fn codex_view(&self) -> String {
-        self.tools.projection()
+        self.tools.projection(None)
+    }
+
+    /// Returns the projection only when its revision differs from the caller's copy.
+    #[must_use]
+    pub fn codex_view_since(&self, last_version: u64) -> String {
+        self.tools.projection(Some(last_version))
     }
 
     #[must_use]

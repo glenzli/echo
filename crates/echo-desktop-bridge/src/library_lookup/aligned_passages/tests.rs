@@ -25,7 +25,7 @@ fn word_alignment_finds_a_phrase_inside_one_broad_utterance() {
     );
     assert_eq!(
         hits,
-        [(1_502_000, "Atlas contract renewal approved".to_owned())]
+        [(1_502_000, "Atlas contract renewal approved.".to_owned())]
     );
     assert!(
         search(
@@ -49,7 +49,23 @@ fn chinese_aligner_characters_are_joined_for_contiguous_search() {
         &SearchQuery::new("续约"),
         None,
     );
-    assert_eq!(hits, [(1_503_500, "续签".to_owned())]);
+    assert_eq!(hits, [(1_503_500, "续签。".to_owned())]);
+}
+
+#[test]
+fn excerpt_keeps_original_punctuation_and_ends_where_term_coverage_is_complete() {
+    let words = items(&[
+        "先", "确", "认", "经", "费", "合", "同", "照", "旧", "下", "一", "题", "稍", "后", "讨",
+        "论",
+    ]);
+    let hits = search(
+        "先确认经费，合同照旧。下一题稍后讨论。",
+        "先确认经费合同照旧下一题稍后讨论",
+        &words,
+        &SearchQuery::new("经费"),
+        None,
+    );
+    assert_eq!(hits, [(1_501_500, "经费，合同照旧。".to_owned())]);
 }
 
 #[test]

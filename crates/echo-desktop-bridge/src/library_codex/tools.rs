@@ -18,6 +18,7 @@ use crate::library_lookup::{
 pub(super) const INSTRUCTIONS: &str = "You work with the active Echo audio library window. Use echo_library_context and echo_search_library to find recordings, and try alternative distinctive words when needed. Echo shows the original quotes and audition controls locally. You receive opaque handles and status only. Never infer the content of a recording or invent quotes or timestamps. You can prepare a listening sequence or a new collection from handles. Echo presents a local review before it opens or saves anything. Refer the user to the results and review in Echo. Use only the Echo tools and give a brief plain-text reply in the user's language.";
 
 const MAX_RESULTS: usize = 6;
+const MAX_VISIBLE_RESULTS: usize = 12;
 const MAX_REMEMBERED: usize = 32;
 const MAX_PROPOSAL: usize = 12;
 
@@ -88,6 +89,16 @@ struct Hit {
     text: String,
     start_millis: u64,
     original_path: String,
+    query: String,
+}
+
+impl Hit {
+    fn same_passage(&self, other: &Self) -> bool {
+        self.asset_id == other.asset_id
+            && self.start_millis == other.start_millis
+            && self.original_path == other.original_path
+            && self.text == other.text
+    }
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -123,6 +134,63 @@ struct State {
     projection: Projection,
 }
 
+impl State {
+    fn select(&mut self, selected: &str) {
+        if self
+            .selected
+            .as_ref()
+            .is_some_and(|item| item.asset_id == selected)
+        {
+            return;
+        }
+        self.selected = self
+            .context
+            .ids
+            .binary_search_by(|id| id.as_str().cmp(selected))
+            .is_ok()
+            .then(|| Hit {
+                handle: new_handle(),
+                asset_id: selected.to_owned(),
+                ..Hit::default()
+            });
+    }
+
+    fn remember(&mut self, query: &str, hits: &mut [Hit]) {
+        if hits.is_empty() {
+            return;
+        }
+        for hit in &mut *hits {
+            if let Some(earlier) = self
+                .known
+                .values()
+                .find(|previous| previous.same_passage(hit))
+            {
+                hit.handle.clone_from(&earlier.handle);
+                self.order.retain(|handle| handle != &hit.handle);
+            }
+            hit.query = query.to_owned();
+            self.order.push_back(hit.handle.clone());
+            self.known.insert(hit.handle.clone(), hit.clone());
+        }
+        while self.order.len() > MAX_REMEMBERED {
+            if let Some(id) = self.order.pop_front() {
+                self.known.remove(&id);
+            }
+        }
+        let earlier = std::mem::take(&mut self.projection.matches);
+        self.projection.matches = hits
+            .iter()
+            .cloned()
+            .chain(
+                earlier
+                    .into_iter()
+                    .filter(|old| !hits.iter().any(|hit| hit.handle == old.handle)),
+            )
+            .take(MAX_VISIBLE_RESULTS)
+            .collect();
+    }
+}
+
 #[derive(Debug)]
 pub(super) struct LibraryTools {
     catalog: String,
@@ -153,27 +221,22 @@ impl LibraryTools {
             }
             state.projection.version += 1;
         }
-        if !state
-            .selected
-            .as_ref()
-            .is_some_and(|item| item.asset_id == selected)
-        {
-            state.selected = state
-                .context
-                .ids
-                .iter()
-                .any(|id| id == selected)
-                .then(|| Hit {
-                    handle: new_handle(),
-                    asset_id: selected.to_owned(),
-                    ..Hit::default()
-                });
-        }
+        state.select(selected);
     }
 
-    pub(super) fn projection(&self) -> String {
-        serde_json::to_string(&self.state.lock().expect("Echo Codex state").projection)
-            .expect("serializable Echo view")
+    pub(super) fn select(&self, selected: &str) {
+        self.state
+            .lock()
+            .expect("Echo Codex state")
+            .select(selected);
+    }
+
+    pub(super) fn projection(&self, after: Option<u64>) -> String {
+        let state = self.state.lock().expect("Echo Codex state");
+        if after == Some(state.projection.version) {
+            return String::new();
+        }
+        serde_json::to_string(&state.projection).expect("serializable Echo view")
     }
 
     pub(super) fn call(
@@ -247,22 +310,14 @@ impl LibraryTools {
         if state.generation != generation || cancelled.load(Ordering::Acquire) {
             return Err("scope_changed_or_stopped");
         }
-        let (hits, review_unavailable) = match result {
+        let (mut hits, review_unavailable) = match result {
             Ok(found) => found,
             Err(problem) => {
                 state.projection.status = "unavailable";
                 return Err(problem);
             }
         };
-        for hit in &hits {
-            state.order.push_back(hit.handle.clone());
-            state.known.insert(hit.handle.clone(), hit.clone());
-        }
-        while state.order.len() > MAX_REMEMBERED {
-            if let Some(id) = state.order.pop_front() {
-                state.known.remove(&id);
-            }
-        }
+        state.remember(query, &mut hits);
         let status = if !hits.is_empty() {
             "found"
         } else if review_unavailable {
@@ -274,7 +329,6 @@ impl LibraryTools {
             "handle":hit.handle, "has_audition":!hit.original_path.is_empty()
         })).collect::<Vec<_>>()});
         state.projection.status = status;
-        state.projection.matches = hits;
         Ok(receipt)
     }
 
@@ -304,6 +358,7 @@ impl LibraryTools {
                     text: hit.text,
                     start_millis: hit.start_millis,
                     original_path: hit.original_path,
+                    query: String::new(),
                 });
             }
         }
@@ -329,6 +384,7 @@ impl LibraryTools {
                     .map_or(hit.snippet, |found| found.text.clone()),
                 start_millis: passage.as_ref().map_or(0, |found| found.start_millis),
                 original_path: passage.map_or_else(String::new, |found| found.original_path),
+                query: String::new(),
             });
         }
         Ok((hits, review_unavailable))

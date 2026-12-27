@@ -30,9 +30,8 @@ Item {
     property var tapeExcludedAssets: []
     property int searchRevision: 0
     property var searchEvidence: ({})
+    property var searchMetadata: Object.create(null)
     property bool assistantOpen: false
-    property string assistantProvider: "local"
-    property var codexScopeIds: []
     property var processingRecipes: []
     property int processingRecipeModelRevision: 0
     property var processingHistory: []
@@ -110,17 +109,24 @@ Item {
     onIncludeGeneratedSourcesChanged: refreshAssets()
     onSelectedAssetChanged: {
         refreshSearchPassages();
-        publishCodexScope();
+        if (libraryCodex.allowed || libraryCodex.externalConnected)
+            libraryCodex.setSelected(visible && selectedAsset ? selectedAsset.id : "");
+    }
+    onSearchTextChanged: {
+        if (!normalizedSearchText())
+            searchMetadata = Object.create(null);
     }
     onVisibleChanged: {
         if (visible)
             refilter();
-        else
+        else {
             libraryAssistant.consider("", [], [], searchRevision, false);
-        publishCodexScope();
+            publishCodexScope([]);
+        }
     }
 
     function refreshAssets(): void {
+        searchMetadata = Object.create(null);
         const selectedId = selectedAsset !== null ? selectedAsset.id : "";
         const inTape = viewMode === "tape";
         const scoped = backend.listAssets(inTape && tapeScope === "originals").filter(asset => inTape && tapeScope === "materials" ? asset.inMaterials : asset.inMemory);
@@ -460,6 +466,20 @@ Item {
         return text.toLocaleLowerCase().replace(/[\s_,.，。:：/\\–—-]+/g, " ").trim();
     }
 
+    function searchableMetadata(asset: var): var {
+        let entry = searchMetadata[asset.id];
+        if (entry === undefined) {
+            const name = fileName(asset.displayPath || asset.path);
+            const metadata = [name, asset.soundCaption, asset.summary, asset.eventType,
+                asset.mood, asset.language, asset.sourceTitle, asset.sourceLocation,
+                asset.keywords.join(" ")].join(" ");
+            entry = { name: metadataKey(name), words: metadataKey(metadata),
+                      literal: metadata.toLocaleLowerCase(), preview: (asset.textPreview || "").toLocaleLowerCase() };
+            searchMetadata[asset.id] = entry;
+        }
+        return entry;
+    }
+
     function projectResults(candidates: var): var {
         const query = normalizedSearchText();
         const evidence = currentSearchEvidence(query);
@@ -470,16 +490,12 @@ Item {
         const admitted = [];
         for (const asset of candidates) {
             if (query.length > 0) {
-                const name = fileName(asset.displayPath || asset.path);
-                const metadata = [name, asset.soundCaption, asset.summary,
-                    asset.eventType, asset.mood, asset.language, asset.sourceTitle, asset.sourceLocation,
-                    asset.keywords.join(" ")].join(" ");
-                const metadataWords = metadataKey(metadata);
-                const named = key.length > 0 && metadataKey(name).includes(key);
-                const literal = metadata.toLocaleLowerCase().includes(literalQuery)
-                    || (key.length > 0 && metadataWords.includes(key));
-                const reordered = terms.length > 1 && terms.every(term => term.length >= 2 && metadataWords.includes(term));
-                const preview = (asset.textPreview || "").toLocaleLowerCase().includes(literalQuery);
+                const metadata = searchableMetadata(asset);
+                const named = key.length > 0 && metadata.name.includes(key);
+                const literal = metadata.literal.includes(literalQuery)
+                    || (key.length > 0 && metadata.words.includes(key));
+                const reordered = terms.length > 1 && terms.every(term => term.length >= 2 && metadata.words.includes(term));
+                const preview = metadata.preview.includes(literalQuery);
                 const hit = evidence[asset.id];
                 if (!hit && !literal && !reordered && !preview)
                     continue;
@@ -519,6 +535,7 @@ Item {
 
     function refilter(): void {
         const candidates = collectionCandidates(allAssets);
+        publishCodexScope(candidates);
         const query = normalizedSearchText();
         const scope = viewMode === "tape" ? candidates.concat(collectionCandidates(tapeExcludedAssets)) : candidates;
         libraryLookup.lookup(query, query.length > 0 ? scope.map(asset => asset.id) : [], searchRevision);
@@ -540,16 +557,12 @@ Item {
         } else {
             selectAssetOnly(admitted.length > 0 ? admitted[0] : null);
         }
-        if (libraryCodex.allowed || libraryCodex.externalConnected) {
-            codexScopeIds = candidates.map(asset => asset.id);
-            publishCodexScope();
-        }
         refreshSearchPassages();
     }
 
-    function publishCodexScope(): void {
+    function publishCodexScope(candidates: var): void {
         if (libraryCodex.allowed || libraryCodex.externalConnected) {
-            libraryCodex.setScope(visible ? codexScopeIds : [], searchRevision,
+            libraryCodex.setScope(visible ? candidates.map(asset => asset.id) : [], searchRevision,
                                   visible && selectedAsset ? selectedAsset.id : "");
         }
     }
@@ -557,8 +570,15 @@ Item {
     Connections {
         target: libraryCodex
         function onAccessChanged(): void {
-            workspace.codexScopeIds = workspace.collectionCandidates(workspace.allAssets).map(asset => asset.id);
-            workspace.publishCodexScope();
+            workspace.publishCodexScope(workspace.collectionCandidates(workspace.allAssets));
+        }
+    }
+
+    Connections {
+        target: uiPrefs
+        function onLanguageModeChanged(): void {
+            workspace.searchMetadata = Object.create(null);
+            workspace.refilter();
         }
     }
 
@@ -579,6 +599,16 @@ Item {
             return [];
         const checked = searchEvidence[selectedAsset.id]?.passage;
         return checked ? [checked] : libraryLookup.passages;
+    }
+
+    function localAssistantHits(): var {
+        if (assistantReviewed)
+            return libraryAssistant.hits;
+        if (assistantCurrent && libraryAssistant.status === "direct" && selectedAsset) {
+            const id = selectedAsset.id;
+            return libraryLookup.passages.map(passage => Object.assign({}, passage, {id: id}));
+        }
+        return [];
     }
 
     function assistantRecordingName(id: string): string {
@@ -619,7 +649,7 @@ Item {
     }
 
     function openCodex(): void {
-        assistantProvider = "codex";
+        assistantSidebar.mode = 1;
         assistantOpen = true;
     }
 
@@ -933,9 +963,14 @@ Item {
                     searchText: workspace.searchText
                     semanticSearching: libraryLookup.running || semanticSearch.running || libraryLookup.cloudRunning || workspace.assistantBusy
                     assistantOpen: workspace.assistantOpen
+                    assistantReviewPending: Boolean(libraryCodex.library.proposal)
                     revisitMode: workspace.revisitActive
                     onSearchRequested: text => workspace.setSearchText(text)
-                    onAssistantRequested: workspace.assistantOpen = !workspace.assistantOpen
+                    onAssistantRequested: {
+                        if (!workspace.assistantOpen && libraryCodex.library.proposal)
+                            assistantSidebar.mode = 1;
+                        workspace.assistantOpen = !workspace.assistantOpen;
+                    }
                     onViewModeRequested: mode => workspace.viewMode = mode
                     onCardWidthRequested: width => workspace.setPreferredCardWidth(width)
                     onBatchExportRequested: batchExportDialog.present()
@@ -1065,7 +1100,7 @@ Item {
                 Layout.preferredWidth: 390
                 Layout.minimumWidth: 350
                 Layout.fillHeight: true
-                currentIndex: workspace.assistantOpen ? (workspace.assistantProvider === "codex" ? 2 : 1) : 0
+                currentIndex: workspace.assistantOpen ? 1 : 0
 
                 SoundInspector {
                     onOpenProjectRequested: id => workspace.openProjectRequested(id)
@@ -1080,51 +1115,55 @@ Item {
                     onRetryAnalysisRequested: asset => workspace.retryAnalysis(asset)
                 }
 
-                LibrarySearchAssistantPanel {
-                    assistantEnabled: uiPrefs.localSearchAssist
-                    query: workspace.normalizedSearchText()
-                    status: workspace.assistantCurrent ? libraryAssistant.status : ""
-                    activity: workspace.assistantCurrent ? libraryAssistant.activity : []
-                    hits: workspace.assistantReviewed ? libraryAssistant.hits : []
+                LibraryAssistantSidebar {
+                    id: assistantSidebar
                     collection: workspace.collectionTitle()
-                    transport: player
-                    recordingName: id => workspace.assistantRecordingName(id)
-                    cloudAvailable: workspace.searching && workspace.normalizedSearchText().length <= 240
-                    cloudEnabled: !libraryLookup.cloudRunning && libraryLookup.cloudStatus !== "ready"
-                    onEnableRequested: uiPrefs.localSearchAssist = true
-                    onDisableRequested: uiPrefs.localSearchAssist = false
+                    codex: libraryCodex
                     onCloseRequested: workspace.assistantOpen = false
-                    onCodexRequested: workspace.openCodex()
-                    onRetryRequested: libraryAssistant.retry()
-                    onStopRequested: libraryAssistant.stop()
-                    onHintRequested: hint => workspace.refineSearch(hint)
-                    onRecordingRequested: id => {
-                        const asset = workspace.assetForId(id);
-                        if (asset) {
-                            workspace.selectAssetOnly(asset);
-                            workspace.assistantOpen = false;
+                    pages: [
+                        LibrarySearchAssistantPanel {
+                            assistantEnabled: uiPrefs.localSearchAssist
+                            showSettings: assistantSidebar.settingsOpen
+                            query: workspace.normalizedSearchText()
+                            status: workspace.assistantCurrent ? libraryAssistant.status : ""
+                            activity: workspace.assistantCurrent ? libraryAssistant.activity : []
+                            hits: workspace.localAssistantHits()
+                            transport: player
+                            recordingName: id => workspace.assistantRecordingName(id)
+                            cloudAvailable: workspace.searching && workspace.normalizedSearchText().length <= 240
+                            cloudEnabled: !libraryLookup.cloudRunning && libraryLookup.cloudStatus !== "ready"
+                            onEnableRequested: uiPrefs.localSearchAssist = true
+                            onDisableRequested: uiPrefs.localSearchAssist = false
+                            onRetryRequested: libraryAssistant.retry()
+                            onStopRequested: libraryAssistant.stop()
+                            onHintRequested: hint => workspace.refineSearch(hint)
+                            onRecordingRequested: id => {
+                                const asset = workspace.assetForId(id);
+                                if (asset) {
+                                    workspace.selectAssetOnly(asset);
+                                    workspace.assistantOpen = false;
+                                }
+                            }
+                            onCloudRequested: {
+                                cloudSearchDialog.query = workspace.normalizedSearchText();
+                                cloudSearchDialog.open();
+                            }
+                        },
+                        LibraryCodexPanel {
+                            controller: libraryCodex
+                            showSettings: assistantSidebar.settingsOpen
+                            transport: player
+                            recordingName: id => workspace.codexRecordingName(id)
+                            onApproveRequested: id => workspace.applyCodexProposal(id)
+                            onDismissRequested: id => libraryCodex.takeProposal(id, false)
+                            onRevealRequested: id => {
+                                workspace.setSearchText("");
+                                const sound = workspace.assetForId(id);
+                                if (sound)
+                                    workspace.selectAssetOnly(sound);
+                            }
                         }
-                    }
-                    onCloudRequested: {
-                        cloudSearchDialog.query = workspace.normalizedSearchText();
-                        cloudSearchDialog.open();
-                    }
-                }
-
-                LibraryCodexPanel {
-                    controller: libraryCodex
-                    transport: player
-                    recordingName: id => workspace.codexRecordingName(id)
-                    onLocalSearchRequested: workspace.assistantProvider = "local"
-                    onCloseRequested: workspace.assistantOpen = false
-                    onApproveRequested: id => workspace.applyCodexProposal(id)
-                    onDismissRequested: id => libraryCodex.takeProposal(id, false)
-                    onRevealRequested: id => {
-                        workspace.setSearchText("");
-                        const sound = workspace.assetForId(id);
-                        if (sound)
-                            workspace.selectAssetOnly(sound);
-                    }
+                    ]
                 }
             }
         }

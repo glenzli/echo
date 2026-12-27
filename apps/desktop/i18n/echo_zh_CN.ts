@@ -2713,345 +2713,381 @@
     <context>
         <name>LibraryCodexPanel</name>
         <message>
-            <location filename="../qml/LibraryCodexPanel.qml" line="41" />
+            <location filename="../qml/LibraryCodexPanel.qml" line="32" />
             <source>Codex was not found. Check the executable in Codex settings.</source>
             <translation>未找到 Codex。请在 Codex 设置中检查可执行文件。</translation>
         </message>
         <message>
-            <location filename="../qml/LibraryCodexPanel.qml" line="42" />
+            <location filename="../qml/LibraryCodexPanel.qml" line="33" />
             <source>Sign in to Codex on this Mac, then reconnect.</source>
             <translation>请在这台 Mac 上登录 Codex，然后重新连接。</translation>
         </message>
         <message>
-            <location filename="../qml/LibraryCodexPanel.qml" line="43" />
+            <location filename="../qml/LibraryCodexPanel.qml" line="34" />
             <source>This Codex version could not open the required isolated session.</source>
             <translation>当前 Codex 版本无法打开所需的隔离会话。</translation>
         </message>
         <message>
-            <location filename="../qml/LibraryCodexPanel.qml" line="44" />
+            <location filename="../qml/LibraryCodexPanel.qml" line="35" />
             <source>Codex took too long to respond. Try again.</source>
             <translation>Codex 响应超时。请重试。</translation>
         </message>
         <message>
-            <location filename="../qml/LibraryCodexPanel.qml" line="45" />
+            <location filename="../qml/LibraryCodexPanel.qml" line="36" />
             <source>Use up to 600 characters in a Codex message.</source>
             <translation>发送给 Codex 的消息最多为 600 个字符。</translation>
         </message>
         <message>
-            <location filename="../qml/LibraryCodexPanel.qml" line="46" />
+            <location filename="../qml/LibraryCodexPanel.qml" line="37" />
             <source>Codex could not complete this request.</source>
             <translation>Codex 未能完成这次请求。</translation>
         </message>
         <message>
-            <location filename="../qml/LibraryCodexPanel.qml" line="52" />
+            <location filename="../qml/LibraryCodexPanel.qml" line="43" />
             <source>Check the current library scope</source>
             <translation>查看当前资料库范围</translation>
         </message>
         <message>
-            <location filename="../qml/LibraryCodexPanel.qml" line="53" />
+            <location filename="../qml/LibraryCodexPanel.qml" line="44" />
             <source>Search the local library</source>
             <translation>搜索本机资料库</translation>
         </message>
         <message>
-            <location filename="../qml/LibraryCodexPanel.qml" line="54" />
+            <location filename="../qml/LibraryCodexPanel.qml" line="45" />
             <source>Prepare a listening sequence</source>
             <translation>准备聆听顺序</translation>
         </message>
         <message>
-            <location filename="../qml/LibraryCodexPanel.qml" line="55" />
+            <location filename="../qml/LibraryCodexPanel.qml" line="46" />
             <source>Prepare a new collection</source>
             <translation>准备新建声音集</translation>
         </message>
         <message>
-            <location filename="../qml/LibraryCodexPanel.qml" line="56" />
+            <location filename="../qml/LibraryCodexPanel.qml" line="47" />
             <source>Check the review status</source>
             <translation>查看提案状态</translation>
         </message>
         <message>
-            <location filename="../qml/LibraryCodexPanel.qml" line="82" />
-            <source>Local search</source>
-            <translation>本机搜索</translation>
-        </message>
-        <message>
-            <location filename="../qml/LibraryCodexPanel.qml" line="89" />
-            <source>New Codex conversation</source>
-            <translation>新建 Codex 会话</translation>
-        </message>
-        <message>
-            <location filename="../qml/LibraryCodexPanel.qml" line="97" />
-            <source>Codex settings</source>
-            <translation>Codex 设置</translation>
-        </message>
-        <message>
-            <location filename="../qml/LibraryCodexPanel.qml" line="104" />
-            <source>Close assistant</source>
-            <translation>关闭助手</translation>
-        </message>
-        <message>
-            <location filename="../qml/LibraryCodexPanel.qml" line="119" />
+            <location filename="../qml/LibraryCodexPanel.qml" line="73" />
             <source>Codex executable</source>
             <translation>Codex 可执行文件</translation>
         </message>
         <message>
-            <location filename="../qml/LibraryCodexPanel.qml" line="126" />
+            <location filename="../qml/LibraryCodexPanel.qml" line="80" />
             <source>Discover automatically</source>
             <translation>自动发现</translation>
         </message>
         <message>
-            <location filename="../qml/LibraryCodexPanel.qml" line="132" />
+            <location filename="../qml/LibraryCodexPanel.qml" line="86" />
             <source>Turn off Codex chat</source>
             <translation>关闭 Codex 会话</translation>
         </message>
         <message>
-            <location filename="../qml/LibraryCodexPanel.qml" line="157" />
+            <location filename="../qml/LibraryCodexPanel.qml" line="111" />
             <source>Use the Codex account signed in on this device. Codex receives the instructions you send and anonymous tool receipts. Recordings, transcripts, names, and file paths stay in Echo.</source>
             <translation>使用此设备上已登录的 Codex 账号。Codex 会收到你主动发送的指令和匿名工具回执。录音、转写、资料名称和文件路径留在 Echo 本机。</translation>
         </message>
         <message>
-            <location filename="../qml/LibraryCodexPanel.qml" line="165" />
+            <location filename="../qml/LibraryCodexPanel.qml" line="119" />
             <source>Enable Codex chat</source>
             <translation>启用 Codex 会话</translation>
         </message>
         <message>
-            <location filename="../qml/LibraryCodexPanel.qml" line="171" />
+            <location filename="../qml/LibraryCodexPanel.qml" line="125" />
             <source>Ask Codex to find recordings, put them in a listening order, or prepare a collection.</source>
             <translation>让 Codex 查找录音、安排聆听顺序，或准备新建声音集。</translation>
         </message>
         <message>
-            <location filename="../qml/LibraryCodexPanel.qml" line="222" />
+            <location filename="../qml/LibraryCodexPanel.qml" line="167" />
             <source>Connecting to Codex…</source>
             <translation>正在连接 Codex…</translation>
         </message>
         <message>
-            <location filename="../qml/LibraryCodexPanel.qml" line="223" />
+            <location filename="../qml/LibraryCodexPanel.qml" line="168" />
             <source>Checking the library on this device…</source>
             <translation>正在本机核对资料库…</translation>
         </message>
         <message>
-            <location filename="../qml/LibraryCodexPanel.qml" line="224" />
+            <location filename="../qml/LibraryCodexPanel.qml" line="169" />
             <source>Codex is working…</source>
             <translation>Codex 正在处理…</translation>
         </message>
         <message>
-            <location filename="../qml/LibraryCodexPanel.qml" line="240" />
+            <location filename="../qml/LibraryCodexPanel.qml" line="182" />
             <source>Reconnect Codex</source>
             <translation>重新连接 Codex</translation>
         </message>
         <message>
-            <location filename="../qml/LibraryCodexPanel.qml" line="249" />
+            <location filename="../qml/LibraryCodexPanel.qml" line="191" />
             <source>Echo could not verify a matching passage.</source>
             <translation>Echo 未能核实匹配的片段。</translation>
         </message>
         <message>
-            <location filename="../qml/LibraryCodexPanel.qml" line="250" />
+            <location filename="../qml/LibraryCodexPanel.qml" line="192" />
             <source>Echo could not finish checking the passages.</source>
             <translation>Echo 未能完成片段核查。</translation>
         </message>
         <message>
-            <location filename="../qml/LibraryCodexPanel.qml" line="306" />
+            <location filename="../qml/LibraryCodexPanel.qml" line="216" />
             <source>Listening sequence</source>
             <translation>聆听顺序</translation>
         </message>
         <message>
-            <location filename="../qml/LibraryCodexPanel.qml" line="307" />
+            <location filename="../qml/LibraryCodexPanel.qml" line="217" />
             <source>New collection</source>
             <translation>新建声音集</translation>
         </message>
         <message>
-            <location filename="../qml/LibraryCodexPanel.qml" line="337" />
+            <location filename="../qml/LibraryCodexPanel.qml" line="247" />
             <source>Dismiss proposal</source>
             <translation>取消提案</translation>
         </message>
         <message>
-            <location filename="../qml/LibraryCodexPanel.qml" line="344" />
+            <location filename="../qml/LibraryCodexPanel.qml" line="254" />
             <source>Open Listening Mode</source>
             <translation>打开聆听模式</translation>
         </message>
         <message>
-            <location filename="../qml/LibraryCodexPanel.qml" line="344" />
+            <location filename="../qml/LibraryCodexPanel.qml" line="254" />
             <source>Create collection</source>
             <translation>创建声音集</translation>
         </message>
         <message>
-            <location filename="../qml/LibraryCodexPanel.qml" line="354" />
+            <location filename="../qml/LibraryCodexPanel.qml" line="265" />
             <source>The library scope changed. Ask Codex to prepare the action again.</source>
             <translation>资料库范围已改变。请让 Codex 重新准备这项操作。</translation>
         </message>
         <message>
-            <location filename="../qml/LibraryCodexPanel.qml" line="355" />
+            <location filename="../qml/LibraryCodexPanel.qml" line="266" />
             <source>Echo could not apply this proposal.</source>
             <translation>Echo 未能采用这项提案。</translation>
         </message>
         <message>
-            <location filename="../qml/LibraryCodexPanel.qml" line="373" />
+            <location filename="../qml/LibraryCodexPanel.qml" line="267" />
+            <source>Proposal applied in Echo.</source>
+            <translation>提案已在 Echo 中执行。</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibraryCodexPanel.qml" line="268" />
+            <source>Proposal dismissed.</source>
+            <translation>提案已取消。</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibraryCodexPanel.qml" line="279" />
+            <source>Recent library evidence</source>
+            <translation>最近找到的录音依据</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibraryCodexPanel.qml" line="309" />
             <source>Codex model</source>
             <translation>Codex 模型</translation>
         </message>
         <message>
-            <location filename="../qml/LibraryCodexPanel.qml" line="381" />
+            <location filename="../qml/LibraryCodexPanel.qml" line="317" />
             <source>Reasoning effort</source>
             <translation>推理强度</translation>
         </message>
         <message>
-            <location filename="../qml/LibraryCodexPanel.qml" line="411" />
+            <location filename="../qml/LibraryCodexPanel.qml" line="328" />
             <source>Ask Codex to search or organize this library…</source>
             <translation>让 Codex 搜索或整理当前资料库…</translation>
         </message>
         <message>
-            <location filename="../qml/LibraryCodexPanel.qml" line="430" />
-            <source>Stop Codex</source>
-            <translation>停止 Codex</translation>
-        </message>
-        <message>
-            <location filename="../qml/LibraryCodexPanel.qml" line="436" />
+            <location filename="../qml/LibraryCodexPanel.qml" line="329" />
             <source>Send to Codex</source>
             <translation>发送给 Codex</translation>
         </message>
         <message>
-            <location filename="../qml/LibraryCodexPanel.qml" line="447" />
+            <location filename="../qml/LibraryCodexPanel.qml" line="330" />
+            <source>Sent to Codex</source>
+            <translation>由 Codex 处理</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibraryCodexPanel.qml" line="331" />
+            <source>Stop Codex</source>
+            <translation>停止 Codex</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibraryCodexPanel.qml" line="343" />
             <source>Connected to this Echo window. Open a new Codex session to use the Echo Library tools.</source>
             <translation>已连接当前 Echo 窗口。在 Codex 中开启新会话即可使用 Echo 资料库工具。</translation>
         </message>
         <message>
-            <location filename="../qml/LibraryCodexPanel.qml" line="456" />
+            <location filename="../qml/LibraryCodexPanel.qml" line="352" />
             <source>Another connected Echo window is using the local port.</source>
             <translation>另一个已连接的 Echo 窗口正在使用这个本机端口。</translation>
         </message>
         <message>
-            <location filename="../qml/LibraryCodexPanel.qml" line="457" />
+            <location filename="../qml/LibraryCodexPanel.qml" line="353" />
             <source>Echo could not register with the local Codex configuration.</source>
             <translation>Echo 未能写入本机 Codex 的连接配置。</translation>
         </message>
         <message>
-            <location filename="../qml/LibraryCodexPanel.qml" line="465" />
+            <location filename="../qml/LibraryCodexPanel.qml" line="361" />
             <source>Disconnect external Codex</source>
             <translation>断开外部 Codex</translation>
         </message>
         <message>
-            <location filename="../qml/LibraryCodexPanel.qml" line="465" />
+            <location filename="../qml/LibraryCodexPanel.qml" line="361" />
             <source>Connect external Codex</source>
             <translation>连接外部 Codex</translation>
         </message>
     </context>
     <context>
-        <name>LibrarySearchAssistantPanel</name>
+        <name>LibraryAssistantEvidence</name>
         <message>
-            <location filename="../qml/LibrarySearchAssistantPanel.qml" line="70" />
+            <location filename="../qml/LibraryAssistantEvidence.qml" line="33" />
+            <source>Search · %1</source>
+            <translation>搜索 · %1</translation>
+        </message>
+    </context>
+    <context>
+        <name>LibraryAssistantSidebar</name>
+        <message>
+            <location filename="../qml/LibraryAssistantSidebar.qml" line="19" />
             <source>Search assistant</source>
             <translation>AI 搜索助手</translation>
         </message>
         <message>
-            <location filename="../qml/LibrarySearchAssistantPanel.qml" line="78" />
-            <source>Turn off search assistance</source>
-            <translation>关闭搜索辅助</translation>
+            <location filename="../qml/LibraryAssistantSidebar.qml" line="55" />
+            <source>New Codex conversation</source>
+            <translation>新建 Codex 会话</translation>
         </message>
         <message>
-            <location filename="../qml/LibrarySearchAssistantPanel.qml" line="85" />
+            <location filename="../qml/LibraryAssistantSidebar.qml" line="63" />
+            <source>Assistant settings</source>
+            <translation>助手设置</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibraryAssistantSidebar.qml" line="70" />
             <source>Close assistant</source>
             <translation>关闭助手侧栏</translation>
         </message>
         <message>
-            <location filename="../qml/LibrarySearchAssistantPanel.qml" line="114" />
+            <location filename="../qml/LibraryAssistantSidebar.qml" line="80" />
+            <source>Local search</source>
+            <translation>本机搜索</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibraryAssistantSidebar.qml" line="80" />
+            <source>Codex · Review</source>
+            <translation>Codex · 待确认</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibraryAssistantSidebar.qml" line="88" />
+            <source>Scope · %1</source>
+            <translation>范围 · %1</translation>
+        </message>
+    </context>
+    <context>
+        <name>LibrarySearchAssistantPanel</name>
+        <message>
+            <location filename="../qml/LibrarySearchAssistantPanel.qml" line="38" />
+            <source>Turn off search assistance</source>
+            <translation>关闭搜索辅助</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibrarySearchAssistantPanel.qml" line="65" />
             <source>Search for the words you remember.</source>
             <translation>用你记得的话找回录音。</translation>
         </message>
         <message>
-            <location filename="../qml/LibrarySearchAssistantPanel.qml" line="122" />
+            <location filename="../qml/LibrarySearchAssistantPanel.qml" line="73" />
             <source>When a search has weak evidence, Echo uses the local model to try other words and check transcript passages. Recordings and transcripts stay on this device.</source>
             <translation>初步结果缺少明确证据时，Echo 会用本机模型换词和核对片段。录音与转写都留在本机。</translation>
         </message>
         <message>
-            <location filename="../qml/LibrarySearchAssistantPanel.qml" line="129" />
+            <location filename="../qml/LibrarySearchAssistantPanel.qml" line="80" />
             <source>Cloud expansion is optional and sends only the search text you confirm.</source>
             <translation>云端扩词可选，只会发送你确认的搜索文字。</translation>
         </message>
         <message>
-            <location filename="../qml/LibrarySearchAssistantPanel.qml" line="136" />
+            <location filename="../qml/LibrarySearchAssistantPanel.qml" line="87" />
             <source>Enable local search assistance</source>
             <translation>开启本机搜索辅助</translation>
         </message>
         <message>
-            <location filename="../qml/LibrarySearchAssistantPanel.qml" line="163" />
+            <location filename="../qml/LibrarySearchAssistantPanel.qml" line="114" />
             <source>Ask for a meeting, a topic, or something you heard.</source>
             <translation>输入会议主题，或一句你记得的话。</translation>
         </message>
         <message>
-            <location filename="../qml/LibrarySearchAssistantPanel.qml" line="175" />
+            <location filename="../qml/LibrarySearchAssistantPanel.qml" line="126" />
             <source>Searched %1 · Checked %2 passages</source>
             <translation>搜索了 %1 · 核对了 %2 段原话</translation>
         </message>
         <message>
-            <location filename="../qml/LibrarySearchAssistantPanel.qml" line="186" />
+            <location filename="../qml/LibrarySearchAssistantPanel.qml" line="127" />
             <source>Checked %1 passages</source>
             <translation>核对了 %1 段原话</translation>
         </message>
         <message>
-            <location filename="../qml/LibrarySearchAssistantPanel.qml" line="176" />
+            <location filename="../qml/LibrarySearchAssistantPanel.qml" line="128" />
             <source>Planned the search from your query</source>
             <translation>已根据你的问法准备搜索词</translation>
         </message>
         <message>
-            <location filename="../qml/LibrarySearchAssistantPanel.qml" line="190" />
+            <location filename="../qml/LibrarySearchAssistantPanel.qml" line="136" />
             <source>Checking search evidence on this device…</source>
             <translation>正在本机核对录音片段…</translation>
         </message>
         <message>
-            <location filename="../qml/LibrarySearchAssistantPanel.qml" line="202" />
+            <location filename="../qml/LibrarySearchAssistantPanel.qml" line="144" />
             <source>I found these passages in the recordings.</source>
             <translation>在录音里找到了这些片段。</translation>
         </message>
         <message>
-            <location filename="../qml/LibrarySearchAssistantPanel.qml" line="203" />
+            <location filename="../qml/LibrarySearchAssistantPanel.qml" line="145" />
             <source>I couldn’t verify a matching passage. Try adding a date, project name, or phrase.</source>
             <translation>未找到可核实的片段。可以补充日期、项目名或记得的一句话。</translation>
         </message>
         <message>
-            <location filename="../qml/LibrarySearchAssistantPanel.qml" line="204" />
+            <location filename="../qml/LibrarySearchAssistantPanel.qml" line="146" />
             <source>The local model could not complete the review. The initial search results are still available.</source>
             <translation>本机模型暂时无法完成核查，仍可查看初步搜索结果。</translation>
         </message>
         <message>
-            <location filename="../qml/LibrarySearchAssistantPanel.qml" line="205" />
+            <location filename="../qml/LibrarySearchAssistantPanel.qml" line="147" />
             <source>The local search found a direct transcript match.</source>
             <translation>本地搜索已找到匹配的原话。</translation>
         </message>
         <message>
-            <location filename="../qml/LibrarySearchAssistantPanel.qml" line="206" />
+            <location filename="../qml/LibrarySearchAssistantPanel.qml" line="148" />
             <source>Search review stopped.</source>
             <translation>已停止核查。</translation>
         </message>
         <message>
-            <location filename="../qml/LibrarySearchAssistantPanel.qml" line="207" />
+            <location filename="../qml/LibrarySearchAssistantPanel.qml" line="149" />
             <source>Use up to 240 characters for search assistance.</source>
             <translation>搜索辅助支持最多 240 个字符。</translation>
         </message>
         <message>
-            <location filename="../qml/LibrarySearchAssistantPanel.qml" line="240" />
+            <location filename="../qml/LibrarySearchAssistantPanel.qml" line="172" />
             <source>Look for more passages</source>
             <translation>继续查找片段</translation>
         </message>
         <message>
-            <location filename="../qml/LibrarySearchAssistantPanel.qml" line="280" />
+            <location filename="../qml/LibrarySearchAssistantPanel.qml" line="188" />
             <source>Add a clue to the search…</source>
             <translation>补充搜索线索…</translation>
         </message>
         <message>
-            <location filename="../qml/LibrarySearchAssistantPanel.qml" line="298" />
-            <source>On this device</source>
-            <translation>在本机处理</translation>
-        </message>
-        <message>
-            <location filename="../qml/LibrarySearchAssistantPanel.qml" line="305" />
-            <source>Stop search review</source>
-            <translation>停止核查</translation>
-        </message>
-        <message>
-            <location filename="../qml/LibrarySearchAssistantPanel.qml" line="312" />
+            <location filename="../qml/LibrarySearchAssistantPanel.qml" line="189" />
             <source>Search</source>
             <translation>搜索</translation>
         </message>
         <message>
-            <location filename="../qml/LibrarySearchAssistantPanel.qml" line="323" />
+            <location filename="../qml/LibrarySearchAssistantPanel.qml" line="190" />
+            <source>On this device</source>
+            <translation>在本机处理</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibrarySearchAssistantPanel.qml" line="191" />
+            <source>Stop search review</source>
+            <translation>停止核查</translation>
+        </message>
+        <message>
+            <location filename="../qml/LibrarySearchAssistantPanel.qml" line="203" />
             <source>Expand search with cloud AI</source>
             <translation>用云端 AI 扩词</translation>
         </message>
@@ -6521,83 +6557,29 @@
     <context>
         <name>SoundPresentationToolbar</name>
         <message>
-            <location filename="../qml/SoundPresentationToolbar.qml" line="70" />
+            <location filename="../qml/SoundPresentationToolbar.qml" line="75" />
             <source>%1 memories</source>
             <translation>%1 段记忆</translation>
         </message>
         <message>
-            <location filename="../qml/SoundPresentationToolbar.qml" line="185" />
-            <source>Sound tape</source>
-            <translation>声音带</translation>
-        </message>
-        <message>
-            <location filename="../qml/SoundPresentationToolbar.qml" line="274" />
-            <source>Revisit home</source>
-            <translation>重温首页</translation>
-        </message>
-        <message>
-            <location filename="../qml/SoundPresentationToolbar.qml" line="122" />
-            <source>Apply processing recipe</source>
-            <translation>应用处理方案</translation>
-        </message>
-        <message>
-            <location filename="../qml/SoundPresentationToolbar.qml" line="80" />
-            <source>Memory tape</source>
-            <translation>记忆磁带</translation>
-        </message>
-        <message>
-            <location filename="../qml/SoundPresentationToolbar.qml" line="80" />
-            <source>Material tape</source>
-            <translation>素材磁带</translation>
-        </message>
-        <message>
-            <location filename="../qml/SoundPresentationToolbar.qml" line="80" />
-            <source>Original tape</source>
-            <translation>原始磁带</translation>
-        </message>
-        <message>
-            <location filename="../qml/SoundPresentationToolbar.qml" line="131" />
-            <source>Manage processing recipes</source>
-            <translation>管理处理方案</translation>
-        </message>
-        <message>
-            <location filename="../qml/SoundPresentationToolbar.qml" line="140" />
-            <source>Processing history</source>
-            <translation>处理历史</translation>
-        </message>
-        <message>
-            <location filename="../qml/SoundPresentationToolbar.qml" line="151" />
-            <source>Export current results</source>
-            <translation>导出当前结果</translation>
-        </message>
-        <message>
-            <location filename="../qml/SoundPresentationToolbar.qml" line="151" />
-            <source>Resume batch export</source>
-            <translation>继续批量导出</translation>
-        </message>
-        <message>
-            <location filename="../qml/SoundPresentationToolbar.qml" line="70" />
+            <location filename="../qml/SoundPresentationToolbar.qml" line="75" />
             <source>%1 visible</source>
             <translation>%1 段可见</translation>
         </message>
         <message>
-            <location filename="../qml/SoundPresentationToolbar.qml" line="175" />
-            <source>Grid view</source>
-            <translation>网格视图</translation>
+            <location filename="../qml/SoundPresentationToolbar.qml" line="85" />
+            <source>Memory tape</source>
+            <translation>记忆磁带</translation>
         </message>
         <message>
-            <location filename="../qml/SoundPresentationToolbar.qml" line="223" />
-            <source>SCALE</source>
-            <translation>缩放</translation>
+            <location filename="../qml/SoundPresentationToolbar.qml" line="85" />
+            <source>Material tape</source>
+            <translation>素材磁带</translation>
         </message>
         <message>
-            <location filename="../qml/SoundPresentationToolbar.qml" line="221" />
-            <source>Sound card size</source>
-            <translation>声音卡片大小</translation>
-        </message>
-        <message>
-            <source>Listening mode</source>
-            <translation>聆听模式</translation>
+            <location filename="../qml/SoundPresentationToolbar.qml" line="85" />
+            <source>Original tape</source>
+            <translation>原始磁带</translation>
         </message>
         <message>
             <location filename="../qml/SoundPresentationToolbar.qml" line="97" />
@@ -6605,14 +6587,74 @@
             <translation>搜索会议、主题或说过的话…</translation>
         </message>
         <message>
-            <location filename="../qml/SoundPresentationToolbar.qml" line="118" />
+            <location filename="../qml/SoundPresentationToolbar.qml" line="105" />
+            <source>Assistant proposal awaiting review</source>
+            <translation>有助手提案待确认</translation>
+        </message>
+        <message>
+            <location filename="../qml/SoundPresentationToolbar.qml" line="105" />
+            <source>Search assistant</source>
+            <translation>AI 搜索助手</translation>
+        </message>
+        <message>
+            <location filename="../qml/SoundPresentationToolbar.qml" line="125" />
             <source>Searching recordings</source>
             <translation>正在搜索录音</translation>
         </message>
         <message>
-            <location filename="../qml/SoundPresentationToolbar.qml" line="104" />
-            <source>Search assistant</source>
-            <translation>AI 搜索助手</translation>
+            <location filename="../qml/SoundPresentationToolbar.qml" line="136" />
+            <source>Listening mode</source>
+            <translation>聆听模式</translation>
+        </message>
+        <message>
+            <location filename="../qml/SoundPresentationToolbar.qml" line="158" />
+            <source>Apply processing recipe</source>
+            <translation>应用处理方案</translation>
+        </message>
+        <message>
+            <location filename="../qml/SoundPresentationToolbar.qml" line="167" />
+            <source>Manage processing recipes</source>
+            <translation>管理处理方案</translation>
+        </message>
+        <message>
+            <location filename="../qml/SoundPresentationToolbar.qml" line="176" />
+            <source>Processing history</source>
+            <translation>处理历史</translation>
+        </message>
+        <message>
+            <location filename="../qml/SoundPresentationToolbar.qml" line="187" />
+            <source>Resume batch export</source>
+            <translation>继续批量导出</translation>
+        </message>
+        <message>
+            <location filename="../qml/SoundPresentationToolbar.qml" line="187" />
+            <source>Export current results</source>
+            <translation>导出当前结果</translation>
+        </message>
+        <message>
+            <location filename="../qml/SoundPresentationToolbar.qml" line="211" />
+            <source>Grid view</source>
+            <translation>网格视图</translation>
+        </message>
+        <message>
+            <location filename="../qml/SoundPresentationToolbar.qml" line="221" />
+            <source>Sound tape</source>
+            <translation>声音带</translation>
+        </message>
+        <message>
+            <location filename="../qml/SoundPresentationToolbar.qml" line="257" />
+            <source>Sound card size</source>
+            <translation>声音卡片大小</translation>
+        </message>
+        <message>
+            <location filename="../qml/SoundPresentationToolbar.qml" line="259" />
+            <source>SCALE</source>
+            <translation>缩放</translation>
+        </message>
+        <message>
+            <location filename="../qml/SoundPresentationToolbar.qml" line="310" />
+            <source>Revisit home</source>
+            <translation>重温首页</translation>
         </message>
     </context>
     <context>

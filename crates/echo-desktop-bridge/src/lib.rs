@@ -638,6 +638,7 @@ mod ffi {
             selected: &str,
             endpoint: &str,
         );
+        fn codex_selection(self: &LibraryCodex, selected: &str);
         fn codex_ticket(self: &LibraryCodex) -> u64;
         fn codex_cancel(self: &LibraryCodex);
         fn codex_run(
@@ -650,6 +651,7 @@ mod ffi {
         ) -> Result<String>;
         fn codex_progress(self: &LibraryCodex) -> String;
         fn codex_view(self: &LibraryCodex) -> String;
+        fn codex_view_since(self: &LibraryCodex, last_version: u64) -> String;
         fn codex_take_proposal(self: &LibraryCodex, id: &str, approve: bool) -> String;
         fn codex_report(self: &LibraryCodex, id: &str, success: bool);
         fn codex_connect_external(self: &LibraryCodex, config: &str) -> Result<()>;

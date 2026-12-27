@@ -65,3 +65,84 @@ fn raw_file_arguments_and_unregistered_tools_are_rejected() {
         Err("empty_scope")
     );
 }
+
+#[test]
+fn new_searches_keep_distinct_evidence_and_reuse_handles_for_repeated_passages() {
+    let mut state = State::default();
+    let first = Hit {
+        handle: "a".into(),
+        asset_id: "recording".into(),
+        text: "first quote".into(),
+        ..Hit::default()
+    };
+    let second = Hit {
+        handle: "b".into(),
+        asset_id: "recording".into(),
+        text: "second quote".into(),
+        start_millis: 6000,
+        ..Hit::default()
+    };
+    state.remember("early keyword", &mut [first.clone()]);
+    state.remember("missed keyword", &mut []);
+    state.remember("later keyword", &mut [second]);
+    assert_eq!(
+        state
+            .projection
+            .matches
+            .iter()
+            .map(|hit| hit.query.as_str())
+            .collect::<Vec<_>>(),
+        ["later keyword", "early keyword"]
+    );
+
+    let mut repeated = [Hit {
+        handle: "new".into(),
+        ..first
+    }];
+    state.remember("early-keyword alternative", &mut repeated);
+    assert_eq!(repeated[0].handle, "a");
+    assert_eq!(state.projection.matches.len(), 2);
+    assert_eq!(
+        state.projection.matches[0].query,
+        "early-keyword alternative"
+    );
+}
+
+#[test]
+fn selection_updates_the_scoped_handle_without_republishing_evidence() {
+    let tools = LibraryTools::new("private catalog".to_owned());
+    let cancel = AtomicBool::new(false);
+    tools.publish(
+        Scope {
+            ids: vec!["first".into(), "second".into()],
+            ..Scope::default()
+        },
+        "first",
+    );
+    let initial = tools
+        .call("echo_library_context", json!({}), &cancel)
+        .unwrap();
+    tools.select("second");
+    assert_ne!(
+        tools
+            .call("echo_library_context", json!({}), &cancel)
+            .unwrap()["selection"],
+        initial["selection"]
+    );
+    assert!(tools.projection(Some(1)).is_empty());
+    tools.select("outside");
+    assert!(
+        tools
+            .call("echo_library_context", json!({}), &cancel)
+            .unwrap()["selection"]
+            .is_null()
+    );
+    tools.publish(
+        Scope {
+            ids: vec!["other".into()],
+            ..Scope::default()
+        },
+        "second",
+    );
+    assert!(!tools.projection(Some(1)).is_empty());
+}

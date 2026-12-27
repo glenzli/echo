@@ -18,18 +18,25 @@ Item {
         function togglePause() { playing = !playing; }
     }
 
-    LibrarySearchAssistantPanel {
-        id: panel
+    LibraryAssistantSidebar {
+        id: sidebar
         anchors.fill: parent
-        assistantEnabled: false
-        query: "When was the rollback discussed?"
-        status: ""
         collection: "Memory library"
-        hits: []
-        activity: []
-        transport: fakeTransport
-        recordingName: id => "Release review"
-        onEnableRequested: assistantEnabled = true
+        codex: ({allowed: false, busy: false})
+        pages: [
+            LibrarySearchAssistantPanel {
+                id: panel
+                assistantEnabled: false
+                query: "When was the rollback discussed?"
+                status: ""
+                hits: []
+                activity: []
+                transport: fakeTransport
+                recordingName: id => "Release review"
+                onEnableRequested: assistantEnabled = true
+            },
+            Item { id: codexPage }
+        ]
     }
 
     SignalSpy { id: hintSpy; target: panel; signalName: "hintRequested" }
@@ -59,6 +66,17 @@ Item {
             mouseClick(findChild(panel, "auditionSearchPassage"));
             compare(fakeTransport.path, "/fixture/original.wav");
             compare(fakeTransport.position, 22740);
+        }
+
+        function test_switch_modes_preserves_a_local_draft() {
+            panel.assistantEnabled = true;
+            const input = findChild(panel, "assistantSearchHint");
+            input.text = "A clue for the local search";
+            mouseClick(findChild(sidebar, "segmentedChoice-1"));
+            tryCompare(codexPage, "visible", true);
+            mouseClick(findChild(sidebar, "segmentedChoice-0"));
+            tryCompare(panel, "visible", true);
+            compare(input.text, "A clue for the local search");
         }
     }
 }
