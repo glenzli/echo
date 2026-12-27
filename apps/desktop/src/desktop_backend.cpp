@@ -666,6 +666,15 @@ void DesktopBackend::refresh() {
 
 namespace {
 
+QStringList stringsForQml(const rust::Vec<rust::String>& values) {
+    QStringList result;
+    result.reserve(static_cast<qsizetype>(values.size()));
+    for (const auto& value : values) {
+        result.append(QString::fromUtf8(value.data(), value.size()));
+    }
+    return result;
+}
+
 QVariantList assetSummariesForQml(const rust::Vec<echo::desktop::AssetSummaryWire>& assets) {
     QVariantList list;
     list.reserve(static_cast<qsizetype>(assets.size()));
@@ -1132,17 +1141,7 @@ QVariant DesktopBackend::listSourceAssets(const QString& collection, const QStri
 
 QVariant DesktopBackend::listMissingRecordingPaths() const {
     try {
-        QStringList paths;
-        for (const auto& asset : session_->session_list_assets()) {
-            const QByteArrayView status(
-                asset.path_status.data(),
-                static_cast<qsizetype>(asset.path_status.size())
-            );
-            if (status == QByteArrayView("missing")) {
-                paths.append(QString::fromUtf8(asset.path.data(), asset.path.size()));
-            }
-        }
-        return paths;
+        return stringsForQml(session_->session_missing_recording_paths());
     } catch (const rust::Error& error) {
         qWarning("cannot read missing recording paths: %s", error.what());
         return {};
@@ -1456,6 +1455,31 @@ QVariantMap DesktopBackend::revisitSnapshot() const {
         qWarning("cannot project Revisit home: %s", error.what());
     }
     return result;
+}
+
+QVariantMap DesktopBackend::revisitNavigation(bool includeScope) const {
+    try {
+        const auto navigation =
+            session_->session_revisit_navigation(QDateTime::currentMSecsSinceEpoch(), includeScope);
+        const QVariantMap counts{
+            {QStringLiteral("all"), static_cast<qlonglong>(navigation.all)},
+            {QStringLiteral("recent"), static_cast<qlonglong>(navigation.recent)},
+            {QStringLiteral("listened"), static_cast<qlonglong>(navigation.listened)},
+            {QStringLiteral("liked"), static_cast<qlonglong>(navigation.liked)},
+            {QStringLiteral("five-star"), static_cast<qlonglong>(navigation.five_star)},
+            {QStringLiteral("has-speech"), static_cast<qlonglong>(navigation.with_speech)},
+            {QStringLiteral("missing"), static_cast<qlonglong>(navigation.missing)},
+        };
+        return {
+            {QStringLiteral("counts"), counts},
+            {QStringLiteral("firstAssetId"),
+             QString::fromUtf8(navigation.first_asset_id.data(), navigation.first_asset_id.size())},
+            {QStringLiteral("memoryIds"), stringsForQml(navigation.memory_ids)},
+        };
+    } catch (const rust::Error& error) {
+        qWarning("cannot project memory navigation: %s", error.what());
+        return {};
+    }
 }
 
 QVariantList DesktopBackend::listProcessingRecipes() const {

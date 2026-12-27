@@ -110,8 +110,8 @@ pub use analysis::{
 };
 pub use analysis_recovery::{
     AnalysisRecoveryMode, AnalysisStage, AssetAnalysisStatus, analysis_recovery_mode,
-    automatic_analysis_recovery_count, list_asset_analysis_statuses, requeue_automatic_analysis,
-    requeue_manual_analysis,
+    automatic_analysis_recovery_count, list_asset_analysis_statuses,
+    list_asset_analysis_statuses_for_ids, requeue_automatic_analysis, requeue_manual_analysis,
 };
 pub use asset_affinity::{AssetAffinity, asset_affinity, set_asset_affinity};
 pub use asset_path::{mark_asset_missing, mark_asset_present, relink_asset_by_hash};
@@ -124,7 +124,10 @@ pub use audio_semantic_index::{
     list_audio_sources_needing_embedding, search_audio_semantic_segments,
     upsert_audio_semantic_segment,
 };
-pub use audio_space::{AudioSpaceAsset, list_audio_space, list_audio_space_for_ids};
+pub use audio_space::{
+    AudioSpaceAsset, AudioSpacePath, list_audio_space, list_audio_space_for_ids,
+    list_audio_space_paths,
+};
 pub use catalog::{
     Catalog, CatalogStats, ReadOnlyCatalogError, open_catalog, open_catalog_read_only,
     supported_schema_revision,
@@ -185,7 +188,7 @@ pub use rendered_spectral_working_copy::{
     create_rendered_spectral_working_copy, list_rendered_spectral_working_copies,
     remove_rendered_spectral_working_copy, set_rendered_spectral_working_copy_enabled,
 };
-pub use revisit::{RevisitSnapshot, revisit_snapshot};
+pub use revisit::{RevisitNavigation, RevisitSnapshot, revisit_navigation, revisit_snapshot};
 pub use scan_journal::{journal_fingerprint, upsert_journal};
 pub use scan_root::{ScanRoot, add_scan_root, list_scan_roots, remove_scan_root};
 pub use schema::{CatalogSchemaRevision, CatalogSchemaRevisionParseError};

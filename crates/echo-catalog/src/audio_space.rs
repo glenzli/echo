@@ -1,7 +1,10 @@
 //! Audio Space projection: assets joined with their newest contextual
 //! presentation and latest positive browse facets for the sound-album surface.
 
-use std::collections::HashSet;
+use std::{
+    collections::HashSet,
+    path::{Path, PathBuf},
+};
 
 use echo_domain::{AssetId, MetadataCalibration, MetadataFields};
 use rusqlite::Transaction;
@@ -52,6 +55,47 @@ pub struct AudioSpaceAsset {
     pub metadata_calibration: Option<crate::MetadataCalibrationRevision>,
     /// Metadata extracted from the immutable source container.
     pub source_metadata: Option<crate::SourceMetadata>,
+}
+
+/// The path of one library sound before substituting its selected Wave edition.
+#[derive(Debug)]
+pub struct AudioSpacePath {
+    pub id: String,
+    pub path: PathBuf,
+    pub path_status: String,
+    pub in_memory: bool,
+}
+
+/// Reads path state in the same order as the full Audio Space projection.
+///
+/// # Errors
+/// Returns a catalog error when the path projection cannot be read.
+pub fn list_audio_space_paths(
+    transaction: &Transaction<'_>,
+) -> Result<Vec<AudioSpacePath>, CatalogError> {
+    let mut statement = transaction.prepare(
+        "SELECT a.id AS sound_id, a.path, a.path_status, COALESCE(s.in_memory, 1), \
+                a.imported_at_millis AS imported_at \
+         FROM assets a LEFT JOIN sound_items s ON s.asset_id = a.id \
+         UNION ALL \
+         SELECT s.id, e.output_path, NULL, s.in_memory, s.created_at_millis \
+         FROM sound_items s JOIN sound_assembly_exports e ON e.id = s.listening_export_id \
+         JOIN sound_assembly_revisions r ON r.id = e.assembly_revision_id \
+         ORDER BY imported_at DESC, sound_id DESC",
+    )?;
+    statement
+        .query_map([], |row| {
+            let path = PathBuf::from(row.get::<_, String>(1)?);
+            let path_status: Option<String> = row.get(2)?;
+            Ok(AudioSpacePath {
+                id: row.get(0)?,
+                path_status: path_status.unwrap_or_else(|| assembly_path_status(&path).to_owned()),
+                path,
+                in_memory: row.get(3)?,
+            })
+        })?
+        .collect::<Result<_, _>>()
+        .map_err(CatalogError::from)
 }
 
 /// Lists every asset with its newest contextual evidence, newest import
@@ -205,6 +249,10 @@ fn query_audio_space(
     Ok(assets)
 }
 
+fn assembly_path_status(path: &Path) -> &'static str {
+    if path.is_file() { "present" } else { "missing" }
+}
+
 fn assembly_memory_summary(
     memory: crate::AssemblyMemory,
     membership: &crate::SoundMembership,
@@ -218,12 +266,7 @@ fn assembly_memory_summary(
         assembly_revision_id: memory.assembly_revision_id,
         provenance_json: memory.provenance_json,
         source_disclosure: crate::SourceDisclosureSummary::default(),
-        path_status: if memory.path.is_file() {
-            "present"
-        } else {
-            "missing"
-        }
-        .to_owned(),
+        path_status: assembly_path_status(&memory.path).to_owned(),
         path: memory.path,
         codec: Some("pcm_s24le".to_owned()),
         duration_millis: Some(memory.duration_millis),

@@ -59,6 +59,15 @@ existing membership and paths on byte-identical return. Set
 app with an explicit isolated catalog and cache for this check. The test uses
 Wave's independent editing root and a test-only Runtime endpoint.
 
+## Memory startup
+
+The Revisit home resolves its bounded catalog sections, visible album covers and
+initial inspector selection through the same scoped summaries used for Wave
+audition. Navigation totals are available before the full browse projection.
+Search, browse and actions that span the current collection load that projection
+on first use. The library manager uses a separate path-only projection with the
+same selected Wave edition rule.
+
 ## Listening mode
 
 `ListeningMode.qml` presents the selected library results, order, interval and

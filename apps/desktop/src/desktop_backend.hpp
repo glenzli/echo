@@ -106,6 +106,7 @@ class DesktopBackend : public QObject {
     Q_INVOKABLE QVariantList listSmartAlbums() const;
     Q_INVOKABLE QVariantList listUserAlbums() const;
     Q_INVOKABLE QVariantMap revisitSnapshot() const;
+    Q_INVOKABLE QVariantMap revisitNavigation(bool includeScope) const;
     Q_INVOKABLE QVariantList listProcessingRecipes() const;
     Q_INVOKABLE QVariantList listProcessingRecipeHistory() const;
     Q_INVOKABLE QString createProcessingRecipe(

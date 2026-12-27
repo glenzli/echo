@@ -1,11 +1,83 @@
-//! Collection intent and durable media destinations for the desktop.
+//! Collection browsing, intake and durable media destinations for the desktop.
 
 use super::{LibrarySession, SessionError, now_millis};
 use echo_catalog::{
-    CatalogError, CatalogErrorKind, JobKind, MaterialImportPayload, SoundMembership,
+    AudioSpacePath, CatalogError, CatalogErrorKind, JobKind, MaterialImportPayload,
+    SoundMembership, WaveListeningProject,
 };
 use rusqlite::Transaction;
-use std::{collections::HashSet, path::Path};
+use std::{
+    collections::{HashMap, HashSet},
+    path::Path,
+};
+
+pub(super) struct WaveBrowseProjects(HashMap<String, WaveListeningProject>);
+
+impl WaveBrowseProjects {
+    pub(super) fn read(
+        transaction: &Transaction<'_>,
+        enable_wave: bool,
+        scope_ids: Option<&HashSet<String>>,
+    ) -> Result<Self, CatalogError> {
+        if !enable_wave || scope_ids.is_some_and(HashSet::is_empty) {
+            return Ok(Self(HashMap::new()));
+        }
+        Ok(Self(
+            echo_catalog::active_wave_listening_projects(transaction)?
+                .into_iter()
+                .filter_map(|project| {
+                    let id = project.sound?.to_string();
+                    scope_ids
+                        .is_none_or(|ids| ids.contains(&id))
+                        .then_some((id, project))
+                })
+                .collect(),
+        ))
+    }
+
+    pub(super) fn selected_asset_ids(&self) -> HashSet<String> {
+        self.0
+            .values()
+            .filter_map(|project| Some(project.selected.as_ref()?.asset.to_string()))
+            .collect()
+    }
+
+    pub(super) fn project(&self, sound_id: &str) -> Option<&WaveListeningProject> {
+        self.0.get(sound_id)
+    }
+
+    pub(super) fn preview<'a, T>(
+        project: Option<&WaveListeningProject>,
+        previews: &'a HashMap<String, T>,
+    ) -> Option<&'a T> {
+        previews.get(&project?.selected.as_ref()?.asset.to_string())
+    }
+
+    pub(super) fn path_previews<'a>(
+        &self,
+        paths: &'a [AudioSpacePath],
+    ) -> HashMap<String, &'a AudioSpacePath> {
+        let selected = self.selected_asset_ids();
+        if selected.is_empty() {
+            return HashMap::new();
+        }
+        paths
+            .iter()
+            .filter(|entry| selected.contains(&entry.id))
+            .map(|entry| (entry.id.clone(), entry))
+            .collect()
+    }
+
+    fn effective_path<'a>(
+        &self,
+        row: &'a AudioSpacePath,
+        previews: &HashMap<String, &'a AudioSpacePath>,
+    ) -> &'a AudioSpacePath {
+        Self::preview(self.project(&row.id), previews)
+            .copied()
+            .unwrap_or(row)
+    }
+}
 
 pub(super) fn source_collection_ids(
     transaction: &Transaction<'_>,
@@ -14,7 +86,7 @@ pub(super) fn source_collection_ids(
 ) -> Result<HashSet<String>, CatalogError> {
     let mut ids: HashSet<_> = asset_ids.iter().cloned().collect();
     let includes: fn(&SoundMembership) -> bool = match collection {
-        "project" => return Ok(ids),
+        "project" | "explicit" => return Ok(ids),
         "memories" => |membership| membership.in_memory,
         "materials" => |membership| membership.in_materials,
         _ => {
@@ -33,6 +105,58 @@ pub(super) fn source_collection_ids(
 }
 
 impl LibrarySession {
+    pub(crate) fn missing_recording_paths(&self) -> Result<Vec<String>, SessionError> {
+        self.catalog
+            .with_transaction(|tx| -> Result<_, CatalogError> {
+                let projects = WaveBrowseProjects::read(tx, !self.independent, None)?;
+                let paths = echo_catalog::list_audio_space_paths(tx)?;
+                let previews = projects.path_previews(&paths);
+                Ok(paths
+                    .iter()
+                    .map(|row| projects.effective_path(row, &previews))
+                    .filter(|row| row.path_status == "missing")
+                    .map(|row| row.path.to_string_lossy().into_owned())
+                    .collect())
+            })
+            .map_err(SessionError::from)
+    }
+
+    pub(crate) fn revisit_navigation(
+        &self,
+        now: i64,
+        include_scope: bool,
+    ) -> Result<crate::ffi::RevisitNavigationWire, SessionError> {
+        self.catalog
+            .with_transaction(|tx| -> Result<_, CatalogError> {
+                let counts = echo_catalog::revisit_navigation(tx, now)?;
+                let projects = WaveBrowseProjects::read(tx, !self.independent, None)?;
+                let paths = echo_catalog::list_audio_space_paths(tx)?;
+                let previews = projects.path_previews(&paths);
+                let mut memory_ids = Vec::new();
+                let mut missing = 0;
+                for row in paths.iter().filter(|row| row.in_memory) {
+                    if projects.effective_path(row, &previews).path_status == "missing" {
+                        missing += 1;
+                    }
+                    if include_scope {
+                        memory_ids.push(row.id.clone());
+                    }
+                }
+                Ok(crate::ffi::RevisitNavigationWire {
+                    first_asset_id: counts.first_asset_id.unwrap_or_default(),
+                    all: counts.all,
+                    recent: counts.recent,
+                    listened: counts.listened,
+                    liked: counts.liked,
+                    five_star: counts.five_star,
+                    with_speech: counts.with_speech,
+                    missing,
+                    memory_ids,
+                })
+            })
+            .map_err(SessionError::from)
+    }
+
     pub(crate) fn set_sound_membership(
         &self,
         id: &str,

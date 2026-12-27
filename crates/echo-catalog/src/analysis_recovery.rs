@@ -5,7 +5,7 @@
 //! worker orchestration consume this owner instead of treating absent text as
 //! an analysis failure.
 
-use std::str::FromStr;
+use std::{collections::HashSet, str::FromStr};
 
 use echo_domain::AssetId;
 use rusqlite::Transaction;
@@ -117,7 +117,51 @@ pub fn list_asset_analysis_statuses(
     contextual_job_revision: u32,
     long_audio_plan_version: u32,
 ) -> Result<Vec<AssetAnalysisStatus>, CatalogError> {
-    let mut statement = transaction.prepare(
+    query_asset_analysis_statuses(
+        transaction,
+        contextual_schema_version,
+        contextual_job_revision,
+        long_audio_plan_version,
+        None,
+    )
+}
+
+/// Reads the same analysis status for a bounded set of requested assets.
+///
+/// # Errors
+/// Returns a catalog failure when stored identities or job states are invalid.
+pub fn list_asset_analysis_statuses_for_ids(
+    transaction: &Transaction<'_>,
+    contextual_schema_version: u32,
+    contextual_job_revision: u32,
+    long_audio_plan_version: u32,
+    ids: &HashSet<String>,
+) -> Result<Vec<AssetAnalysisStatus>, CatalogError> {
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    query_asset_analysis_statuses(
+        transaction,
+        contextual_schema_version,
+        contextual_job_revision,
+        long_audio_plan_version,
+        Some(serde_json::to_string(ids).expect("asset identities serialize")),
+    )
+}
+
+fn query_asset_analysis_statuses(
+    transaction: &Transaction<'_>,
+    contextual_schema_version: u32,
+    contextual_job_revision: u32,
+    long_audio_plan_version: u32,
+    ids_json: Option<String>,
+) -> Result<Vec<AssetAnalysisStatus>, CatalogError> {
+    let filter = if ids_json.is_some() {
+        "a.id IN (SELECT value FROM json_each(?4))"
+    } else {
+        "?4 IS NULL"
+    };
+    let mut statement = transaction.prepare(&format!(
         r"WITH evidence AS (
             SELECT a.id, a.path_status,
                 EXISTS(SELECT 1 FROM analysis_records transcript
@@ -142,6 +186,7 @@ pub fn list_asset_analysis_statuses(
                 EXISTS(SELECT 1 FROM long_audio_segments segment
                     WHERE segment.asset_id = a.id AND segment.plan_version = ?3) AS has_long_plan
             FROM assets a
+            WHERE {filter}
         ), selected AS (
             SELECT id, path_status,
                 CASE
@@ -171,12 +216,13 @@ pub fn list_asset_analysis_statuses(
         LEFT JOIN jobs ON jobs.id = selected.job_id
         LEFT JOIN inference_runs runs ON runs.local_job_id = selected.job_id
         ORDER BY selected.id",
-    )?;
+    ))?;
     let rows = statement.query_map(
         rusqlite::params![
             i64::from(contextual_schema_version),
             i64::from(contextual_job_revision),
             i64::from(long_audio_plan_version),
+            ids_json,
         ],
         |row| {
             Ok((

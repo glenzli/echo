@@ -409,6 +409,19 @@ mod ffi {
         recently_added: Vec<String>,
     }
 
+    /// The sidebar and initial selection before the full library is loaded.
+    struct RevisitNavigationWire {
+        first_asset_id: String,
+        all: i64,
+        recent: i64,
+        listened: i64,
+        liked: i64,
+        five_star: i64,
+        with_speech: i64,
+        missing: i64,
+        memory_ids: Vec<String>,
+    }
+
     /// One named reusable processing recipe projected for Qt.
     #[derive(Debug)]
     struct ProcessingRecipeWire {
@@ -790,6 +803,7 @@ mod ffi {
         ) -> Result<SoundAssemblyRevisionWire>;
         fn session_list_originals(self: &LibrarySession) -> Result<Vec<AssetSummaryWire>>;
         fn session_list_assets(self: &LibrarySession) -> Result<Vec<AssetSummaryWire>>;
+        fn session_missing_recording_paths(self: &LibrarySession) -> Result<Vec<String>>;
         fn session_list_source_assets(
             self: &LibrarySession,
             collection: &str,
@@ -890,6 +904,11 @@ mod ffi {
             self: &LibrarySession,
             now_millis: i64,
         ) -> Result<RevisitSnapshotWire>;
+        fn session_revisit_navigation(
+            self: &LibrarySession,
+            now_millis: i64,
+            include_scope: bool,
+        ) -> Result<RevisitNavigationWire>;
         /// Lists named reusable processing recipes at their current revision.
         fn session_processing_recipes(self: &LibrarySession) -> Result<Vec<ProcessingRecipeWire>>;
         /// Lists bounded newest-first processing application history.
@@ -1331,6 +1350,11 @@ impl LibrarySession {
         self.list_assets().map_err(|error| error.message)
     }
 
+    fn session_missing_recording_paths(&self) -> Result<Vec<String>, String> {
+        self.missing_recording_paths()
+            .map_err(|error| error.message)
+    }
+
     fn session_list_source_assets(
         &self,
         collection: &str,
@@ -1423,6 +1447,15 @@ impl LibrarySession {
         now_millis: i64,
     ) -> Result<ffi::RevisitSnapshotWire, String> {
         self.revisit_snapshot(now_millis)
+            .map_err(|error| error.message)
+    }
+
+    fn session_revisit_navigation(
+        &self,
+        now_millis: i64,
+        include_scope: bool,
+    ) -> Result<ffi::RevisitNavigationWire, String> {
+        self.revisit_navigation(now_millis, include_scope)
             .map_err(|error| error.message)
     }
 

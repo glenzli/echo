@@ -7,7 +7,7 @@
 use std::str::FromStr;
 
 use echo_domain::AssetId;
-use rusqlite::{Transaction, params};
+use rusqlite::{OptionalExtension, Transaction, params};
 
 use crate::{CatalogError, CatalogErrorKind};
 
@@ -24,6 +24,68 @@ pub struct RevisitSnapshot {
     pub recently_listened_asset_ids: Vec<AssetId>,
     pub on_this_day_asset_ids: Vec<AssetId>,
     pub recently_added_asset_ids: Vec<AssetId>,
+}
+
+/// Navigation counts and the initial inspector selection for the memory library.
+#[derive(Debug)]
+pub struct RevisitNavigation {
+    pub first_asset_id: Option<String>,
+    pub all: i64,
+    pub recent: i64,
+    pub listened: i64,
+    pub liked: i64,
+    pub five_star: i64,
+    pub with_speech: i64,
+}
+
+/// Computes the unfiltered memory navigation without loading individual cards.
+///
+/// # Errors
+/// Returns a catalog failure when the navigation data cannot be read.
+pub fn revisit_navigation(
+    transaction: &Transaction<'_>,
+    now_millis: i64,
+) -> Result<RevisitNavigation, CatalogError> {
+    let first_asset_id = transaction
+        .query_row(
+            "SELECT id FROM memory_sources
+         ORDER BY CASE WHEN recorded_at_millis > 0 THEN recorded_at_millis
+                     ELSE imported_at_millis END DESC,
+                  imported_at_millis DESC, id DESC LIMIT 1",
+            [],
+            |row| row.get(0),
+        )
+        .optional()?;
+    let since = now_millis.saturating_sub(7 * 86_400_000);
+    // Use the latest calibration even when it intentionally clears the transcript.
+    transaction
+        .query_row(
+            "SELECT COUNT(*),
+                COUNT(*) FILTER (WHERE m.imported_at_millis >= ?1),
+                COUNT(*) FILTER (WHERE u.last_listened_at_millis > 0),
+                COUNT(*) FILTER (WHERE u.liked = 1),
+                COUNT(*) FILTER (WHERE u.rating = 5),
+                COUNT(*) FILTER (WHERE COALESCE(
+                    (SELECT c.transcript_text FROM metadata_calibration_revisions c
+                     WHERE c.asset_id = m.id ORDER BY c.id DESC LIMIT 1),
+                    (SELECT substr(COALESCE(json_extract(r.value, '$.text'), ''), 1, 2048)
+                     FROM analysis_records r WHERE r.asset_id = m.id AND r.kind = 'transcript'
+                     ORDER BY r.id DESC LIMIT 1), '') <> '')
+         FROM memory_sources m LEFT JOIN sound_user_state u ON u.asset_id = m.id",
+            [since],
+            |row| {
+                Ok(RevisitNavigation {
+                    first_asset_id,
+                    all: row.get(0)?,
+                    recent: row.get(1)?,
+                    listened: row.get(2)?,
+                    liked: row.get(3)?,
+                    five_star: row.get(4)?,
+                    with_speech: row.get(5)?,
+                })
+            },
+        )
+        .map_err(CatalogError::from)
 }
 
 /// Projects the current Revisit home at `now_millis`.

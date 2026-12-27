@@ -112,4 +112,32 @@ fn scoped_browse_preserves_the_selected_wave_edition_and_explicit_sources() {
             .unwrap()
             .is_empty()
     );
+
+    assert!(session.missing_recording_paths().unwrap().is_empty());
+    let navigation = session.revisit_navigation(100, true).unwrap();
+    assert_eq!(navigation.all, 1);
+    assert_eq!(navigation.missing, 0);
+    assert_eq!(navigation.first_asset_id, memory.to_string());
+    assert_eq!(navigation.memory_ids, [memory.to_string()]);
+
+    session
+        .catalog()
+        .with_transaction(|tx| {
+            mark_asset_missing(tx, &preview.to_string())?;
+            set_sound_membership(tx, &material.to_string(), true, true, "voice")
+        })
+        .unwrap();
+    let missing = session.missing_recording_paths().unwrap();
+    let full: Vec<_> = session
+        .list_assets()
+        .unwrap()
+        .into_iter()
+        .filter(|asset| asset.path_status == "missing")
+        .map(|asset| asset.path)
+        .collect();
+    assert_eq!(missing, full);
+    assert_eq!(missing, vec![row.path.clone(); 2]);
+    let navigation = session.revisit_navigation(100, false).unwrap();
+    assert_eq!((navigation.all, navigation.missing), (2, 1));
+    assert!(navigation.memory_ids.is_empty());
 }

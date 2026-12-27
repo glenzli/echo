@@ -106,3 +106,61 @@ fn continue_listening_is_capped_before_projection() {
         .expect("bounded Revisit projection succeeds");
     let _ = std::fs::remove_dir_all(root);
 }
+
+#[test]
+fn navigation_keeps_full_memory_counts_and_date_order() {
+    use echo_domain::{AnalysisKind, AnalysisRecord, MetadataField, MetadataFields, ModelIdentity};
+
+    let root = std::env::temp_dir().join(format!("echo-revisit-nav-{}", std::process::id()));
+    let catalog = crate::open_catalog(&root.join("catalog.sqlite")).expect("catalog opens");
+    catalog
+        .with_transaction(|tx| -> Result<(), CatalogError> {
+            let first = register_fixture(tx, 1, NOW_MILLIS - 1, 10)?;
+            let recent = register_fixture(tx, 2, PRIOR_OTHER_DAY_MILLIS, NOW_MILLIS)?;
+            let material = register_fixture(tx, 3, NOW_MILLIS + 1, NOW_MILLIS)?;
+            crate::set_sound_membership(tx, &material.to_string(), false, true, "voice")?;
+            crate::set_asset_affinity(
+                tx,
+                first,
+                crate::AssetAffinity {
+                    liked: true,
+                    rating: 5,
+                },
+                11,
+            )?;
+            crate::record_asset_listening_progress(tx, first, 30_000, 0, 120_000, 12)?;
+            crate::record_analysis(
+                tx,
+                &crate::AppendAnalysisRecord {
+                    asset_id: recent,
+                    record: AnalysisRecord::new(
+                        AnalysisKind::Transcript,
+                        serde_json::json!({ "text": "Synthetic minutes" }),
+                        ModelIdentity::new("test".into(), "1".into()),
+                        None,
+                        NOW_MILLIS,
+                    ),
+                },
+            )?;
+            let navigation = revisit_navigation(tx, NOW_MILLIS)?;
+            assert_eq!(navigation.first_asset_id, Some(first.to_string()));
+            assert_eq!(navigation.all, 2);
+            assert_eq!(navigation.recent, 1);
+            assert_eq!(navigation.listened, 1);
+            assert_eq!(navigation.liked, 1);
+            assert_eq!(navigation.five_star, 1);
+            assert_eq!(navigation.with_speech, 1);
+
+            crate::calibrate_asset_metadata(
+                tx,
+                recent,
+                MetadataFields::default(),
+                &[MetadataField::TranscriptText],
+                NOW_MILLIS + 1,
+            )?;
+            assert_eq!(revisit_navigation(tx, NOW_MILLIS)?.with_speech, 0);
+            Ok(())
+        })
+        .expect("navigation projection");
+    let _ = std::fs::remove_dir_all(root);
+}

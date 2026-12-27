@@ -1,6 +1,6 @@
 //! Revisit's bounded desktop projection. Catalog owns admission and ordering;
-//! this owner resolves returned identities against the current Library
-//! snapshot and decorates user albums with their cover assets.
+//! this owner resolves those identities and album covers, loading just those
+//! cards while the full Library projection is still deferred.
 
 import QtQuick
 
@@ -8,8 +8,10 @@ QtObject {
     id: state
 
     required property var catalogBackend
-    property var assets: []
+    property var assets: null
     property var userAlbums: []
+    property var homeAssets: []
+    property var navigation: null
 
     property var continueListening: []
     property var recentlyListened: []
@@ -38,20 +40,37 @@ QtObject {
         return resolved;
     }
 
-    function refresh(): void {
-        const byId = {};
-        for (const asset of assets)
+    function refresh(selectedIds: var, includeScope: bool): void {
+        const snapshot = catalogBackend.revisitSnapshot();
+        const albums = userAlbums.slice(0, 8);
+        if (assets === null) {
+            navigation = catalogBackend.revisitNavigation(includeScope);
+            const ids = new Set([
+                ...(snapshot.continueListeningAssetIds || []),
+                ...(snapshot.recentlyListenedAssetIds || []),
+                ...(snapshot.onThisDayAssetIds || []),
+                ...(snapshot.recentlyAddedAssetIds || []),
+                ...albums.map(album => album.coverAssetId),
+                ...(selectedIds || []),
+                navigation.firstAssetId
+            ].filter(id => !!id));
+            const rows = ids.size > 0 ? catalogBackend.listSourceAssets("explicit", Array.from(ids)) : [];
+            homeAssets = (rows || []).filter(asset => asset.inMemory);
+        } else {
+            homeAssets = [];
+            navigation = null;
+        }
+        const byId = Object.create(null);
+        for (const asset of assets ?? homeAssets)
             byId[asset.id] = asset;
 
-        const snapshot = catalogBackend.revisitSnapshot();
         continueListening = resolve(snapshot.continueListeningAssetIds || [], byId);
         recentlyListened = resolve(snapshot.recentlyListenedAssetIds || [], byId);
         onThisDay = resolve(snapshot.onThisDayAssetIds || [], byId);
         recentlyAdded = resolve(snapshot.recentlyAddedAssetIds || [], byId);
 
         const projectedAlbums = [];
-        for (let index = 0; index < Math.min(userAlbums.length, 8); ++index) {
-            const album = userAlbums[index];
+        for (const album of albums) {
             projectedAlbums.push(Object.assign({}, album, {
                 coverAsset: byId[album.coverAssetId] || null
             }));

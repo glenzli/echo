@@ -510,8 +510,11 @@ if(BUILD_TESTING)
         add_test(NAME echo-library-search-assistant-test
             COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/run_library_qml_test.py"
                 "${ECHO_QMLTESTRUNNER}" "${CMAKE_CURRENT_BINARY_DIR}/EchoDesktop" tst_library_search_assistant.qml)
+        add_test(NAME echo-revisit-state-test
+            COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/run_library_qml_test.py"
+                "${ECHO_QMLTESTRUNNER}" "${CMAKE_CURRENT_BINARY_DIR}/EchoDesktop" tst_revisit_state.qml)
         set_tests_properties(echo-listening-mode-test echo-library-import-test echo-library-search-test
-            echo-library-search-assistant-test
+            echo-library-search-assistant-test echo-revisit-state-test
             PROPERTIES TIMEOUT 30)
     endif()
     if(UNIX)

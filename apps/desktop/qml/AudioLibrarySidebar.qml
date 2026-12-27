@@ -10,6 +10,7 @@ Rectangle {
     id: sidebar
 
     required property var assets
+    property var collectionCounts: null
     required property var userAlbums
     required property var suggestedAlbums
     required property string selectedFilter
@@ -49,6 +50,8 @@ Rectangle {
     function countFor(key: string): int {
         if (key === "revisit")
             return revisitCount;
+        if (collectionCounts !== null)
+            return collectionCounts[key] ?? 0;
         let count = 0;
         const now = Date.now();
         for (let index = 0; index < assets.length; ++index) {

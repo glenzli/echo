@@ -19,6 +19,7 @@ use std::{
 use echo_catalog::{AssetLookup, Catalog, find_by_id, open_catalog, query_analysis};
 use echo_core::{load_or_build_spectrogram, load_or_build_waveform};
 use echo_domain::AssetId;
+use sound_library::WaveBrowseProjects;
 
 use crate::ffi::{
     AnalysisStatusWire, AssetListeningStateWire, AssetSummaryWire, EditSegmentWire, EffectMaskWire,
@@ -1460,34 +1461,32 @@ impl LibrarySession {
                         sound_library::source_collection_ids(transaction, collection, ids)
                     })
                     .transpose()?;
+                let wave_projects = WaveBrowseProjects::read(
+                    transaction,
+                    !originals && !self.independent,
+                    scope_ids.as_ref(),
+                )?;
                 if scope_ids.as_ref().is_some_and(HashSet::is_empty) {
-                    return Ok((Vec::new(), Vec::new(), Vec::new(), scope_ids));
+                    return Ok((Vec::new(), Vec::new(), wave_projects, scope_ids));
                 }
-                let mut wave_projects = if originals || self.independent {
-                    Vec::new()
-                } else {
-                    echo_catalog::active_wave_listening_projects(transaction)?
-                };
                 let projection = if let Some(scope_ids) = &scope_ids {
-                    wave_projects.retain(|project| {
-                        project
-                            .sound
-                            .is_some_and(|id| scope_ids.contains(&id.to_string()))
-                    });
                     // A selected preview can live outside the collection it represents.
                     let mut read_ids = scope_ids.clone();
-                    read_ids.extend(wave_projects.iter().filter_map(|project| {
-                        project
-                            .selected
-                            .as_ref()
-                            .map(|edition| edition.asset.to_string())
-                    }));
+                    read_ids.extend(wave_projects.selected_asset_ids());
                     echo_catalog::list_audio_space_for_ids(transaction, &read_ids)?
                 } else {
                     echo_catalog::list_audio_space(transaction)?
                 };
                 let statuses = if projection.is_empty() {
                     Vec::new()
+                } else if let Some(ids) = &scope_ids {
+                    echo_catalog::list_asset_analysis_statuses_for_ids(
+                        transaction,
+                        echo_core::CONTEXTUAL_SCHEMA_VERSION,
+                        echo_core::CONTEXTUAL_JOB_REVISION,
+                        echo_core::LONG_AUDIO_PLAN_VERSION,
+                        ids,
+                    )?
                 } else {
                     echo_catalog::list_asset_analysis_statuses(
                         transaction,
@@ -1503,17 +1502,10 @@ impl LibrarySession {
             .into_iter()
             .map(|status| (status.asset_id.to_string(), status))
             .collect::<HashMap<_, _>>();
-        let projects = wave_projects
-            .into_iter()
-            .filter_map(|project| Some((project.sound?.to_string(), project)))
-            .collect::<HashMap<_, _>>();
-        let previews = if projects.is_empty() {
+        let selected = wave_projects.selected_asset_ids();
+        let previews = if selected.is_empty() {
             HashMap::new()
         } else {
-            let selected = projects
-                .values()
-                .filter_map(|project| Some(project.selected.as_ref()?.asset.to_string()))
-                .collect::<std::collections::HashSet<_>>();
             projection
                 .iter()
                 .filter(|asset| selected.contains(&asset.id))
@@ -1530,11 +1522,9 @@ impl LibrarySession {
                 if originals {
                     asset.adjustment = None;
                 }
-                let project = projects.get(&asset.id);
+                let project = wave_projects.project(&asset.id);
                 let display_path = asset.path.to_string_lossy().into_owned();
-                let preview = project
-                    .and_then(|state| state.selected.as_ref())
-                    .and_then(|edition| previews.get(&edition.asset.to_string()));
+                let preview = WaveBrowseProjects::preview(project, &previews);
                 if let Some(preview) = preview {
                     asset.path = preview.path.clone();
                     asset.duration_millis = preview.duration_millis;

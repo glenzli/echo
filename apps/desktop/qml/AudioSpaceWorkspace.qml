@@ -26,6 +26,8 @@ Item {
     property bool speechOnly: false
     property string analysisFilter: "all"
     property var allAssets: []
+    property bool catalogInitialized: false
+    property bool fullProjectionLoaded: false
     property var filteredAssets: []
     property var tapeExcludedAssets: []
     property int searchRevision: 0
@@ -54,7 +56,9 @@ Item {
     readonly property bool assistantBusy: assistantCurrent
         && (libraryAssistant.status === "pending" || libraryAssistant.status === "running")
     readonly property int visibleAssetCount: revisitActive ? revisitState.visibleAssetCount : filteredAssets.length
-    readonly property bool listeningAvailable: filteredAssets.length > 0 || (tapeScope !== "originals" && tapeExcludedAssets.length > 0)
+    readonly property bool listeningAvailable: fullProjectionLoaded
+        ? filteredAssets.length > 0 || (tapeScope !== "originals" && tapeExcludedAssets.length > 0)
+        : (revisitState.navigation?.counts?.all ?? 0) > 0
     readonly property string cardDensity: preferredCardWidth <= 205 ? "overview" : preferredCardWidth <= 330 ? "browse" : "rich"
     readonly property int incompleteAnalysisCount: allAssets.filter(asset => !asset.assemblyId && asset.analysisState !== "done").length
     readonly property int failedAnalysisCount: allAssets.filter(asset => asset.analysisState === "failed" || asset.analysisState === "cancelled").length
@@ -80,7 +84,7 @@ Item {
     RevisitState {
         id: revisitState
         catalogBackend: backend
-        assets: workspace.allAssets
+        assets: workspace.fullProjectionLoaded ? workspace.allAssets : null
         userAlbums: albumState.userAlbums
     }
 
@@ -107,6 +111,7 @@ Item {
     onTapeScopeChanged: { selectedFilter = "all"; refreshAssets(); }
     onViewModeChanged: refreshAssets()
     onIncludeGeneratedSourcesChanged: refreshAssets()
+    onAssistantOpenChanged: if (assistantOpen && assistantSidebar.mode === 1) refilter()
     onSelectedAssetChanged: {
         refreshSearchPassages();
         if (libraryCodex.allowed || libraryCodex.externalConnected)
@@ -126,6 +131,23 @@ Item {
     }
 
     function refreshAssets(): void {
+        catalogInitialized = true;
+        if (fullProjectionLoaded || needsFullProjection()) {
+            loadCatalogAssets();
+        } else {
+            searchRevision += 1;
+        }
+        albumState.refresh();
+    }
+
+    function needsFullProjection(): bool {
+        return !revisitActive || sortMode !== "date" || likedOnly || minimumRating > 0
+            || speechOnly || analysisFilter !== "all" || advancedFilterState.activeCount > 0
+            || libraryCodex.externalConnected
+            || (libraryCodex.allowed && assistantOpen && assistantSidebar.mode === 1);
+    }
+
+    function loadCatalogAssets(): void {
         searchMetadata = Object.create(null);
         const inTape = viewMode === "tape";
         const scoped = backend.listAssets(inTape && tapeScope === "originals").filter(asset => inTape && tapeScope === "materials" ? asset.inMaterials : asset.inMemory);
@@ -140,13 +162,31 @@ Item {
         tapeExcludedAssets = excluded;
         excludedGeneratedCount = excluded.length;
         allAssets = assets;
+        fullProjectionLoaded = true;
         searchRevision += 1;
-        // onAlbumsRefreshed rebuilds Revisit and the current selection.
-        albumState.refresh();
+    }
+
+    function ensureFullProjection(): bool {
+        if (fullProjectionLoaded)
+            return false;
+        loadCatalogAssets();
+        refreshRevisit();
+        return true;
+    }
+
+    function refreshRevisit(): void {
+        revisitState.refresh(soundSelection.selectedIds, libraryCodex.allowed || libraryCodex.externalConnected);
     }
 
     function refreshAnalysisStatuses(): void {
         jobStats = backend.jobStats();
+        if (!catalogInitialized)
+            return;
+        if (!fullProjectionLoaded) {
+            refreshRevisit();
+            refilter();
+            return;
+        }
         const projected = backend.analysisStatuses();
         if (projected.length === 0 || (allAssets.length === 0 && tapeExcludedAssets.length === 0))
             return;
@@ -154,10 +194,18 @@ Item {
         for (const status of projected)
             byId[status.assetId] = status;
         const selectedId = selectedAsset !== null ? selectedAsset.id : "";
+        let changed = false;
         const update = asset => {
             const status = byId[asset.id];
-            if (status === undefined)
+            if (status === undefined
+                    || (asset.analysisStage === status.stage
+                        && asset.analysisState === status.state
+                        && asset.analysisRecovery === status.recovery
+                        && asset.analysisErrorCode === status.errorCode
+                        && asset.analysisProgress === status.progress
+                        && asset.analysisAttempts === status.attempts))
                 return asset;
+            changed = true;
             return Object.assign({}, asset, {
                 analysisStage: status.stage,
                 analysisState: status.state,
@@ -167,8 +215,12 @@ Item {
                 analysisAttempts: status.attempts
             });
         };
-        allAssets = allAssets.map(update);
-        tapeExcludedAssets = tapeExcludedAssets.map(update);
+        const assets = allAssets.map(update);
+        const excluded = tapeExcludedAssets.map(update);
+        if (!changed)
+            return;
+        allAssets = assets;
+        tapeExcludedAssets = excluded;
         refilter();
         const refreshed = assetForId(selectedId);
         if (refreshed !== null)
@@ -198,6 +250,8 @@ Item {
     }
 
     function openListeningMode(): void {
+        if (ensureFullProjection())
+            refilter();
         const selected = new Set(soundSelection.selectedIds);
         const multiple = selected.size > 1;
         let sounds = filteredAssets;
@@ -239,6 +293,8 @@ Item {
     function activateAsset(asset: var, modifiers: int): void {
         if (asset === null)
             return;
+        if (modifiers !== 0 && ensureFullProjection())
+            refilter();
         soundSelection.activate(asset.id, modifiers);
         const primary = assetForId(soundSelection.primaryId);
         if (primary !== null)
@@ -536,7 +592,11 @@ Item {
     }
 
     function refilter(): void {
-        const candidates = collectionCandidates(allAssets);
+        if (!catalogInitialized)
+            return;
+        if (needsFullProjection())
+            ensureFullProjection();
+        const candidates = collectionCandidates(fullProjectionLoaded ? allAssets : revisitState.homeAssets);
         publishCodexScope(candidates);
         const query = normalizedSearchText();
         const scope = viewMode === "tape" ? candidates.concat(collectionCandidates(tapeExcludedAssets)) : candidates;
@@ -564,7 +624,10 @@ Item {
 
     function publishCodexScope(candidates: var): void {
         if (libraryCodex.allowed || libraryCodex.externalConnected) {
-            libraryCodex.setScope(visible ? candidates.map(asset => asset.id) : [], searchRevision,
+            const ids = !visible ? [] : fullProjectionLoaded
+                ? candidates.map(asset => asset.id)
+                : (revisitState.navigation?.memoryIds ?? []);
+            libraryCodex.setScope(ids, searchRevision,
                                   visible && selectedAsset ? selectedAsset.id : "");
         }
     }
@@ -572,7 +635,17 @@ Item {
     Connections {
         target: libraryCodex
         function onAccessChanged(): void {
-            workspace.publishCodexScope(workspace.collectionCandidates(workspace.allAssets));
+            if (workspace.catalogInitialized && !workspace.fullProjectionLoaded && !workspace.needsFullProjection())
+                workspace.refreshRevisit();
+            workspace.refilter();
+        }
+    }
+
+    Connections {
+        target: assistantSidebar
+        function onModeChanged(): void {
+            if (workspace.assistantOpen && assistantSidebar.mode === 1)
+                workspace.refilter();
         }
     }
 
@@ -627,6 +700,8 @@ Item {
         const proposal = libraryCodex.takeProposal(id, true);
         if (!proposal.id)
             return;
+        if (ensureFullProjection())
+            refilter();
         const sounds = proposal.matches.map(match => allAssets.find(asset => asset.id === match.assetId));
         if (sounds.some(asset => !asset)) {
             libraryCodex.reportProposal(id, false);
@@ -671,13 +746,18 @@ Item {
     }
 
     function updateListeningState(assetId: string, lastListenedAtMillis: double, resumePositionMillis: double): void {
+        if (!fullProjectionLoaded) {
+            refreshRevisit();
+            refilter();
+            return;
+        }
         const update = asset => asset.id === assetId ? Object.assign({}, asset, {
                 lastListenedAtMillis: lastListenedAtMillis,
                 resumePositionMillis: resumePositionMillis
             }) : asset;
         allAssets = allAssets.map(update);
         tapeExcludedAssets = tapeExcludedAssets.map(update);
-        revisitState.refresh();
+        refreshRevisit();
         if (selectedFilter === "listened")
             refilter();
         else
@@ -803,13 +883,17 @@ Item {
     }
 
     function debugOpenBatchDialog(): void {
+        if (ensureFullProjection())
+            refilter();
         batchExportDialog.present();
     }
 
     function debugOpenSoundTape(): void {
         selectedFilter = "all";
-        refilter();
-        viewMode = "tape";
+        if (viewMode === "tape")
+            refilter();
+        else
+            viewMode = "tape";
     }
 
     function debugPlaySoundTape(): void {
@@ -821,6 +905,8 @@ Item {
     }
 
     function debugBatchExport(destination: url, format: string): void {
+        if (ensureFullProjection())
+            refilter();
         batchExportDialog.destination = destination;
         batchExportDialog.selectedFormat = format;
         batchExporter.start(filteredAssets, destination, format);
@@ -897,7 +983,7 @@ Item {
         target: albumState
         function onAlbumsRefreshed(): void {
             workspace.reconcileAlbumFilter();
-            revisitState.refresh();
+            workspace.refreshRevisit();
             workspace.refilter();
         }
     }
@@ -918,6 +1004,7 @@ Item {
                 Layout.minimumWidth: 212
                 Layout.fillHeight: true
                 assets: workspace.allAssets
+                collectionCounts: workspace.fullProjectionLoaded ? null : (revisitState.navigation?.counts ?? null)
                 userAlbums: albumState.userAlbums
                 suggestedAlbums: albumState.suggestedAlbums
                 selectedFilter: workspace.selectedFilter
