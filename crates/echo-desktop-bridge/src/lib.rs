@@ -790,6 +790,11 @@ mod ffi {
         ) -> Result<SoundAssemblyRevisionWire>;
         fn session_list_originals(self: &LibrarySession) -> Result<Vec<AssetSummaryWire>>;
         fn session_list_assets(self: &LibrarySession) -> Result<Vec<AssetSummaryWire>>;
+        fn session_list_source_assets(
+            self: &LibrarySession,
+            collection: &str,
+            asset_ids: &[String],
+        ) -> Result<Vec<AssetSummaryWire>>;
         fn session_memory_info(self: &LibrarySession, id: &str, assembly: bool) -> Result<String>;
         fn session_set_memory_info(
             self: &LibrarySession,
@@ -1324,6 +1329,15 @@ impl LibrarySession {
     }
     fn session_list_assets(&self) -> Result<Vec<ffi::AssetSummaryWire>, String> {
         self.list_assets().map_err(|error| error.message)
+    }
+
+    fn session_list_source_assets(
+        &self,
+        collection: &str,
+        asset_ids: &[String],
+    ) -> Result<Vec<ffi::AssetSummaryWire>, String> {
+        self.list_source_assets(collection, asset_ids)
+            .map_err(|error| error.message)
     }
 
     fn session_sound_assemblies(&self) -> Result<Vec<ffi::SoundAssemblySummaryWire>, String> {

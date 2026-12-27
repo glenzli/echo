@@ -1,6 +1,8 @@
 //! Audio Space projection: assets joined with their newest contextual
 //! presentation and latest positive browse facets for the sound-album surface.
 
+use std::collections::HashSet;
+
 use echo_domain::{AssetId, MetadataCalibration, MetadataFields};
 use rusqlite::Transaction;
 
@@ -66,7 +68,35 @@ pub struct AudioSpaceAsset {
 pub fn list_audio_space(
     transaction: &Transaction<'_>,
 ) -> Result<Vec<AudioSpaceAsset>, CatalogError> {
-    let mut statement = transaction.prepare(
+    query_audio_space(transaction, None)
+}
+
+/// Projects only the requested recording and saved-mix identities in Audio Space order.
+/// # Panics
+/// Has the same stored-data requirements as [`list_audio_space`].
+/// # Errors
+/// Returns a catalog failure when the read cannot be applied.
+pub fn list_audio_space_for_ids(
+    transaction: &Transaction<'_>,
+    ids: &HashSet<String>,
+) -> Result<Vec<AudioSpaceAsset>, CatalogError> {
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    query_audio_space(transaction, Some(ids))
+}
+
+fn query_audio_space(
+    transaction: &Transaction<'_>,
+    ids: Option<&HashSet<String>>,
+) -> Result<Vec<AudioSpaceAsset>, CatalogError> {
+    let ids_json = ids.map(|ids| serde_json::to_string(ids).expect("sound identities serialize"));
+    let filter = if ids_json.is_some() {
+        "WHERE a.id IN (SELECT value FROM json_each(?1))"
+    } else {
+        ""
+    };
+    let mut statement = transaction.prepare(&format!(
         "SELECT a.id, a.path, a.codec, a.duration_millis, a.recorded_at_millis, \
          a.imported_at_millis, a.path_status, \
          (SELECT max_level FROM asset_levels WHERE asset_id = a.id), \
@@ -122,9 +152,13 @@ pub fn list_audio_space(
              SELECT id FROM metadata_calibration_revisions latest_calibration \
              WHERE latest_calibration.asset_id = a.id ORDER BY id DESC LIMIT 1\
          ) \
+         {filter} \
          ORDER BY a.imported_at_millis DESC, a.id DESC",
+    ))?;
+    let rows = statement.query_map(
+        rusqlite::params_from_iter(ids_json),
+        audio_space_asset_from_row,
     )?;
-    let rows = statement.query_map([], audio_space_asset_from_row)?;
     let mut assets = Vec::new();
     for row in rows {
         assets.push(row?);
@@ -142,6 +176,9 @@ pub fn list_audio_space(
         }
     }
     for memory in crate::assembly_memories(transaction)? {
+        if ids.is_some_and(|ids| !ids.contains(&memory.id)) {
+            continue;
+        }
         let Some(membership) = memberships.get(&memory.id) else {
             continue;
         };

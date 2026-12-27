@@ -127,7 +127,6 @@ Item {
 
     function refreshAssets(): void {
         searchMetadata = Object.create(null);
-        const selectedId = selectedAsset !== null ? selectedAsset.id : "";
         const inTape = viewMode === "tape";
         const scoped = backend.listAssets(inTape && tapeScope === "originals").filter(asset => inTape && tapeScope === "materials" ? asset.inMaterials : asset.inMemory);
         const assets = [];
@@ -142,17 +141,8 @@ Item {
         excludedGeneratedCount = excluded.length;
         allAssets = assets;
         searchRevision += 1;
+        // onAlbumsRefreshed rebuilds Revisit and the current selection.
         albumState.refresh();
-        revisitState.refresh();
-        reconcileAlbumFilter();
-        refilter();
-        soundSelection.reconcile();
-        if (soundSelection.selectedCount > 0) {
-            selectedAsset = assetForId(soundSelection.primaryId);
-        } else {
-            const reconciled = assetForId(selectedId);
-            selectAssetOnly(reconciled !== null ? reconciled : filteredAssets.length > 0 ? filteredAssets[0] : null);
-        }
     }
 
     function refreshAnalysisStatuses(): void {

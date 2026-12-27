@@ -664,10 +664,10 @@ void DesktopBackend::refresh() {
     emit assetsChanged();
 }
 
-QVariantList DesktopBackend::listAssets(bool originals) const {
+namespace {
+
+QVariantList assetSummariesForQml(const rust::Vec<echo::desktop::AssetSummaryWire>& assets) {
     QVariantList list;
-    const auto assets =
-        originals ? session_->session_list_originals() : session_->session_list_assets();
     list.reserve(static_cast<qsizetype>(assets.size()));
 
     // Consecutive rows often share the creative effects payload. Keep one projection
@@ -1103,6 +1103,50 @@ QVariantList DesktopBackend::listAssets(bool originals) const {
         list.append(entry);
     }
     return list;
+}
+
+} // namespace
+
+QVariantList DesktopBackend::listAssets(bool originals) const {
+    return assetSummariesForQml(
+        originals ? session_->session_list_originals() : session_->session_list_assets()
+    );
+}
+
+QVariant DesktopBackend::listSourceAssets(const QString& collection, const QStringList& ids) const {
+    rust::Vec<rust::String> wire_ids;
+    wire_ids.reserve(static_cast<std::size_t>(ids.size()));
+    for (const auto& id : ids) {
+        wire_ids.push_back(id.toStdString());
+    }
+    try {
+        return assetSummariesForQml(session_->session_list_source_assets(
+            collection.toStdString(),
+            rust::Slice<const rust::String>(wire_ids.data(), wire_ids.size())
+        ));
+    } catch (const rust::Error& error) {
+        qWarning("cannot read source collection: %s", error.what());
+        return {};
+    }
+}
+
+QVariant DesktopBackend::listMissingRecordingPaths() const {
+    try {
+        QStringList paths;
+        for (const auto& asset : session_->session_list_assets()) {
+            const QByteArrayView status(
+                asset.path_status.data(),
+                static_cast<qsizetype>(asset.path_status.size())
+            );
+            if (status == QByteArrayView("missing")) {
+                paths.append(QString::fromUtf8(asset.path.data(), asset.path.size()));
+            }
+        }
+        return paths;
+    } catch (const rust::Error& error) {
+        qWarning("cannot read missing recording paths: %s", error.what());
+        return {};
+    }
 }
 
 QVariantList DesktopBackend::listSoundAssemblies() const {

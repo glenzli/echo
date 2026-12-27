@@ -124,7 +124,7 @@ pub use audio_semantic_index::{
     list_audio_sources_needing_embedding, search_audio_semantic_segments,
     upsert_audio_semantic_segment,
 };
-pub use audio_space::{AudioSpaceAsset, list_audio_space};
+pub use audio_space::{AudioSpaceAsset, list_audio_space, list_audio_space_for_ids};
 pub use catalog::{
     Catalog, CatalogStats, ReadOnlyCatalogError, open_catalog, open_catalog_read_only,
     supported_schema_revision,

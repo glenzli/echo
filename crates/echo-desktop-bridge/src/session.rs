@@ -11,7 +11,7 @@ mod sound_library;
 mod source_disclosure;
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     path::{Path, PathBuf},
     str::FromStr,
 };
@@ -1432,34 +1432,71 @@ impl LibrarySession {
     ///
     /// Returns [`SessionError`] when the catalog read fails.
     pub fn list_assets(&self) -> Result<Vec<AssetSummaryWire>, SessionError> {
-        self.list_assets_with_versions(false)
+        self.list_assets_with_versions(false, None)
     }
 
     pub(crate) fn list_originals(&self) -> Result<Vec<AssetSummaryWire>, SessionError> {
-        self.list_assets_with_versions(true)
+        self.list_assets_with_versions(true, None)
+    }
+
+    pub(crate) fn list_source_assets(
+        &self,
+        collection: &str,
+        asset_ids: &[String],
+    ) -> Result<Vec<AssetSummaryWire>, SessionError> {
+        self.list_assets_with_versions(false, Some((collection, asset_ids)))
     }
 
     fn list_assets_with_versions(
         &self,
         originals: bool,
+        scope: Option<(&str, &[String])>,
     ) -> Result<Vec<AssetSummaryWire>, SessionError> {
-        let (projection, statuses, wave_projects) = self
+        let (projection, statuses, wave_projects, scope_ids) = self
             .catalog
             .with_transaction(|transaction| -> Result<_, echo_catalog::CatalogError> {
-                Ok((
-                    echo_catalog::list_audio_space(transaction)?,
+                let scope_ids = scope
+                    .map(|(collection, ids)| {
+                        sound_library::source_collection_ids(transaction, collection, ids)
+                    })
+                    .transpose()?;
+                if scope_ids.as_ref().is_some_and(HashSet::is_empty) {
+                    return Ok((Vec::new(), Vec::new(), Vec::new(), scope_ids));
+                }
+                let mut wave_projects = if originals || self.independent {
+                    Vec::new()
+                } else {
+                    echo_catalog::active_wave_listening_projects(transaction)?
+                };
+                let projection = if let Some(scope_ids) = &scope_ids {
+                    wave_projects.retain(|project| {
+                        project
+                            .sound
+                            .is_some_and(|id| scope_ids.contains(&id.to_string()))
+                    });
+                    // A selected preview can live outside the collection it represents.
+                    let mut read_ids = scope_ids.clone();
+                    read_ids.extend(wave_projects.iter().filter_map(|project| {
+                        project
+                            .selected
+                            .as_ref()
+                            .map(|edition| edition.asset.to_string())
+                    }));
+                    echo_catalog::list_audio_space_for_ids(transaction, &read_ids)?
+                } else {
+                    echo_catalog::list_audio_space(transaction)?
+                };
+                let statuses = if projection.is_empty() {
+                    Vec::new()
+                } else {
                     echo_catalog::list_asset_analysis_statuses(
                         transaction,
                         echo_core::CONTEXTUAL_SCHEMA_VERSION,
                         echo_core::CONTEXTUAL_JOB_REVISION,
                         echo_core::LONG_AUDIO_PLAN_VERSION,
-                    )?,
-                    if originals || self.independent {
-                        Vec::new()
-                    } else {
-                        echo_catalog::active_wave_listening_projects(transaction)?
-                    },
-                ))
+                    )?
+                };
+                Ok((projection, statuses, wave_projects, scope_ids))
             })
             .map_err(SessionError::from)?;
         let mut statuses = statuses
@@ -1485,7 +1522,10 @@ impl LibrarySession {
         };
         Ok(projection
             .into_iter()
-            .filter(|asset| !originals || asset.assembly_id.is_empty())
+            .filter(|asset| {
+                (!originals || asset.assembly_id.is_empty())
+                    && scope_ids.as_ref().is_none_or(|ids| ids.contains(&asset.id))
+            })
             .map(|mut asset| {
                 if originals {
                     asset.adjustment = None;

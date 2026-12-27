@@ -29,6 +29,14 @@ Rectangle {
     property string notice: ""
     property string auditionId: ""
     property var auditionAsset: null
+    readonly property string projectClipIds: {
+        const ids = new Set();
+        for (const track of projectDocument.tracks || []) {
+            for (const clip of track.clips || [])
+                ids.add(clip.assetId);
+        }
+        return Array.from(ids).sort().join("\n");
+    }
     readonly property var categories: ["", "music", "ambience", "effects", "voice"]
     readonly property var categoryLabels: [qsTr("All materials"), qsTr("Music"), qsTr("Ambience"), qsTr("Sound effects"), qsTr("Voice")]
     readonly property var filteredAssets: filterAssets()
@@ -55,12 +63,24 @@ Rectangle {
         if (independentMode) return "material";
         return sourceTab === 2 || (sourceTab === 0 && !asset.inMemory) ? "material" : "memory";
     }
-    function refresh(): void {
-        const selectedId = selectedAsset ? selectedAsset.id : "";
-        assets = backend.listAssets();
-        projectIds = assemblyId ? backend.projectMaterials(assemblyId) : [];
+    function projectSourceIds(materialIds: var): var {
+        return projectClipIds ? materialIds.concat(projectClipIds.split("\n")) : materialIds;
+    }
+    function loadSources(selectedId: string): void {
+        const collection = sourceTab === 0 ? "project" : sourceTab === 1 ? "memories" : "materials";
+        const materialIds = sourceTab === 0 && assemblyId ? backend.projectMaterials(assemblyId) : [];
+        const scopeIds = sourceTab === 0 ? projectSourceIds(materialIds) : [];
+        const rows = independentMode ? backend.listAssets()
+            : backend.listSourceAssets(collection, selectedId ? scopeIds.concat([selectedId]) : scopeIds);
+        if (!rows)
+            return;
+        projectIds = materialIds;
+        assets = rows;
         selectedAsset = assets.find(asset => asset.id === selectedId) || null;
         sourcesDirty = false;
+    }
+    function refresh(): void {
+        loadSources(selectedAsset?.id || "");
     }
     function refreshSourcesIfNeeded(): void {
         if (catalogActive && sourcesDirty)
@@ -72,10 +92,9 @@ Rectangle {
             Qt.callLater(refreshSourcesIfNeeded);
     }
     function revealAsset(assetId: string): void {
-        refresh();
         query = ""; category = ""; eventFilter = "";
         sourceTab = assemblyId || independentMode ? 0 : 2;
-        selectedAsset = assets.find(asset => asset.id === assetId) || null;
+        loadSources(assetId);
         Qt.callLater(() => {
             const index = filteredAssets.findIndex(asset => asset.id === assetId);
             if (index >= 0) sourceList.positionViewAtIndex(index, ListView.Contain);
@@ -83,13 +102,9 @@ Rectangle {
     }
     function focusSearch(): void { searchField.forceActiveFocus(); }
     function filterAssets(): var {
-        let ids = projectIds.slice();
-        for (const track of projectDocument.tracks || []) {
-            for (const clip of track.clips)
-                ids.push(clip.assetId);
-        }
+        const ids = !independentMode && sourceTab === 0 ? new Set(projectSourceIds(projectIds)) : null;
         const eligible = assets.filter(asset => {
-            if (!independentMode && sourceTab === 0 && ids.indexOf(asset.id) < 0) return false;
+            if (ids && !ids.has(asset.id)) return false;
             if (!independentMode && sourceTab === 1 && !asset.inMemory) return false;
             if (!independentMode && sourceTab === 2 && !asset.inMaterials) return false;
             if (category && asset.materialCategory !== category) return false;
@@ -122,6 +137,10 @@ Rectangle {
         });
     }
     onAssemblyIdChanged: invalidateSources()
+    onProjectClipIdsChanged: {
+        if (!independentMode && sourceTab === 0)
+            invalidateSources();
+    }
     onCatalogActiveChanged: {
         if (catalogActive) {
             invalidateSources();
@@ -136,7 +155,11 @@ Rectangle {
             materialSearch.clear();
         }
     }
-    onSourceTabChanged: { category = ""; eventFilter = ""; }
+    onSourceTabChanged: {
+        category = "";
+        eventFilter = "";
+        invalidateSources();
+    }
     Component.onCompleted: invalidateSources()
     Connections { target: backend; function onAssetsChanged(): void { browser.invalidateSources(); } }
     SoundPlaybackSource { id: savedSound; asset: browser.auditionAsset; transport: materialPlayer }

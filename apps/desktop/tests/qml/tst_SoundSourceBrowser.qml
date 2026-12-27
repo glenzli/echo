@@ -6,13 +6,21 @@ TestCase {
     name: "SoundSourceBrowser"; width: 720; height: 720; visible: true; when: windowShown
     property var sources: []
     property var played: []
+    property var scopeRequests: []
+    property int fullReads: 0
     QtObject {
         id: backend
         property bool independentEditing: false
         property string audioFileFilter:"Audio files (*.wav)"
         signal assetsChanged()
         function refresh() {}
-        function listAssets() { return test.sources; }
+        function listAssets() { test.fullReads++; return test.sources; }
+        function listSourceAssets(collection, ids) {
+            test.scopeRequests.push({collection: collection, ids: ids.slice()});
+            return test.sources.filter(asset => ids.includes(asset.id)
+                || (collection === "materials" && asset.inMaterials)
+                || (collection === "memories" && asset.inMemory));
+        }
         function projectMaterials(id) { return ["a", "b"]; }
     }
     QtObject { id: player; property bool playing: false; function togglePause() { playing=false; } }
@@ -52,7 +60,10 @@ TestCase {
     }
     function init() {
         materialPlayer.stop(); played=[]; sources=[source("a",false),source("b",true)]; backend.independentEditing=false;
-        browser.visible=true; browser.assemblyId=""; browser.editorMode=false; browser.sourceTab=2; browser.query=""; browser.category=""; browser.eventFilter=""; browser.auditionId=""; browser.auditionAsset=null; browser.refresh();
+        scopeRequests=[]; fullReads=0;
+        browser.visible=true; browser.assemblyId=""; browser.editorMode=false;
+        browser.sourceTab=2; browser.projectDocument=({}); browser.selectedAsset=null;
+        browser.query=""; browser.category=""; browser.eventFilter=""; browser.auditionId=""; browser.auditionAsset=null; browser.refresh();
         waitForRendering(browser);
     }
     function test_generation_menu_routes_sound_and_narration_separately() {
@@ -80,6 +91,34 @@ TestCase {
         browser.query="missing"; browser.category="music"; browser.eventFilter="rain";
         browser.revealAsset("b"); compare(browser.sourceTab,0); compare(browser.filteredAssets.length,2); compare(browser.selectedAsset.id,"b");
         compare(browser.query,""); compare(browser.category,""); compare(browser.eventFilter,"");
+    }
+    function test_scoped_reads_keep_focus_and_follow_unsaved_project_clips() {
+        const memory = source("c", false);
+        memory.inMaterials = false;
+        memory.inMemory = true;
+        const clipSource = source("d", false);
+        clipSource.inMaterials = false;
+        sources = sources.concat([memory, clipSource]);
+
+        browser.revealAsset("c");
+        compare(scopeRequests[scopeRequests.length - 1], {collection: "materials", ids: ["c"]});
+        compare(browser.selectedAsset.id, "c");
+        compare(browser.filteredAssets.map(asset => asset.id), ["a", "b"]);
+
+        browser.editorMode = true;
+        browser.assemblyId = "project";
+        browser.revealAsset("c");
+        compare(browser.filteredAssets.map(asset => asset.id), ["a", "b"]);
+        browser.projectDocument = {tracks: [{clips: [{assetId: "d"}]}]};
+        tryVerify(() => browser.filteredAssets.some(asset => asset.id === "d"));
+
+        browser.sourceTab = 1;
+        tryCompare(browser, "sourcesDirty", false);
+        compare(scopeRequests[scopeRequests.length - 1], {collection: "memories", ids: ["c"]});
+        compare(browser.filteredAssets.length, 1);
+        compare(browser.filteredAssets[0].id, "c");
+        compare(browser.selectedAsset.id, "c");
+        compare(fullReads, 0);
     }
     function test_no_result_recovery_and_visible_generated_identity() {
         browser.query="missing"; waitForRendering(browser);

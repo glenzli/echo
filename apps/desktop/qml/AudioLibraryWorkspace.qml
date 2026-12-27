@@ -14,14 +14,18 @@ Item {
     property var jobStats: ({ pending: 0, running: 0, done: 0, failed: 0 })
     property string actionMessage: ""
     property bool actionFailed: false
+    property var missingPaths: null
 
     signal closeRequested()
 
     readonly property bool jobsActive: jobStats.pending > 0 || jobStats.running > 0
+    readonly property int missingCount: missingPaths?.length ?? 0
 
     function refresh() : void {
         rootModel.refresh()
-        missingModel.refresh()
+        const paths = backend.listMissingRecordingPaths()
+        if (paths)
+            missingPaths = paths
     }
 
     function addFolder(folder: url) : void {
@@ -322,7 +326,8 @@ Item {
                 Item { Layout.fillWidth: true }
 
                 Text {
-                    text: qsTr("%1 missing").arg(missingModel.count)
+                    visible: workspace.missingPaths !== null
+                    text: qsTr("%1 missing").arg(workspace.missingCount)
                     color: Theme.textSecondary
                     font.pixelSize: Theme.fontMeta
                 }
@@ -330,8 +335,8 @@ Item {
 
             Rectangle {
                 Layout.fillWidth: true
-                Layout.preferredHeight: missingModel.count > 0
-                    ? Math.min(156, missingModel.count * 38 + 16) : 56
+                Layout.preferredHeight: workspace.missingCount > 0
+                    ? Math.min(156, workspace.missingCount * 38 + 16) : 56
                 radius: 8
                 color: Theme.panelRaised
                 border.color: Theme.border
@@ -341,10 +346,10 @@ Item {
                     anchors.margins: 8
                     spacing: 4
                     clip: true
-                    model: missingModel
+                    model: workspace.missingPaths
 
                     delegate: RowLayout {
-                        required property var modelData
+                        required property string modelData
 
                         width: ListView.view.width
                         height: 34
@@ -366,7 +371,7 @@ Item {
 
                         Text {
                             Layout.fillWidth: true
-                            text: modelData.path
+                            text: modelData
                             color: Theme.textSecondary
                             font.pixelSize: Theme.fontBody
                             elide: Text.ElideMiddle
@@ -375,7 +380,7 @@ Item {
                 }
 
                 Text {
-                    visible: missingModel.count === 0
+                    visible: workspace.missingPaths !== null && workspace.missingCount === 0
                     anchors.centerIn: parent
                     text: qsTr("All original recordings are available")
                     color: Theme.textSecondary
@@ -446,20 +451,6 @@ Item {
             const roots = backend.listRoots()
             for (let index = 0; index < roots.length; ++index) {
                 append(roots[index])
-            }
-        }
-    }
-
-    ListModel {
-        id: missingModel
-
-        function refresh() : void {
-            clear()
-            const assets = backend.listAssets()
-            for (let index = 0; index < assets.length; ++index) {
-                if (assets[index].pathStatus === "missing") {
-                    append(assets[index])
-                }
             }
         }
     }

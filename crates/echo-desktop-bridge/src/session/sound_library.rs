@@ -1,8 +1,36 @@
 //! Collection intent and durable media destinations for the desktop.
 
 use super::{LibrarySession, SessionError, now_millis};
-use echo_catalog::{JobKind, MaterialImportPayload};
-use std::path::Path;
+use echo_catalog::{
+    CatalogError, CatalogErrorKind, JobKind, MaterialImportPayload, SoundMembership,
+};
+use rusqlite::Transaction;
+use std::{collections::HashSet, path::Path};
+
+pub(super) fn source_collection_ids(
+    transaction: &Transaction<'_>,
+    collection: &str,
+    asset_ids: &[String],
+) -> Result<HashSet<String>, CatalogError> {
+    let mut ids: HashSet<_> = asset_ids.iter().cloned().collect();
+    let includes: fn(&SoundMembership) -> bool = match collection {
+        "project" => return Ok(ids),
+        "memories" => |membership| membership.in_memory,
+        "materials" => |membership| membership.in_materials,
+        _ => {
+            return Err(CatalogError::new(
+                CatalogErrorKind::Constraint,
+                "unknown source collection",
+            ));
+        }
+    };
+    ids.extend(
+        echo_catalog::sound_memberships(transaction)?
+            .into_iter()
+            .filter_map(|(id, membership)| includes(&membership).then_some(id)),
+    );
+    Ok(ids)
+}
 
 impl LibrarySession {
     pub(crate) fn set_sound_membership(
@@ -144,3 +172,6 @@ fn error(message: &str) -> SessionError {
         message: message.to_owned(),
     }
 }
+
+#[cfg(test)]
+mod tests;
