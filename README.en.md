@@ -2,7 +2,7 @@
 
 [阅读中文版](README.md)
 
-Echo is a local-first library for sound memories. Collect meetings, spoken notes, and field recordings, find a moment from a few remembered words, and listen from its place in the source. Keep originals, your corrections, listening history, and traceable listening versions on your Mac.
+Echo is a local-first audio library. Organize local recordings, audio assets, and Wave projects; search descriptions, tags, or transcripts and listen from the matching passage. Keep originals, your corrections, listening history, and traceable listening versions on your device.
 
 ![Echo search finds a meeting recording and shows its waveform and transcript](docs/screenshots/library-search.en.png)
 
@@ -27,11 +27,11 @@ Search filenames, tags, descriptions, and transcripts. The main memory library s
 
 Select a sound in Memory or Materials and open it in the locally installed Wave editor. You can send multiple sounds to Wave as a sequence or as layers. Echo keeps the originals and prepares a separate project for editing. **Settings → Wave** discovers an installation automatically and also lets you choose an app or executable. [Wave](https://github.com/glenzli/wave)
 
-After editing, import finished audio or collect a saved `.wave` project. Wave renders listening audio in the background. Echo tracks pending renders, listening editions, and the default edition, and keeps a previous completed edition playable while a new one renders. From **Listening versions**, you can choose the default, retry, or finish the current version as audio. **Related sounds** opens links between source recordings and returned versions. Wave can open legacy `.echo` projects and save them as `.wave`.
+After editing, import finished audio or collect a saved `.wave` project. Automatic listening renders require a compatible Wave development build; the public Alpha 1 package does not provide the background listening renderer. You can also export audio from Wave and import it into Echo. When Wave renders listening audio in the background, Echo tracks pending renders, listening editions, and the default edition, and keeps a previous completed edition playable while a new one renders. From **Listening versions**, you can choose the default, retry, or finish the current version as audio. **Related sounds** opens links between source recordings and returned versions. Wave can open legacy `.echo` projects and save them as `.wave`.
 
 ## Build and run from source
 
-Echo is a macOS development preview for Apple Silicon. This build was validated on macOS 27.0.1 with Qt 6.11.2. Build prerequisites include Xcode Command Line Tools, CMake 3.28 or later, Ninja, Python 3, `pkg-config`, FFmpeg development libraries, Rustup, and Qt 6.11 with Quick, Multimedia, Concurrent, and LinguistTools. The repository pins Rust in `rust-toolchain.toml`. Set `CMAKE_PREFIX_PATH` to your Qt installation if CMake needs help finding it.
+Echo uses Qt, Rust, and C++ for its desktop stack. The documented build below was validated on Apple silicon with macOS 27.0.1 and Qt 6.11.2. General build prerequisites include CMake 3.28 or later, Ninja, Python 3, `pkg-config`, FFmpeg development libraries, Rustup, and Qt 6.11 with Quick, Multimedia, Concurrent, and LinguistTools. On macOS, Xcode Command Line Tools are also required. The repository pins Rust in `rust-toolchain.toml`. Set `CMAKE_PREFIX_PATH` to your Qt installation if CMake needs help finding it.
 
 ```sh
 git clone https://github.com/glenzli/echo.git

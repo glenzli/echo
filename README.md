@@ -2,7 +2,7 @@
 
 [Read in English](README.en.md)
 
-Echo 是一个本地优先的声音记忆库。把会议、口述和现场录音收进自己的收藏，凭记得的几个词找回原话，再从对应时间点回听。原录音、用户校准、聆听历史与可追溯的试听版本保存在本机。
+Echo 是一个本地优先的声音资料库。整理本地录音、音频素材和 Wave 工程，按描述、标签或转写检索，并定位到对应片段回听。原录音、用户校准、聆听历史与可追溯的试听版本保存在本机。
 
 ![Echo 中用关键词找回会议录音，右侧显示波形与转写](docs/screenshots/library-search.zh-CN.png)
 
@@ -27,11 +27,11 @@ Echo 是一个本地优先的声音记忆库。把会议、口述和现场录音
 
 在记忆库或素材中选中声音，点击编辑即可交给本机的 Wave。多选声音可以按顺序或分层交给 Wave 编排。Echo 会保留原始录音，并用所选内容准备独立工程。**设置 → Wave** 默认自动发现安装，也可以指定应用或可执行文件。[Wave](https://github.com/glenzli/wave)
 
-编辑后可以导入音频成品，也可以收录保存好的 `.wave` 工程。Wave 在后台生成试听音频，Echo 整理等待状态、试听历史和默认版本。新版渲染完成前，有试听旧版的声音可以继续回听。可在声音的「聆听版本」中选默认版、重试渲染或把当前版本固化为音频，也可以在「关联声音」中查看来源和返回版本的关系。旧 `.echo` 工程可由 Wave 打开并另存为 `.wave`。
+编辑后可以导入音频成品，也可以收录保存好的 `.wave` 工程。自动生成试听音频需要支持后台试听渲染接口的 Wave 开发构建；公开 Alpha 1 尚不提供该接口，可直接从 Wave 导出音频后在 Echo 收录。Wave 在后台生成试听音频时，Echo 整理等待状态、试听历史和默认版本。新版渲染完成前，有试听旧版的声音可以继续回听。可在声音的「聆听版本」中选默认版、重试渲染或把当前版本固化为音频，也可以在「关联声音」中查看来源和返回版本的关系。旧 `.echo` 工程可由 Wave 打开并另存为 `.wave`。
 
 ## 从源码运行
 
-Echo 当前是面向 Apple Silicon 的 macOS 开发预览。本次在 macOS 27.0.1 与 Qt 6.11.2 上验收。构建需要 Xcode 命令行工具、CMake 3.28 或更新版本、Ninja、Python 3、`pkg-config`、FFmpeg 开发库、Rustup，以及包含 Quick、Multimedia、Concurrent 和 LinguistTools 的 Qt 6.11。Rust 版本由仓库的 `rust-toolchain.toml` 固定。若 CMake 找不到 Qt，可用 `CMAKE_PREFIX_PATH` 指定 Qt 安装目录。
+Echo 使用 Qt、Rust 和 C++ 的桌面技术栈。以下是已验证的 macOS 构建方式，验收环境为 Apple Silicon、macOS 27.0.1 和 Qt 6.11.2。通用构建依赖包括 CMake 3.28 或更新版本、Ninja、Python 3、`pkg-config`、FFmpeg 开发库、Rustup，以及包含 Quick、Multimedia、Concurrent 和 LinguistTools 的 Qt 6.11；macOS 还需要 Xcode 命令行工具。Rust 版本由仓库的 `rust-toolchain.toml` 固定。若 CMake 找不到 Qt，可用 `CMAKE_PREFIX_PATH` 指定 Qt 安装目录。
 
 ```sh
 git clone https://github.com/glenzli/echo.git
