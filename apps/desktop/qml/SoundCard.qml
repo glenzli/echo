@@ -103,7 +103,7 @@ Rectangle {
         if (asset.sourceLocation.length > 0) {
             parts.push(asset.sourceLocation);
         }
-        if (asset.codec.length > 0) {
+        if (asset.codec) {
             parts.push(asset.codec.toUpperCase());
         }
         if (asset.sampleRate > 0) {

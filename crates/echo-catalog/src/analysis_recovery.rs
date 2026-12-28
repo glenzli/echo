@@ -161,8 +161,10 @@ fn query_asset_analysis_statuses(
     } else {
         "?4 IS NULL"
     };
+    // Stage and job selection reuse the same evidence. Materialize its flags
+    // so their correlated analysis lookups run only once per asset.
     let mut statement = transaction.prepare(&format!(
-        r"WITH evidence AS (
+        r"WITH evidence AS MATERIALIZED (
             SELECT a.id, a.path_status,
                 EXISTS(SELECT 1 FROM analysis_records transcript
                     WHERE transcript.asset_id = a.id AND transcript.kind = 'transcript')

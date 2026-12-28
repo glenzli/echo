@@ -4,9 +4,15 @@
 
 Echo 是一个本地优先的声音资料库。整理本地录音、音频素材和 Wave 工程，按描述、标签或转写检索，并定位到对应片段回听。原录音、用户校准、聆听历史与可追溯的试听版本保存在本机。
 
-![Echo 中用关键词找回会议录音，右侧显示波形与转写](docs/screenshots/library-search.zh-CN.png)
+![Echo 中用一句会议原话找回录音，右侧显示波形与转写](docs/screenshots/library-search.zh-CN.png)
 
-*应用实拍，使用合成演示录音。*
+*Echo Alpha 1 实拍，使用合成会议录音。*
+
+## 下载
+
+[Echo 0.1.0 Alpha 1](https://github.com/glenzli/echo/releases/tag/v0.1.0-alpha.1) 适用于搭载 Apple 芯片、运行 macOS 26 或更新版本的 Mac。打开 DMG，把 Echo 拖到「应用程序」。安装包包含 Qt 和 FFmpeg，采用临时签名，尚未获得 Apple 公证。发布页提供校验值、第三方许可和对应源码信息。
+
+这一版加快了大资料库的搜索准备和高级筛选。使用「重温」保存播放位置后，返回搜索即可在「最近聆听」中找到对应录音。
 
 ## 整理与回听
 

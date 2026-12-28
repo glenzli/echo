@@ -4,9 +4,15 @@
 
 Echo is a local-first audio library. Organize local recordings, audio assets, and Wave projects; search descriptions, tags, or transcripts and listen from the matching passage. Keep originals, your corrections, listening history, and traceable listening versions on your device.
 
-![Echo search finds a meeting recording and shows its waveform and transcript](docs/screenshots/library-search.en.png)
+![Echo shows meeting search results, a waveform, and a playable transcript passage](docs/screenshots/library-search.en.png)
 
-*Captured in the app with synthesized demo recordings.*
+*Echo Alpha 1 running with synthesized meeting recordings.*
+
+## Download
+
+[Echo 0.1.0 Alpha 1](https://github.com/glenzli/echo/releases/tag/v0.1.0-alpha.1) is available for Apple silicon Macs running macOS 26 or later. Open the DMG and drag Echo to Applications. The app bundles Qt and FFmpeg. This ad-hoc-signed Alpha ships ahead of Apple notarization. The release includes checksums, third-party licenses, and corresponding source information.
+
+This release prepares search results and opens advanced filters faster in large libraries. When you save a listening position in Revisit, the recording appears under Recently listened when you return to search.
 
 ## Collect and revisit
 

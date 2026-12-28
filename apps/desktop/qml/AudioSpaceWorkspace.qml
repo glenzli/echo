@@ -914,7 +914,8 @@ Item {
                 resumePositionMillis: resumePositionMillis
             }) : asset;
         if (!fullProjectionLoaded) {
-            if (searchProjectionActive && searchRecords !== null) {
+            // Revisit can record a checkpoint while the search corpus is cached.
+            if (searchRecords !== null) {
                 searchRecords = searchRecords.map(asset => asset.id === assetId
                     ? Object.assign({}, asset, { lastListenedAtMillis: lastListenedAtMillis })
                     : asset);

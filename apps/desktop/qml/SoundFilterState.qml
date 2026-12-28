@@ -48,18 +48,9 @@ QtObject {
         return []
     }
 
-    function appendOption(options: var, key: string, label: string) : void {
-        for (let index = 0; index < options.length; ++index) {
-            if (options[index].key === key) {
-                options[index].count += 1
-                return
-            }
-        }
-        options.push({ key: key, label: label, count: 1 })
-    }
-
     function buildOptions(facet: string) : var {
         const options = []
+        const byKey = Object.create(null)
         for (const asset of assets) {
             const values = valuesFor(asset, facet)
             const seen = []
@@ -69,7 +60,14 @@ QtObject {
                     continue
                 }
                 seen.push(key)
-                appendOption(options, key, String(rawValue).trim())
+                const existing = byKey[key]
+                if (existing !== undefined) {
+                    existing.count += 1
+                } else {
+                    const option = { key: key, label: String(rawValue).trim(), count: 1 }
+                    byKey[key] = option
+                    options.push(option)
+                }
             }
         }
         options.sort((left, right) => right.count - left.count
